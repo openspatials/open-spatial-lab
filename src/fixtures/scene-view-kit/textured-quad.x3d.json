@@ -1,0 +1,111 @@
+{
+  "X3D": {
+    "encoding": "UTF-8",
+    "@profile": "Interactive",
+    "@version": "4.0",
+    "head": {
+      "meta": [
+        {
+          "@name": "title",
+          "@content": "textured-quad.x3d.json"
+        },
+        {
+          "@name": "description",
+          "@content": "Scene view kit fixture: one quad 2 m wide and 1 m high facing +Z, with X3D texture coordinates (origin at the bottom left) and a 2 x 2 PixelTexture whose top left pixel is red, top right white, bottom left blue and bottom right green. The Scene's TEXCOORD_0 starts at the top left, so an importer converts both (contract section 15.5)."
+        },
+        {
+          "@name": "license",
+          "@content": "Apache-2.0"
+        }
+      ]
+    },
+    "Scene": {
+      "-children": [
+        {
+          "Shape": {
+            "@DEF": "TexturedQuad",
+            "-appearance": {
+              "Appearance": {
+                "-material": {
+                  "Material": {
+                    "@diffuseColor": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                "-texture": {
+                  "PixelTexture": {
+                    "@image": [
+                      2,
+                      2,
+                      4,
+                      65535,
+                      16711935,
+                      4278190335,
+                      4294967295
+                    ],
+                    "@repeatS": false,
+                    "@repeatT": false
+                  }
+                }
+              }
+            },
+            "-geometry": {
+              "IndexedFaceSet": {
+                "@solid": true,
+                "@coordIndex": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  -1
+                ],
+                "@texCoordIndex": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  -1
+                ],
+                "-coord": {
+                  "Coordinate": {
+                    "@point": [
+                      -1,
+                      0.5,
+                      0,
+                      -1,
+                      -0.5,
+                      0,
+                      1,
+                      -0.5,
+                      0,
+                      1,
+                      0.5,
+                      0
+                    ]
+                  }
+                },
+                "-texCoord": {
+                  "TextureCoordinate": {
+                    "@point": [
+                      0,
+                      1,
+                      0,
+                      0,
+                      1,
+                      0,
+                      1,
+                      1
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,8 +1,16 @@
 // Interaction (docs/engine/SCENE-CONTRACT-V0.md, section 6): steps proximity sensors and activates links. It reads
 // sensor and link components and world matrices from the Scene and never writes to it. Events and link intents are
 // returned to the caller; the application decides what they may do. Moved from x3d/scene-runtime.mjs.
+// Select (contract section 15.4): a press and a release on the same selectable entity become one event; a second
+// writer's layer gives out nothing else, so pickLink and the proximity sensors refuse such a layer.
 import { composeTRS, decomposeTRS, multiplyMat4, transformPoint } from "../core/math.mjs";
 import { freezeDeep as sealX3dValue, validateField as validateX3dField } from "../scene/check.mjs";
+import { isSecondWriterLayer } from "../scene/scene.mjs";
+
+/** Refuses a layer whose writer is not an importer: it gives out select events and nothing else. */
+function worldLayerOnly(scene, layer, what) {
+    if (isSecondWriterLayer(scene.layer(layer))) throw new TypeError(`${what}: layer ${JSON.stringify(layer)} is a second writer's layer; it gives out select events only`);
+}
 
 function rotationQuaternion([x, y, z, angle]) {
     const scale = Math.sin(angle / 2) / (Math.hypot(x, y, z) || 1);
@@ -61,9 +69,11 @@ function segmentBoxInterval(start, end, center, size) {
  * @returns {object}
  */
 export function createSensors(scene, { layer = "world", portalBindings = [] } = {}) {
+    worldLayerOnly(scene, layer, "createSensors");
     const sensors = [], anchors = new Map();
     for (const ref of scene.find({ component: "sensor", layer })) {
         const entity = scene.get(ref), sensor = entity.components.sensor;
+        if (sensor.type === "select") continue; // createSelect's
         if (sensor.type !== "proximity") throw new TypeError(`${entity.id}: sensor type ${sensor.type} is unsupported`);
         if (entity.name !== null && sensors.some((s) => s.node.def === entity.name)) throw new TypeError(`${entity.source?.path ?? entity.id}: multiply instanced ProximitySensor is unsupported`);
         const node = { id: entity.id, def: entity.name, fields: sensor };
@@ -184,6 +194,7 @@ export function createSensors(scene, { layer = "world", portalBindings = [] } = 
  */
 export function pickLink(scene, renderer, { origin, direction, allowedIds = [] }, { layer = "world" } = {}) {
     validateX3dField("vec3", origin, "ray.origin"); validateX3dField("direction", direction, "ray.direction"); validateX3dField("strings", allowedIds, "ray.allowedIds");
+    worldLayerOnly(scene, layer, "pickLink");
     const allow = new Set(allowedIds), nodeIdOf = (entity) => entity.source?.def ? `DEF:${entity.source.def}` : entity.source?.path ?? entity.id;
     const linkOf = (entity) => {
         for (let at = entity; at; at = at.parent === null ? null : scene.get({ layer, id: at.parent })) if (at.components?.link) return nodeIdOf(at);
@@ -194,5 +205,46 @@ export function pickLink(scene, renderer, { origin, direction, allowedIds = [] }
     if (!hit) return null;
     const entity = scene.get(hit.ref);
     return { nodeId: nodeIdOf(entity), type: entity.source?.type ?? null, instance: entity.source?.instance ?? entity.id, anchorId: linkOf(entity),
-        distance: hit.distance, point: hit.point, frame: "world", normal: hit.normal };
+        distance: hit.distance, point: hit.point, frame: "world", normal: hit.normal, ...surface(hit) };
+}
+
+/** The renderer's surface point, passed through when it gave one. */
+const surface = (hit) => (hit.uv ? { uv: [...hit.uv], primitive: hit.primitive } : {});
+
+/**
+ * Select (contract section 15.4) for one layer: press and release are the viewer's pointer going down and up, each as
+ * a ray. A press remembers what it hit and gives out nothing; a release on the same entity gives one event,
+ * { type: "select", ref, point, uv, primitive, distance }, and any other release gives null. Selectable: an entity with
+ * an enabled `select` sensor or a `link`, and the entities under it. The event goes back to the application, which hands
+ * it to the owner of ref.layer.
+ * @param {object} scene A Scene. @param {{pick: Function}} renderer A revision 3 renderer showing that Scene.
+ */
+export function createSelect(scene, renderer, { layer }) {
+    scene.layer(layer);
+    let pressed = null, disposed = false;
+    const live = () => { if (disposed) throw new Error("select is disposed"); };
+    const selectable = (entity) => {
+        for (let at = entity; at; at = at.parent === null ? null : scene.get({ layer, id: at.parent })) {
+            const { link, sensor } = at.components ?? {};
+            if (link || (sensor?.type === "select" && sensor.enabled)) return true;
+        }
+        return false;
+    };
+    const hit = ({ origin, direction } = {}) => {
+        validateX3dField("vec3", origin, "ray.origin"); validateX3dField("direction", direction, "ray.direction");
+        const allowed = scene.find({ layer }).filter((ref) => selectable(scene.get(ref)));
+        return allowed.length ? renderer.pick({ origin, direction, allowed }) : null;
+    };
+    return Object.freeze({
+        press(ray) { live(); pressed = hit(ray)?.ref ?? null; },
+        release(ray) {
+            live();
+            const was = pressed, found = hit(ray);
+            pressed = null;
+            if (!was || !found || found.ref.layer !== was.layer || found.ref.id !== was.id) return null;
+            return sealX3dValue({ type: "select", ref: { ...found.ref }, point: [...found.point], ...surface(found), distance: found.distance });
+        },
+        cancel() { live(); pressed = null; },
+        dispose() { if (disposed) return false; disposed = true; pressed = null; return true; },
+    });
 }

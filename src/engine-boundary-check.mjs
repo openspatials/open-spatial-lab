@@ -27,6 +27,9 @@
 // Scene Manager, no importer but the glTF one and nothing outside the engine, and of the engine only process/rig/, clips/,
 // items/, import/gltf/ and core/; nothing else in the engine imports assembly/; assembly/ keeps no value at module level
 // that a call changes; and assembleAvatar exists once.
+// The image write and the surface pick (contract sections 14 and 15) add rules 33 and 34: the Scene offers only the
+// contract's calls, so no call hands a second writer the viewer's pose (section 15.3); and a pick reaches an owner only
+// through Interaction (section 15.4): no engine file outside interaction/ and the renderer files calls a renderer's pick.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -155,6 +158,16 @@ const MODULE_STATE = /^(export\s+)?(let|var)\s|^(export\s+)?const\s+[\w$]+\s*=\s
 
 /** Each rule returns its crossings, as "file:line: what". */
 
+// The Scene's calls (contract sections 3, 12 to 15) and its read helpers; a call is a key of the object createScene returns.
+const SCENE_FILE = "scene/scene.mjs";
+const SCENE_CALLS = ["schema", "revision", "addLayer", "removeLayer", "setLayerVisible", "layers", "layer", "asset", "get", "find", "worldMatrix",
+    "write", "writePose", "addEntity", "removeEntity", "addAsset", "removeAsset", "writeGeometry", "writeImage", "changes"];
+const sceneCallsOf = (text) => {
+    const begin = text.indexOf("const scene = {"), end = text.indexOf("return Object.freeze(scene);");
+    if (begin < 0 || end < begin) return [];
+    return [...text.slice(begin, end).matchAll(/^ {8}(?:get\s+)?([A-Za-z_$][\w$]*)\s*[(:]/gm)].map((m) => m[1]);
+};
+const PICK_CALL = /\.pick\s*\(/;
 const RULES = {
     // M1
     "1 importers name no Three.js": (read) => IMPORTERS.flatMap(filesIn).flatMap((f) => lines(read(f)).filter(({ line }) => /three/i.test(line)).map(({ n, line }) => `${f}:${n}: ${line.trim()}`)),
@@ -345,6 +358,18 @@ const RULES = {
         return specifiersOf(read(f)).map((s) => [s, target(f, s)]).filter(([, t]) => t.startsWith("import/") && t.split("/")[1] !== own)
             .map(([s]) => `${f}: imports ${s}`);
     }),
+    // The image write and the surface pick (contract sections 14 and 15)
+    "33 the Scene offers only the contract's calls: none hands out the viewer's pose or anything else the contract does not name": (read) => {
+        if (!existsSync(join(ENGINE, SCENE_FILE))) return [`${SCENE_FILE}: missing`];
+        const calls = sceneCallsOf(read(SCENE_FILE));
+        if (!calls.length) return [`${SCENE_FILE}: no Scene object ("const scene = {" ... "return Object.freeze(scene);")`];
+        return calls.filter((name) => !SCENE_CALLS.includes(name)).map((name) => `${SCENE_FILE}: the Scene offers ${name}, which the contract does not name`);
+    },
+    "34 a pick reaches an owner only through Interaction: no engine file outside interaction/ and the renderer files calls a renderer's pick": (read) => {
+        const renderer = new Set(rendererFiles());
+        return engineFiles().filter((f) => !f.startsWith("interaction/") && !renderer.has(f))
+            .flatMap((f) => lines(read(f)).filter(({ line }) => PICK_CALL.test(line)).map(({ n, line }) => `${f}:${n}: ${line.trim().slice(0, 100)}`));
+    },
 };
 
 const RULE_10 = Object.keys(RULES).find((r) => r.startsWith("10 ")), RULE_11 = Object.keys(RULES).find((r) => r.startsWith("11 ")), RULE_12 = Object.keys(RULES).find((r) => r.startsWith("12 "));
@@ -354,6 +379,7 @@ const [RULE_22, RULE_23, RULE_24, RULE_25] = ["22 ", "23 ", "24 ", "25 "].map((n
 const RULE_26 = Object.keys(RULES).find((r) => r.startsWith("26 "));
 const RULE_5 = Object.keys(RULES).find((r) => r.startsWith("5 ")), RULE_31 = Object.keys(RULES).find((r) => r.startsWith("31 "));
 const RULE_32 = Object.keys(RULES).find((r) => r.startsWith("32 "));
+const [RULE_33, RULE_34] = ["33 ", "34 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const [RULE_27, RULE_28, RULE_29, RULE_30] = ["27 ", "28 ", "29 ", "30 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const run = (overrides = {}) => Object.entries(RULES).map(([rule, check]) => ({ rule, crossings: check(reader(overrides)) }));
 const results = run();
@@ -441,6 +467,10 @@ const FAULTS = rootAt > 0 ? [] : [
     { rule: RULE_31, edit: append(INCLUDES, 'import { wowImporter } from "../import/wow/to-scene.mjs";') },
     { rule: RULE_32, edit: append("import/wow/to-scene.mjs", 'import { gltfImporter } from "../gltf/to-scene.mjs";') },
     { rule: RULE_32, edit: append("import/gltf/to-scene.mjs", 'import { x3dImporter } from "../x3d/to-scene.mjs";') },
+    { rule: RULE_33, edit: { [SCENE_FILE]: readFileSync(join(ENGINE, SCENE_FILE), "utf8").replace("        get(ref) { return entityOf(ref); },", "        get(ref) { return entityOf(ref); },\n        viewerPose() { return null; },") } },
+    { rule: RULE_33, edit: { [SCENE_FILE]: readFileSync(join(ENGINE, SCENE_FILE), "utf8").replace("        get(ref) { return entityOf(ref); },", "        get(ref) { return entityOf(ref); },\n        get camera() { return null; },") } },
+    { rule: RULE_34, edit: append(MANAGER, "export const peek = (renderer, ray) => renderer.pick(ray);") },
+    { rule: RULE_34, edit: append("physics/bullet/soft-body.mjs", "export const under = (renderer, ray) => renderer?.pick ( ray );") },
 ];
 const faults = FAULTS.map(({ rule, edit }) => {
     const found = run(edit).find((r) => r.rule === rule).crossings;

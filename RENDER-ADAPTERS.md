@@ -662,6 +662,26 @@ Checks: the importer kit adds the airport's world file and two extension test wo
 rule 5 covers `import/wow/`, and rule 31: `scene/includes.mjs` names no format and imports no
 importer.
 
+## An image written in place and a pick that says where it landed (contract sections 14 and 15)
+
+- scene.writeImage(layer, key, { width, height, pixels }) replaces a dynamic image (RGBA, 8 bits, rows top to bottom; change kind
+  "image"). The scene view draws a dynamic image as a DataTexture of the Scene's bytes (linear filtering, clamped, no mipmaps, no
+  flip) and rewrites that texture in place: nothing is rebuilt, and the latest write of a sync is the one uploaded.
+- scene.addAsset and scene.removeAsset ("asset-added", "asset-removed") are applied in place: an added asset is drawn when an
+  entity uses it; a removed one drops what the view cached for it. A dynamic image begins with addAsset (1 to 1024 pixels a side).
+- The "unlit" material model (glTF's KHR_materials_unlit) is drawn by a MeshBasicMaterial with tone mapping and fog off.
+- An entity with `attach: ref` sits in an anchor that follows scene.worldMatrix(target); it is not drawn or picked while the target
+  is gone, its layer is hidden, or the target is itself not drawn.
+- A `billboard` is turned to the camera each time the view's root is drawn (Three's Scene.onBeforeRender), about its axis or freely;
+  nothing is written to the Scene, and a pick answers for the surface as drawn.
+- pick answers { ref, distance, point, normal, uv, primitive }: uv in TEXCOORD_0 as the Scene holds it (top left is [0, 0]), primitive
+  the index in the mesh; both left out for a surface with no texture coordinates (Three's own uv on box, sphere and cylinder is not
+  passed on). Interaction passes them through: pickLink for the world's layer, createSelect (press and release on the same entity give
+  one select event) for any layer; a second writer's layer (source.format "application") gives out select events only.
+
+Checks: node src/scene-view-kit-check.mjs (write-image, pick-uv, pick-no-uv, assets, attach, unlit, billboard, select,
+x3d-texcoord, image-size); node src/engine-boundary-check.mjs rules 33 and 34.
+
 ## Evaluator distribution and verification
 
 `web/vendor/avatar-evaluator-v1` is the active versioned evaluator distribution.

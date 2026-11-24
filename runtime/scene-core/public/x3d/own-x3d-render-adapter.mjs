@@ -96,7 +96,11 @@ export class OwnX3dRenderAdapter extends ThreeRenderAdapter {
         this._seen = 0;
         view?.dispose();
     }
-    /** Revision 3: the first allowed, visible entity a ray hits, as a ref. `allowed` lists refs. */
+    /**
+     * Revision 3: the first allowed, visible entity a ray hits, as a ref, with the surface point: `uv` in the surface's
+     * first texture coordinate set (top left is [0, 0], as the Scene holds it) and `primitive`, the index of the mesh's
+     * primitive that was hit. Both are left out when the surface has no texture coordinates (contract sections 14, 15.5).
+     */
     pick({ origin, direction, allowed = [] }) {
         if (this._disposed || !this._view) throw new Error("No Scene is shown");
         validateField("vec3", origin, "ray.origin"); validateField("direction", direction, "ray.direction");
@@ -105,13 +109,15 @@ export class OwnX3dRenderAdapter extends ThreeRenderAdapter {
         this._scene.updateMatrixWorld(true);
         const ray = new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...direction).normalize());
         for (const hit of ray.intersectObjects(this._scene.children, true)) {
-            const ref = hit.object.userData.ref;
+            const ref = hit.object.userData.ref ?? (hit.object.userData.primitive !== undefined ? hit.object.parent?.userData.ref : undefined);
             if (!ref || !allow.has(`${ref.layer}\u0000${ref.id}`)) continue;
             let visible = hit.object.material?.visible !== false;
             for (let p = hit.object; p; p = p.parent) if (!p.visible) visible = false;
             if (!visible) continue;
-            return { ref, distance: hit.distance, point: hit.point.toArray(),
+            const answer = { ref, distance: hit.distance, point: hit.point.toArray(),
                 normal: hit.face ? hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize().toArray() : null };
+            if (hit.uv && hit.object.geometry?.userData.texcoord) Object.assign(answer, { uv: [hit.uv.x, hit.uv.y], primitive: hit.object.userData.primitive ?? 0 });
+            return answer;
         }
         return null;
     }
