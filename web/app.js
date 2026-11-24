@@ -1755,6 +1755,8 @@ async function mountDocumentAvatar(next, selection) {
   equipmentLayer.setAvatar(adapter.state.avatar);
   listenAtRoot(adapter, "state", (event) => { if (equipmentLayer && event.detail?.avatar) equipmentLayer.setAvatar(event.detail.avatar); });
   movementCameraController.seedOrbitCamera({ azimuth: yaw, avatarPosition: adapter.state.avatar.position });
+  const recordAddress = documentViewerMode ? params.get("avatarRecord") : null;
+  if (recordAddress) await useAvatarRecord(recordAddress);
   $("loc-meta").textContent = "Local X3D document · walking avatar · no server world or collision claim";
 }
 
@@ -1765,7 +1767,97 @@ function documentAvatarDebug(next) {
     return { id: entity.id, skin_body: entity.components.skin?.body ?? null, joints: entity.components.skin?.pose?.jointIds?.length ?? 0 };
   }) : [];
   return { variant: avatar?.avatar_variant ?? null, position: avatar?.position ?? null, rotation_y: avatar?.rotation_y ?? null,
-    layers: scene.layers(), visitors, adapter_skins: next._impl.renderAdapter?._skins?.size ?? null, layer: equipmentLayer?.status ?? null };
+    layers: scene.layers(), visitors, adapter_skins: next._impl.renderAdapter?._skins?.size ?? null, layer: equipmentLayer?.status ?? null,
+    record: documentAvatarRecord ? { address: documentAvatarRecord.address, report: documentAvatarRecord.report } : null };
+}
+
+/**
+ * The document route's avatar from its record (avatarRecord=<address>): the engine's assembly function
+ * (vendor/scene-core/assembly/avatar-record.mjs, AVATAR-RECORD-V0 section 8) checks the record and every file it names and
+ * returns one entity with its skin, body and items. The admit rule is the Lab's own origin only. The model is read by
+ * loadBody below (today's path: readAvatarBindDescription). The avatar runtime still moves the avatar: the record's items
+ * go into its equipment with the assembly's placement, and its motion driver's pose is written each frame; the scene
+ * runtime puts the entity into the `visitors` layer through the assembly's own writer. A refused record leaves the
+ * session's avatar as it is; a refused body record or item leaves the record's avatar plain or without that item.
+ */
+let documentAvatarRecord = null;
+const labOriginOnly = (url) => { try { return new URL(url, location.href).origin === location.origin; } catch { return false; } };
+
+async function useAvatarRecord(address) {
+  documentAvatarRecord = { address, report: { refused: "not assembled yet" } };
+  try {
+    if (!labOriginOnly(address)) throw new Error("not admitted (the Lab's own origin only)");
+    const response = await fetch(new URL(address, location.href).href, { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error(`answered ${response.status}`);
+    const record = await response.json();
+    if (record?.avatarId && AVATAR_VARIANTS[record.avatarId] && equipmentLayer.status.avatar_variant !== record.avatarId) {
+      adapter.setAvatarVariant(record.avatarId);
+      await equipmentLayer.switchAvatarVariant(record.avatarId);
+    }
+    const { assembleAvatar, placeAvatar, removeAvatar } = await import("./vendor/scene-core/assembly/avatar-record.mjs");
+    const kept = {};
+    const inputs = { record, admit: labOriginOnly, preferences: null, world: null, base: location.href };
+    const assembled = await assembleAvatar({ ...inputs, loadBody: recordBodyLoader(kept) });
+    documentAvatarRecord = { address, report: assembled.report, again: (other = record) => assembleAvatar({ ...inputs, record: other, loadBody: recordBodyLoader({}) }) };
+    window.__avatarRecord = documentAvatarRecord;
+    if (!assembled.entity) { logLine(`avatar record ${address} refused: ${assembled.report.refused}`); return; }
+    const placed = assembled.entity.extras.avatarRecord.items;
+    const equipment = equipmentLayer._motionDriver?.equipment;
+    if (placed.length && equipment?.enabled) {
+      const base = equipment.items;
+      equipment.items = { ...base, production: [...base.production, ...placed.map((p) => p.itemId)],
+        items: new Map([...base.items, ...kept.items]), templates: new Map([...base.templates, ...kept.templates]),
+        assetUri: (item) => (kept.items.has(item.id) ? kept.items.get(item.id).file : base.assetUri(item)) };
+      equipment.applyRecords(placed);
+    } else if (placed.length) assembled.report.items.forEach((item) => { item.note = "the avatar runtime has no equipment: not drawn"; });
+    equipmentLayer.avatarRecord = { entity: assembled.entity, body: assembled.body,
+      place: (scene, layer) => placeAvatar(scene, layer, assembled), remove: (scene, ref) => removeAvatar(scene, ref) };
+  } catch (error) {
+    documentAvatarRecord = { address, report: { refused: `avatar record: ${error?.message ?? error}` } };
+    logLine(`avatar record ${address}: ${error?.message ?? error}`);
+  }
+}
+
+/**
+ * The model reader the assembly calls at its step 3 (the glTF importer does not read skins yet): the avatar runtime's
+ * library, read from the checked files only (a file the record names that was refused is not read), a fresh instance at
+ * rest, and readAvatarBindDescription with the record's items, parsed as the runtime's item loader parses them.
+ * `kept` receives the items for the runtime's equipment.
+ */
+function recordBodyLoader(kept) {
+  return async ({ record, model, bodyRecord, clipSet, tuning, items }) => {
+    const variant = AVATAR_VARIANTS[record.avatarId];
+    const path = (uri) => new URL(uri, location.href).pathname;
+    if (variant?.runtime !== "actionforge") throw new Error(`the avatar runtime has no avatar ${record.avatarId}`);
+    if (path(variant.url) !== path(model.uri)) throw new Error(`${model.uri} is not the runtime's model of ${record.avatarId}`);
+    if (!tuning || path(withBase(variant.prepared)) !== path(tuning.uri)) throw new Error(`motion.tuning is not the runtime's prepared file of ${record.avatarId}`);
+    const [{ loadAvatarLibrary, createAvatarInstance }, { readAvatarBindDescription }, { GLTFLoader }] = await Promise.all([
+      import("./avatar/runtime/clip-library.mjs"), import("./evaluated-avatar-pose.mjs"), import("three/addons/loaders/GLTFLoader.js")]);
+    const files = new Map([model, bodyRecord, clipSet, tuning].filter(Boolean).map((file) => [path(file.uri), file.bytes]));
+    const named = new Set([record.body?.record?.uri, record.motion?.clipSet?.uri].filter(Boolean).map(path));
+    const readBytes = async (at) => {
+      if (files.has(at)) return files.get(at).slice(0);
+      if (named.has(at)) throw new Error(`${at} was refused`);
+      const response = await fetch(at);
+      if (!response.ok) throw new Error(`${at} answered ${response.status}`);
+      return response.arrayBuffer();
+    };
+    const library = await loadAvatarLibrary({ readBytes, readJson: async (at) => JSON.parse(new TextDecoder().decode(await readBytes(at))), url: path(tuning.uri) });
+    const instance = createAvatarInstance(library);
+    instance.holder.updateWorldMatrix(true, true);
+    const loader = new GLTFLoader();
+    const templates = new Map();
+    for (const item of items) {
+      const root = (await loader.parseAsync(item.bytes.slice(0), "")).scene;
+      root.name = `item:${item.itemId}`;
+      root.traverse((node) => { if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; } });
+      templates.set(item.itemId, root);
+    }
+    kept.templates = templates;
+    kept.items = new Map(items.map((item) => [item.itemId, { ...item.fit, id: item.itemId, mode: item.mode, file: item.uri }]));
+    const description = readAvatarBindDescription(instance, { production: items.map((item) => item.itemId), templates });
+    return { description, model: { template: library.template, data: library.data, sourceBody: library.sourceBody, clips: library.clips, packClip: library.packClip } };
+  };
 }
 function updateFabricPrefetchCard(debug) {
   const notifications = prefetchDebugPanel.render(debug, {

@@ -794,12 +794,15 @@ export function createSceneRuntimeController({
 
   /**
    * The document route's frame: the layers' completed poses go into the Scene. The `visitors` layer is replaced when the
-   * set of shown avatars (or a body) changes; otherwise each pose is written. The renderer then syncs, before the
-   * frame is drawn, as the poses were applied before.
+   * set of shown avatars (or a body) changes; otherwise each pose is written. An avatar made from its record
+   * (layer.avatarRecord, from the engine's assembly function) is not in that replacement: the layer carries its body,
+   * the assembly's own writer (record.place, record.remove) adds its entity when it is not there and takes it out when
+   * it is no longer shown, and its pose is written each frame. The renderer then syncs, before the frame is drawn, as
+   * the poses were applied before.
    */
   function writeVisitorPoses(layers, scene, adapter) {
     evaluatedPoses = [];
-    const shown = [], active = new Set();
+    const shown = [], records = [], active = new Set();
     for (const layer of [layers.local, ...layers.peers].filter(Boolean)) {
       const pose = layer.evaluatedPose?.();
       if (!pose) continue;
@@ -811,18 +814,34 @@ export function createSceneRuntimeController({
       if (!visitorMeshes.has(model)) visitorMeshes.set(model, new Map());
       hideEvaluatorMeshes(model, pose, visitorMeshes.get(model));
       layer.status.avatar_resource_path = "explicit";
-      if (model.visible && layer.avatarRig.visible) shown.push({ id: visitorIds.get(model), rig: pose.rig, pose });
+      if (!(model.visible && layer.avatarRig.visible)) continue;
+      const record = layer.avatarRecord ?? null;
+      if (record) records.push({ id: record.entity.id, rig: record.body, pose, record });
+      else shown.push({ id: visitorIds.get(model), rig: pose.rig, pose });
     }
     for (const [model, hiddenMeshes] of visitorMeshes) if (!active.has(model)) { restoreEvaluatorMeshes(hiddenMeshes); visitorMeshes.delete(model); }
     if (adapter.attachedScene !== scene) return;
-    const before = visitorsWritten.get(scene) ?? [];
-    const same = before.length === shown.length && shown.every(({ id, rig }, i) => before[i].id === id && before[i].rig === rig);
+    const before = visitorsWritten.get(scene) ?? { shown: [], bodies: [], records: new Map() };
+    const same = before.shown.length === shown.length && shown.every(({ id, rig }, i) => before.shown[i].id === id && before.shown[i].rig === rig)
+      && records.every(({ id, rig }) => before.bodies.some((body) => body.id === id && body.rig === rig));
     if (!same) {
       if (scene.layers().includes(VISITORS)) scene.removeLayer(VISITORS);
-      if (shown.length) scene.addLayer(visitorsLayer(shown), { name: VISITORS });
-      visitorsWritten.set(scene, shown.map(({ id, rig }) => ({ id, rig })));
+      if (shown.length || records.length) {
+        const layer = visitorsLayer(shown);
+        for (const { id, rig } of records) layer.assets.bodies[id] = rig;
+        scene.addLayer(layer, { name: VISITORS });
+      }
+      visitorsWritten.set(scene, { shown: shown.map(({ id, rig }) => ({ id, rig })), bodies: records.map(({ id, rig }) => ({ id, rig })), records: before.records });
     } else for (const { id, pose } of shown) scene.writePose({ layer: VISITORS, id }, completedPose(pose));
-    if (!same || shown.length) adapter.syncScene();
+    const { records: placed } = visitorsWritten.get(scene) ?? before;
+    const present = new Set(scene.layers().includes(VISITORS) ? scene.find({ layer: VISITORS }).map((ref) => ref.id) : []);
+    for (const [id, record] of placed) if (!records.some((r) => r.id === id)) { if (present.has(id)) record.remove(scene, { layer: VISITORS, id }); placed.delete(id); }
+    for (const { id, pose, record } of records) {
+      if (!present.has(id)) record.place(scene, VISITORS);
+      placed.set(id, record);
+      scene.writePose({ layer: VISITORS, id }, completedPose(pose));
+    }
+    if (!same || shown.length || records.length) adapter.syncScene();
   }
   // document-route:end
 

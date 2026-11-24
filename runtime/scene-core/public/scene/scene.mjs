@@ -3,6 +3,7 @@
 // one and records a change; a system that asks for changes older than the kept log gets "all" and rebuilds.
 // Version 0.2 adds skins: a layer's `bodies` assets (each an avatar-render/1 bind description, unchanged), the `skin`
 // component `{ body, pose }` (the avatar-render/1 completed pose) and `writePose`, which records a change of kind "pose".
+// Version 0.3 (section 13, item 1) adds `addEntity` and `removeEntity`, which record "entity-added" and "entity-removed".
 import { composeTRS, multiplyMat4 } from "../core/math.mjs";
 import { freezeDeep, validateField } from "./check.mjs";
 
@@ -157,6 +158,40 @@ export function createScene() {
             const latest = checkPose(pose, "pose");
             layer.entities.set(entity.id, freezeDeep({ ...entity, components: { ...entity.components, skin: { ...skin, pose: latest } } }));
             return record("pose", { layer: ref.layer, id: entity.id }, "skin");
+        },
+        /**
+         * One entity put into a layer (contract section 13, item 1). The entity is checked as addLayer checks one (a new
+         * unique id, a parent already in the layer or null, a skin that names a bodies entry of the layer and carries a
+         * completed pose), frozen and put last in the layer's order. Records one change of kind "entity-added".
+         * Who may write: the writer of the layer, as for addLayer (section 13, item 4): the application for the layers it
+         * owns, such as `visitors`; the Scene Manager for the layers importers made.
+         */
+        addEntity(name, entity) {
+            const layer = layerOf(name);
+            if (!entity || typeof entity !== "object") throw new TypeError("scene.addEntity: expected an entity");
+            if (typeof entity.id !== "string" || !entity.id) throw new TypeError("scene.addEntity: an entity needs a string id");
+            if (layer.entities.has(entity.id)) throw new TypeError(`scene.addEntity: ${JSON.stringify(entity.id)} is already in layer ${JSON.stringify(name)}`);
+            if (entity.parent !== null && !layer.entities.has(entity.parent)) throw new TypeError(`scene.addEntity: ${entity.id} names a missing parent ${entity.parent}`);
+            const skin = entity.components?.skin;
+            if (skin) {
+                if (!Object.hasOwn(layer.assets.bodies, skin.body)) throw new TypeError(`scene.addEntity: ${entity.id} names a missing bodies entry ${JSON.stringify(skin.body)}`);
+                checkPose(skin.pose, `${entity.id}.skin.pose`);
+            }
+            layer.entities.set(entity.id, freezeDeep(entity));
+            layer.order.push(entity.id);
+            return record("entity-added", { layer: name, id: entity.id });
+        },
+        /**
+         * One entity taken out of its layer (contract section 13, item 1). An entity that another names as its parent is
+         * refused: its children go first. Records one change of kind "entity-removed". Who may write: as for addEntity.
+         */
+        removeEntity(ref) {
+            const layer = layerOf(ref?.layer), entity = entityOf(ref);
+            for (const other of layer.entities.values()) if (other.parent === entity.id) throw new TypeError(`scene.removeEntity: ${entity.id} is the parent of ${other.id}`);
+            layer.entities.delete(entity.id);
+            layer.order.splice(layer.order.indexOf(entity.id), 1);
+            layer.matrices.delete(entity.id);
+            return record("entity-removed", { layer: ref.layer, id: entity.id });
         },
         writeGeometry(name, key, attribute, array) {
             if (attribute !== "POSITION") throw new TypeError(`scene.writeGeometry: only POSITION is writable in version 0`);

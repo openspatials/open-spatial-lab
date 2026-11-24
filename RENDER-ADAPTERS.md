@@ -442,6 +442,8 @@ Checks:
   controller's document-route block calls `bindSkin`, `setSkinPose` or
   `disposeSkin`. Rule 6 now reads all of `scene/manager.mjs`.
 
+The scene view applies an entity added or removed (scene.addEntity, scene.removeEntity; change kinds entity-added and entity-removed) in place: a body is built once and freed once; a world entity's own geometry and materials are freed with it.
+
 ## One copy of the rig code (milestone "avatar parts get engine folders", step 1)
 
 The rig code says which bone does which job and sets the avatar frame. It now
@@ -605,6 +607,31 @@ navigation/ imports a renderer file, the Scene Manager, an importer or anything 
 engine; animation/ and navigation/ import nothing of each other; vendor/avatar-ik.mjs imports
 nothing; AvatarMotion, SolverStack, Locomotion and the solver are defined once (the frozen
 vendor copy allowed by name).
+
+## The avatar assembled from its record (milestone "avatar parts get engine folders", step 6)
+
+An avatar is a record, not a system (docs/engine/AVATAR-RECORD-V0.md, section 8). `assembly/avatar-record.mjs` reads one
+avatar record (avatar-record/1) and returns one entity for the `visitors` layer: its skin, its body (an avatar-render/1
+bind description carrying the items it wears) and its items, with a report of what was refused.
+
+- assembleAvatar({ record, admit, loadBody, preferences, world }): checks the record's required parts (humanoid, role
+  set vrm-humanoid/1); fetches every file it names through the application's admit rule and checks its type and digest;
+  calls the application's loadBody to read the model (the glTF importer does not read skins yet); then rig mapping
+  (process/rig/), the drawn height (section 4), clip mapping (process/clips/) and item placement (process/items/).
+  A refused model refuses the record; a refused body record draws the avatar plain; a refused item asset leaves that item
+  off. It keeps nothing between calls: the same record and files give equal entities.
+- placeAvatar(scene, layer, assembled), removeAvatar(scene, ref): the one writer of an assembled avatar's entity
+  (scene.addEntity, scene.removeEntity). The layer must already hold the body under the entity's id.
+- The document route reads a record when the page names one (avatarRecord=<address>, the Lab's own origin only):
+  web/app.js passes loadBody (the avatar runtime's library read from the checked files, readAvatarBindDescription) and
+  gives the placed items to the runtime's equipment; writeVisitorPoses keeps the record's avatar out of the visitors
+  layer's replacement, lets the assembly's writer add or remove its entity, and writes its pose each frame.
+- Still outside the engine: scaling to a drawn height other than the model's own (the avatar runtime's preferred-height
+  path), the items' per-frame position (the runtime's Equipment) and reading the model (loadBody).
+
+Checks: node src/engine-boundary-check.mjs rules 27 to 30: assembly/ imports only process/rig/, clips/, items/,
+import/gltf/ and core/; nothing else in the engine imports assembly/; assembly/ keeps no value at module level that a
+call changes; assembleAvatar exists once.
 
 ## Evaluator distribution and verification
 

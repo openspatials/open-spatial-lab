@@ -6,7 +6,9 @@
 // Movers (contract section 12): an entity with a `skin` is a body the adapter builds from the layer's `bodies` entry
 // (bindSkin), posed with the entity's latest completed pose (setSkinPose) and freed once (disposeSkin). A layer whose
 // entities are all movers (the application's `visitors`) is added, removed, shown and hidden in place; a change to any
-// other layer rebuilds the view.
+// other layer rebuilds the view. One entity added or removed (contract section 13, items 1 and 2) is built or freed in
+// place in any shown layer: its objects, its own resources (cached pbr materials and textures stay until the view goes)
+// and its body, which is built once and freed once.
 
 const isScene = (value) => value && typeof value === "object" && value.schema === "scene/0" && typeof value.changes === "function";
 const where = (entity) => entity.source?.path ?? entity.id;
@@ -16,7 +18,8 @@ const DATA_ONLY = ["camera", "sensor", "joint"];
 // What a mover may carry besides its skin: nothing else of it is drawn.
 const MOVER_ONLY = ["skin", "meaning"];
 // Change kinds the view applies in place; any other kind rebuilds it.
-const IN_PLACE = ["entity", "geometry", "pose", "layer-added", "layer-removed", "layer-visible"];
+const MEMBERSHIP = ["entity-added", "entity-removed"];
+const IN_PLACE = ["entity", "geometry", "pose", "layer-added", "layer-removed", "layer-visible", ...MEMBERSHIP];
 const isIdentity = ({ translation, rotation, scale }) => translation.every((v) => v === 0)
     && rotation[0] === 0 && rotation[1] === 0 && rotation[2] === 0 && rotation[3] === 1 && scale.every((v) => v === 1);
 // glTF sampler numbers (the WebGL enums the format uses) and the five texture slots of the pbr model.
@@ -52,7 +55,11 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
     // again (a new header), rebuilds the view.
     const layers = shown().filter((name) => !isMoverLayer(name)), worldHeaders = layers.map((name) => scene.layer(name));
     let disposed = false, camera = null, arrival = null;
-    const own = (resource) => { owned.add(resource); return resource; };
+    // layerGroups: layer -> the object its top entities sit in; containers: key(ref) -> the object its children sit in;
+    // pieces: key(ref) -> { layer, added, resources, own }, what building the entity added, for freeing it in place.
+    const layerGroups = new Map(), containers = new Map(), pieces = new Map();
+    let collecting = null;
+    const own = (resource) => { owned.add(resource); collecting?.push(resource); return resource; };
     const decoded = new Map(), textures = new Map(), pbrMaterials = new Map(), notDrawn = [];
     const dispose = () => {
         if (disposed) return false;
@@ -63,6 +70,7 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         for (const resource of owned) { try { resource.dispose(); } catch (error) { failures.push(error); } }
         for (const pending of decoded.values()) pending.then((bitmap) => bitmap?.close?.(), () => {});
         owned.clear(); objects.clear(); dynamic.clear(); decoded.clear(); textures.clear(); pbrMaterials.clear();
+        layerGroups.clear(); containers.clear(); pieces.clear();
         if (failures.length) throw new AggregateError(failures, "X3D scene disposal failed");
         return true;
     };
@@ -318,6 +326,62 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         if (shape) group.add(shape);
         return group;
     };
+    /**
+     * One entity of a world layer, in its parent's object. `asParent`: others name it as their parent, so it needs an
+     * object of its own and its children sit in its frame.
+     */
+    const buildEntity = (ref, asParent = false) => {
+        const entity = scene.get(ref), components = entity.components ?? {}, layer = ref.layer;
+        const into = (entity.parent !== null && containers.get(key({ layer, id: entity.parent }))) || layerGroups.get(layer);
+        const start = into.children.length, resources = [];
+        let container = into;
+        // `built.set` names the object the entity's children sit in; each branch ends the one-pass loop with `continue`.
+        const built = { set: (_id, object) => { container = object; } };
+        collecting = resources;
+        try {
+            do {
+                if (components.camera?.arrival && !arrival) arrival = ref;
+                if (components.skin) { buildBody(ref); continue; }
+                if (DATA_ONLY.some((name) => components[name]) && !components.mesh && !components.text && !components.light && !asParent) continue;
+                if (components.light && (components.light.type !== "directional" || components.mesh || components.text || asParent || !isIdentity(entity.transform))) {
+                    built.set(entity.id, nodeLight(entity, into, layer)); continue;
+                }
+                if (components.light) { addLight(entity, into, layer); continue; }
+                const shape = shapeOf(entity, layer);
+                if (shape) { place(shape, entity.transform); into.add(register(shape, entity, layer)); built.set(entity.id, shape); continue; }
+                const group = register(new THREE.Group(), entity, layer);
+                place(group, entity.transform); into.add(group); built.set(entity.id, group);
+            } while (false);
+        } finally { collecting = null; }
+        containers.set(key(ref), container);
+        pieces.set(key(ref), { layer, added: into.children.slice(start), resources, own: container !== into });
+    };
+    /** Frees one entity of a world layer in place: its body once, its objects, and the resources only it used. */
+    const freeEntity = (entityKey) => {
+        const body = bodies.get(entityKey);
+        if (body) freeBody(body);
+        const piece = pieces.get(entityKey);
+        if (!piece) return;
+        pieces.delete(entityKey); containers.delete(entityKey); objects.delete(entityKey);
+        for (const object of piece.added) object.removeFromParent();
+        const cached = new Set([...pbrMaterials.values(), ...textures.values()]);
+        for (const resource of piece.resources) {
+            if (cached.has(resource)) continue;
+            owned.delete(resource);
+            for (const list of dynamic.values()) { const at = list.indexOf(resource); if (at >= 0) list.splice(at, 1); }
+            resource.dispose();
+        }
+    };
+    const exists = (ref) => { try { scene.get(ref); return true; } catch { return false; } };
+    /** Builds an entity added to a shown world layer; a parent built without an object of its own is rebuilt with one. */
+    const placeIn = (ref) => {
+        const parent = scene.get(ref).parent;
+        if (parent !== null) {
+            const parentRef = { layer: ref.layer, id: parent }, piece = pieces.get(key(parentRef));
+            if (piece && !piece.own && !bodies.has(key(parentRef))) { freeEntity(key(parentRef)); buildEntity(parentRef, true); }
+        }
+        buildEntity(ref);
+    };
     const buildLayer = (layer) => {
         const header = scene.layer(layer), environment = header.environment ?? {};
         let parent = root;
@@ -330,24 +394,11 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
             root.background = new THREE.Color().fromArray(environment.background.skyColor);
         }
         if (environment.color) parent.add(new THREE.AmbientLight(new THREE.Color().fromArray(environment.color), environment.intensity));
-        const built = new Map([[null, parent]]), refs = scene.find({ layer });
+        layerGroups.set(layer, parent);
+        const refs = scene.find({ layer });
         // An entity that others name as their parent needs an object of its own, so its children sit in its frame.
         const parents = new Set(refs.map((ref) => scene.get(ref).parent).filter((id) => id !== null));
-        for (const ref of refs) {
-            const entity = scene.get(ref), components = entity.components ?? {};
-            const into = built.get(entity.parent) ?? parent;
-            if (components.camera?.arrival && !arrival) arrival = ref;
-            if (components.skin) { buildBody(ref); built.set(entity.id, into); continue; }
-            if (DATA_ONLY.some((name) => components[name]) && !components.mesh && !components.text && !components.light && !parents.has(entity.id)) { built.set(entity.id, into); continue; }
-            if (components.light && (components.light.type !== "directional" || components.mesh || components.text || parents.has(entity.id) || !isIdentity(entity.transform))) {
-                built.set(entity.id, nodeLight(entity, into, layer)); continue;
-            }
-            if (components.light) { addLight(entity, into, layer); built.set(entity.id, into); continue; }
-            const shape = shapeOf(entity, layer);
-            if (shape) { place(shape, entity.transform); into.add(register(shape, entity, layer)); built.set(entity.id, shape); continue; }
-            const group = register(new THREE.Group(), entity, layer);
-            place(group, entity.transform); into.add(group); built.set(entity.id, group);
-        }
+        for (const ref of refs) buildEntity(ref, parents.has(ref.id));
         return header;
     };
     let navigation = null, fallback = null;
@@ -400,29 +451,41 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
     return {
         scene, root, camera,
         /**
-         * Applies entity, geometry and pose changes, and the adding, removing, showing and hiding of mover layers, in
-         * place; false when the world's layer stack changed (or an unknown change came) and the view must be rebuilt.
+         * Applies entity, geometry and pose changes, entities added and removed, and the adding, removing, showing and
+         * hiding of mover layers, in place; false when the world's layer stack changed (or an unknown change came) and
+         * the view must be rebuilt.
          */
         apply(changes) {
             alive();
             if (changes.some((change) => !IN_PLACE.includes(change.kind))) return false;
-            if (changes.some((change) => change.kind.startsWith("layer-")) && !reconcile()) return false;
-            const transforms = new Map(), geometries = new Set(), poses = new Map();
+            if (changes.some((change) => change.kind.startsWith("layer-") || MEMBERSHIP.includes(change.kind)) && !reconcile()) return false;
+            const transforms = new Map(), geometries = new Set(), poses = new Map(), touched = new Map();
             for (const change of changes) {
                 if (change.kind === "pose") { poses.set(key(change.ref), change.ref); continue; }
                 if (!layers.includes(change.ref.layer)) continue;
-                if (change.kind === "entity") transforms.set(key(change.ref), change.ref);
+                if (MEMBERSHIP.includes(change.kind)) touched.set(key(change.ref), change.ref);
+                else if (change.kind === "entity") transforms.set(key(change.ref), change.ref);
                 else if (change.kind === "geometry") geometries.add(key(change.ref));
             }
+            // An entity of a world layer added or removed: what was built for it goes, and what the Scene now holds is built.
+            for (const [entityKey, ref] of touched) { freeEntity(entityKey); if (exists(ref)) placeIn(ref); }
             for (const ref of transforms.values()) setTransform(ref);
             for (const geometryKey of geometries) setPoints(geometryKey);
             for (const ref of poses.values()) setPose(ref);
             return true;
         },
-        /** Re-reads every transform, dynamic geometry and pose, for a Scene whose change log no longer reaches this view. */
+        /**
+         * Re-reads every transform, dynamic geometry and pose, and builds or frees the entities added to or removed from
+         * the shown layers, for a Scene whose change log no longer reaches this view.
+         */
         refresh() {
             alive();
             if (!reconcile()) return false;
+            for (const layer of layers) {
+                const present = new Set(scene.find({ layer }).map(key));
+                for (const [entityKey, piece] of [...pieces]) if (piece.layer === layer && !present.has(entityKey)) freeEntity(entityKey);
+                for (const ref of scene.find({ layer })) if (!pieces.has(key(ref))) placeIn(ref);
+            }
             for (const layer of layers) for (const ref of scene.find({ layer })) setTransform(ref);
             for (const geometryKey of dynamic.keys()) setPoints(geometryKey);
             for (const body of bodies.values()) setPose(body.ref);

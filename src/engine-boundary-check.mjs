@@ -23,6 +23,10 @@
 // (runtime/scene-core/tools/, beside the engine folder); nothing in the engine or under web/ imports the Node tools; a
 // tool imports only node:, three.js, its own folder and process/; and measureBody and gripError each exist once. Prints
 // one JSON summary; exits 1 when a rule is broken or a planted fault is missed.
+// Step 6 (the avatar assembled from its record) adds rules 27 to 30: assembly/ imports no three.js, no renderer file, not the
+// Scene Manager, no importer but the glTF one and nothing outside the engine, and of the engine only process/rig/, clips/,
+// items/, import/gltf/ and core/; nothing else in the engine imports assembly/; assembly/ keeps no value at module level
+// that a call changes; and assembleAvatar exists once.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -134,6 +138,17 @@ const MOVER_FROZEN = ["web/vendor/avatar-evaluator-v1/mannequin/web/avatar/avata
 const MOVER_FROZEN_TREE = "web/vendor/avatar-evaluator-v1/";
 const classesOf = (text) => new Set([...text.matchAll(/\bclass\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
 const specifiersOf = (text) => [...importsOf(text), ...requiresOf(text), ...resolvesOf(text)];
+
+// The avatar assembled from its record (milestone "avatar parts get engine folders", step 6; AVATAR-RECORD-V0 section 8):
+// the assembly function reads a record, calls the processors and returns one entity. It reads the rig, clip and item
+// processors, the glTF importer (unused while the application passes the model reader) and core/; motion and movement
+// are handed on by name, so it imports no mover; body measuring is a tool's step, not the assembly's.
+const ASSEMBLY = "assembly";
+const ASSEMBLY_FILE = "assembly/avatar-record.mjs";
+const ASSEMBLY_READS = /^(process\/(rig|clips|items)|import\/gltf|core|assembly)\//;
+// Module-level state a call could change: a top-level let or var, a top-level Map, Set, WeakMap or WeakSet, or a top-level
+// array or object literal that is not frozen.
+const MODULE_STATE = /^(export\s+)?(let|var)\s|^(export\s+)?const\s+[\w$]+\s*=\s*(new\s+(Weak)?(Map|Set)\b|[\[{])/;
 
 /** Each rule returns its crossings, as "file:line: what". */
 
@@ -298,6 +313,22 @@ const RULES = {
         ...["rig", "clips", "items", "mesh"].flatMap((d) => filesIn(`${PROCESS}/${d}`)).flatMap((f) => [...importsOf(read(f)), ...requiresOf(read(f)), ...resolvesOf(read(f))]
             .filter((s) => target(f, s).startsWith(`${PROCESS}/body/`) || /(^|\/)body\//.test(s)).map((s) => `${f}: imports ${s}`)),
     ],
+    // Avatar parts get engine folders, step 6: the avatar assembled from its record
+    "27 assembly/ imports only process/rig/, clips/, items/, import/gltf/ and core/: no three.js, renderer file, Scene Manager, other importer or file outside the engine": (read) => {
+        const files = filesIn(ASSEMBLY);
+        if (!files.length) return [`${ASSEMBLY}/: missing`];
+        return files.flatMap((f) => specifiersOf(read(f)).map((s) => [s, target(f, s)])
+            .filter(([s, t]) => !(s.startsWith(".") && ASSEMBLY_READS.test(t))).map(([s]) => `${f}: imports ${s}`));
+    },
+    "28 nothing in the engine outside assembly/ imports assembly/": (read) => engineFiles().filter((f) => !f.startsWith(`${ASSEMBLY}/`)).flatMap((f) =>
+        specifiersOf(read(f)).filter((s) => target(f, s).startsWith(`${ASSEMBLY}/`) || /(^|\/)assembly\//.test(s)).map((s) => `${f}: imports ${s}`)),
+    "29 assembly/ keeps no value at module level that a call changes": (read) => filesIn(ASSEMBLY).flatMap((f) => lines(read(f))
+        .filter(({ line }) => MODULE_STATE.test(line) && !/=\s*Object\.freeze\(/.test(line)).map(({ n, line }) => `${f}:${n}: ${line.trim().slice(0, 100)}`)),
+    "30 the assembly function exists once: assembly/avatar-record.mjs defines assembleAvatar, no other file does": (read) => {
+        if (!existsSync(join(ENGINE, ASSEMBLY_FILE)) || !definesOf(read(ASSEMBLY_FILE)).has("assembleAvatar")) return [`${ASSEMBLY_FILE}: does not define assembleAvatar`];
+        return [...engineFiles(), ...toolFiles(), ...codeFiles().filter((f) => f !== "src/engine-boundary-check.mjs")].filter((f) => f !== ASSEMBLY_FILE)
+            .filter((f) => definesOf(read(f)).has("assembleAvatar")).map((f) => `${f}: defines assembleAvatar`);
+    },
 };
 
 const RULE_10 = Object.keys(RULES).find((r) => r.startsWith("10 ")), RULE_11 = Object.keys(RULES).find((r) => r.startsWith("11 ")), RULE_12 = Object.keys(RULES).find((r) => r.startsWith("12 "));
@@ -305,6 +336,7 @@ const [RULE_13, RULE_14, RULE_15, RULE_16] = ["13 ", "14 ", "15 ", "16 "].map((n
 const [RULE_17, RULE_18, RULE_19, RULE_20, RULE_21] = ["17 ", "18 ", "19 ", "20 ", "21 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const [RULE_22, RULE_23, RULE_24, RULE_25] = ["22 ", "23 ", "24 ", "25 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const RULE_26 = Object.keys(RULES).find((r) => r.startsWith("26 "));
+const [RULE_27, RULE_28, RULE_29, RULE_30] = ["27 ", "28 ", "29 ", "30 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const run = (overrides = {}) => Object.entries(RULES).map(([rule, check]) => ({ rule, crossings: check(reader(overrides)) }));
 const results = run();
 const broken = results.filter((r) => r.crossings.length);
@@ -371,6 +403,20 @@ const FAULTS = rootAt > 0 ? [] : [
     { rule: RULE_26, edit: append("process/body/body-details.mjs", 'import { check } from "../../scene/check.mjs";') },
     { rule: RULE_26, edit: append("process/rig/rig.mjs", "import { measureBody } from '../body/body-details.mjs';") },
     { rule: RULE_26, edit: append("process/mesh/mesh-math.mjs", "import { measureBody } from '../body/body-details.mjs';") },
+    { rule: RULE_27, edit: append(ASSEMBLY_FILE, 'import * as THREE from "three";') },
+    { rule: RULE_27, edit: append(ASSEMBLY_FILE, 'import { createSceneView } from "../render/three/scene-view.mjs";') },
+    { rule: RULE_27, edit: append(ASSEMBLY_FILE, 'const manager = await import("../scene/manager.mjs");') },
+    { rule: RULE_27, edit: append(ASSEMBLY_FILE, 'import { x3dImporter } from "../import/x3d/to-scene.mjs";') },
+    { rule: RULE_27, edit: append(ASSEMBLY_FILE, 'import { readAvatarBindDescription } from "../../../../web/evaluated-avatar-pose.mjs";') },
+    { rule: RULE_27, edit: append(ASSEMBLY_FILE, 'import { bind } from "../animation/drivers/humanoid/driver.mjs";') },
+    { rule: RULE_27, edit: append(ASSEMBLY_FILE, 'import { measureBody } from "../process/body/body-details.mjs";') },
+    { rule: RULE_28, edit: append("process/items/placement.mjs", 'import { assembleAvatar } from "../../assembly/avatar-record.mjs";') },
+    { rule: RULE_28, edit: append("animation/drivers/humanoid/driver.mjs", 'const assembly = await import("../../../assembly/avatar-record.mjs");') },
+    { rule: RULE_29, edit: append(ASSEMBLY_FILE, "let lastRecord = null;") },
+    { rule: RULE_29, edit: append(ASSEMBLY_FILE, "const bodies = new Map();") },
+    { rule: RULE_29, edit: append(ASSEMBLY_FILE, "export const seen = [];") },
+    { rule: RULE_30, edit: append("scene/check.mjs", "export async function assembleAvatar() { return null; }") },
+    { rule: RULE_30, edit: { "web/app.js": `${readFileSync(join(CODE, "web/app.js"), "utf8")}\nconst assembleAvatar = async () => null;` } },
 ];
 const faults = FAULTS.map(({ rule, edit }) => {
     const found = run(edit).find((r) => r.rule === rule).crossings;
