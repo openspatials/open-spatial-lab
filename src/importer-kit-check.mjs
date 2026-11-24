@@ -1,14 +1,22 @@
-// The importer conformance kit (docs/engine/SCENE-CONTRACT-V0.md, section 10), for the X3D and glTF importers.
+// The importer conformance kit (docs/engine/SCENE-CONTRACT-V0.md, section 10), for the X3D, glTF and Web of Worlds importers.
 //   node src/importer-kit-check.mjs            run every check on every fixture, then one planted fault per check
 //   node src/importer-kit-check.mjs --write    write the expected layers (src/fixtures/importer-kit/*.layer.json) first
 // Pinned inputs: the two X3D worlds, the four glTF files of web/assets/worlds/ and the small hand-made files in
-// src/fixtures/importer-kit/. Prints one JSON summary; exits 1 when a check fails or a planted fault is missed.
+// src/fixtures/importer-kit/, the airport's world file (web/worlds/denver-skyport.json) and two extension test worlds
+// copied into src/fixtures/importer-kit/. For a world file, the included-sources check runs the Scene Manager's includes
+// (scene/includes.mjs) with a resolve that records every address and answers with Duck.glb: each include gets children,
+// and nothing an extension's own member or the world-level extension member names is fetched.
+// Prints one JSON summary; exits 1 when a check fails or a planted fault is missed.
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { x3dImporter } from "../runtime/scene-core/public/import/x3d/to-scene.mjs";
 import { gltfImporter, READ_EXTENSIONS } from "../runtime/scene-core/public/import/gltf/to-scene.mjs";
+import { wowImporter } from "../runtime/scene-core/public/import/wow/to-scene.mjs";
+import { resolveIncludes } from "../runtime/scene-core/public/scene/includes.mjs";
+import { createScene } from "../runtime/scene-core/public/scene/scene.mjs";
+import { normalizeGraph } from "../runtime/scene-core/public/scene-description.mjs";
 import { parseX3dDocument } from "../runtime/scene-core/public/import/x3d/json-document.mjs";
 import { SOFT_BODY_COMPATIBILITY } from "../runtime/scene-core/public/import/x3d/profile.mjs";
 import { prepareWorld } from "../web/soft-body-world.mjs";
@@ -23,6 +31,7 @@ const read = (path) => readFileSync(join(CODE, path));
 const x3d = (name, file, options = {}) => ({ name, format: "x3d", importer: x3dImporter, source: { uri: `/x3d-worlds/${file}`, text: read(`web/x3d-worlds/${file}`).toString("utf8") }, options, mode: "strict" });
 const glb = (file) => ({ name: file.replace(/\.glb$/, ""), format: "gltf", importer: gltfImporter, source: { uri: `/assets/worlds/${file}`, bytes: new Uint8Array(read(`web/assets/worlds/${file}`)) }, mode: "report" });
 const gltfText = (file, extra = {}) => ({ name: file.replace(/\.gltf$/, ""), format: "gltf", importer: gltfImporter, source: { uri: file, text: readFileSync(join(FIXTURES, file), "utf8") }, mode: "report", ...extra });
+const wow = (name, path, uri) => ({ name, format: "wow", importer: wowImporter, source: { uri, text: read(path).toString("utf8") }, mode: "strict" });
 const linkedResolve = (calls) => async (uri) => { calls.push(uri); if (uri !== "linked.bin") throw new Error(`unexpected linked file ${uri}`); return new Uint8Array(readFileSync(join(FIXTURES, "linked.bin"))); };
 const FIXTURE_LIST = [
     x3d("anchor-portal-world", "anchor-portal-world.x3d.json"),
@@ -30,6 +39,9 @@ const FIXTURE_LIST = [
     glb("Duck.glb"), glb("BoomBox.glb"), glb("Lantern.glb"), glb("ToyCar.glb"),
     gltfText("reserved.gltf"),
     gltfText("linked.gltf", { linked: true }),
+    wow("denver-skyport", "web/worlds/denver-skyport.json", "/worlds/denver-skyport.json"),
+    wow("extension-world", "src/fixtures/importer-kit/extension-world.json", "extension-world.json"),
+    wow("place-world", "src/fixtures/importer-kit/place-world.json", "place-world.json"),
 ];
 // Malformed and unsupported sources: each must be rejected with the reason named.
 const REJECTIONS = [
@@ -42,6 +54,9 @@ const REJECTIONS = [
     { name: "gltf-not-json", importer: gltfImporter, source: { bytes: new Uint8Array([1, 2, 3]) }, mode: "report", expect: /does not parse/ },
     { name: "gltf-linked-without-resolve", importer: gltfImporter, source: { text: readFileSync(join(FIXTURES, "linked.gltf"), "utf8") }, mode: "report", expect: /needs the application's resolve; the importer never fetches/ },
     { name: "gltf-strict-stops-at-tangent", importer: gltfImporter, source: { bytes: new Uint8Array(read("web/assets/worlds/BoomBox.glb")) }, mode: "strict", expect: /attributes\/TANGENT: .*mode "report" keeps it/ },
+    { name: "wow-not-json", importer: wowImporter, source: { bytes: new Uint8Array([1, 2, 3]) }, mode: "strict", expect: /does not parse/ },
+    { name: "wow-no-nodes", importer: wowImporter, source: { text: "{}" }, mode: "strict", expect: /has no nodes/ },
+    { name: "wow-strict-missing-child", importer: wowImporter, source: { text: JSON.stringify({ root: 0, nodes: [{ id: 0, children: [7] }] }) }, mode: "strict", expect: /names a missing node 7/ },
     { name: "gltf-strict-stops-at-extension", importer: gltfImporter, source: { bytes: new Uint8Array(read("web/assets/worlds/ToyCar.glb")) }, mode: "strict", expect: /extensions\/KHR_materials_clearcoat/ },
 ];
 
@@ -65,6 +80,15 @@ async function runImport(fixture, extra = {}) {
 // Source paths: every node of an X3D document; every item of a glTF file (bufferViews and buffers are packing, not
 // content: contract section 9.3), and every declared extension.
 async function sourcePaths(fixture) {
+    if (fixture.format === "wow") {
+        // Every top-level member, every node and every member of every node.
+        const graph = JSON.parse(fixture.source.text), paths = Object.keys(graph).map((key) => ({ path: `$.${key}`, type: "member" }));
+        for (const [id, node] of normalizeGraph(graph).nodes) {
+            paths.push({ path: `nodes/${id}`, type: "node" });
+            for (const member of Object.keys(node)) paths.push({ path: `nodes/${id}/${member}`, type: "node member", node: `nodes/${id}`, member });
+        }
+        return paths;
+    }
     if (fixture.format === "x3d") {
         const document = await parseX3dDocument(fixture.source.text, { compatibility: fixture.options.compatibility });
         return document.nodes.map((node) => ({ path: node.path, type: node.type }));
@@ -91,6 +115,19 @@ function strings(value, out = new Set()) {
 function uncovered(fixture, paths, layer, report) {
     const seen = strings({ layer: { ...layer, report: undefined }, report }), all = [...seen];
     const reportPaths = [...report.kept, ...report.skipped, ...report.refused, ...report.diagnostics].map((r) => r.path);
+    if (fixture.format === "wow") {
+        // A node is an entity or a report line; a node's member is read by its entity, kept in its extras.wow or
+        // named by a report line; a top-level member is read into the layer (the header, the nodes, the GeoPose) or kept.
+        const entities = new Map(layer.entities.map((e) => [e.source.path, e]));
+        const reported = (path) => reportPaths.some((p) => p === path || p.startsWith(`${path}/`));
+        return paths.filter(({ path, type, node, member }) => {
+            if (reported(path)) return false;
+            if (type === "node") return !entities.has(path);
+            if (type === "node member") { const e = entities.get(node); return !(e && (e.source.read.includes(member) || Object.hasOwn(e.extras?.wow ?? {}, member))); }
+            const key = path.slice(2);
+            return !(key === "nodes" || Object.hasOwn(layer.source.header, key) || Object.hasOwn(layer.extras?.wow ?? {}, key) || (key === "world" && layer.geoPose));
+        });
+    }
     if (fixture.format === "x3d") {
         const entityPaths = layer.entities.map((e) => e.source.path);
         const layerLevel = { Background: layer.environment?.background, NavigationInfo: layer.navigation, WorldInfo: layer.info, EnvironmentLight: layer.environment?.color };
@@ -124,6 +161,13 @@ function rendererImports(extraFiles = {}) {
         }
     }
     return crossings;
+}
+
+/** Strings inside every `webofworlds_extension` member of a world file, the world-level one included. */
+function extensionStrings(graph) {
+    const out = strings(graph.webofworlds_extension ?? {});
+    for (const node of normalizeGraph(graph).nodes.values()) strings(node.webofworlds_extension ?? {}, out);
+    return out;
 }
 
 const expectedPath = (fixture) => join(FIXTURES, `${fixture.name}.layer.json`);
@@ -165,6 +209,25 @@ const CHECKS = {
         }
     },
 };
+// Included sources, for a world file: every include resolved through a recording resolve that answers with Duck.glb.
+CHECKS.includes = Object.assign(async (fixture, mutate = (r) => r) => {
+    const { layer } = mutate(await runImport(fixture));
+    const calls = [], duck = new Uint8Array(read("web/assets/worlds/Duck.glb"));
+    const resolve = async (uri) => { calls.push(uri); return { bytes: duck, mediaType: "model/gltf-binary" }; };
+    const resolved = await resolveIncludes(layer, { resolve, importers: { "model/gltf-binary": gltfImporter }, mode: "report" });
+    const graph = JSON.parse(fixture.source.text), named = new Set();
+    for (const node of normalizeGraph(graph).nodes.values()) if (typeof node.spatialAssetURI === "string") named.add(node.spatialAssetURI);
+    const onlyExtensions = [...extensionStrings(graph)].filter((s) => !named.has(s));
+    const leaked = calls.filter((uri) => onlyExtensions.some((s) => uri === s || uri.endsWith(`/${s}`)));
+    if (leaked.length) throw new Error(`${fixture.name}: fetched what only an extension member names: ${leaked.slice(0, 3).join(", ")}`);
+    const hosts = layer.entities.filter((e) => e.components.include);
+    if (new Set(calls).size !== new Set(hosts.map((e) => e.components.include.uri)).size) throw new Error(`${fixture.name}: ${calls.length} fetches for ${hosts.length} includes`);
+    for (const host of hosts) {
+        const children = resolved.layer.entities.filter((e) => e.parent === host.id);
+        if (!children.length || !children.every((e) => e.id.startsWith(`${host.id}/`))) throw new Error(`${fixture.name}: ${host.id} has no included children under its id`);
+    }
+    createScene().addLayer(resolved.layer, { name: "world" });
+}, { only: "wow" });
 const GLOBAL_CHECKS = {
     "no-renderer-imports": async (extraFiles) => {
         const crossings = rendererImports(extraFiles);
@@ -184,6 +247,7 @@ const results = [];
 let failed = 0;
 for (const fixture of FIXTURE_LIST) {
     for (const [name, check] of Object.entries(CHECKS)) {
+        if (check.only && check.only !== fixture.format) continue;
         try { await check(fixture); results.push({ check: name, fixture: fixture.name, ok: true }); }
         catch (error) { failed++; results.push({ check: name, fixture: fixture.name, ok: false, error: error.message }); }
     }
@@ -195,13 +259,19 @@ for (const [name, check] of Object.entries(GLOBAL_CHECKS)) {
 
 // One planted fault per check. Each must make its check fail.
 const planted = (mutate) => Object.assign(mutate, { planted: true });
-const anchor = FIXTURE_LIST[0], duck = FIXTURE_LIST[2];
+const anchor = FIXTURE_LIST[0], duck = FIXTURE_LIST[2], extensionWorld = FIXTURE_LIST.find((f) => f.name === "extension-world");
 const wrap = (fixture, importFn) => ({ ...fixture, importer: { ...fixture.importer, import: importFn } });
 let counter = 0;
 const FAULTS = [
     { check: "equals-saved", name: "a changed entity name", run: () => CHECKS["equals-saved"](duck, planted((r) => ({ ...r, layer: { ...r.layer, entities: r.layer.entities.map((e, i) => (i ? e : { ...e, name: "planted" })) } }))) },
     { check: "same-bytes", name: "an importer that stamps a run counter", run: () => CHECKS["same-bytes"](wrap(duck, async (s, o) => { const r = await gltfImporter.import(s, o); return { ...r, layer: { ...r.layer, extras: { run: ++counter } } }; })) },
     { check: "coverage", name: "the first root entity dropped", run: () => CHECKS.coverage(anchor, (r) => ({ ...r, layer: { ...r.layer, entities: r.layer.entities.filter((e) => e !== r.layer.entities.find((x) => x.parent === null)) } })) },
+    { check: "coverage", name: "a world node's extension member neither kept nor reported", run: () => CHECKS.coverage(extensionWorld, (r) => ({ layer: { ...r.layer, entities: r.layer.entities.map((e) => (e.id === "node:2" ? { ...e, extras: {} } : e)) },
+        report: { ...r.report, kept: r.report.kept.filter((k) => !k.path.startsWith("nodes/2/")) } })) },
+    { check: "includes", name: "an importer that includes each extension's module", run: () => CHECKS.includes(extensionWorld, (r) => ({ ...r, layer: { ...r.layer, entities: r.layer.entities.map((e) => {
+        const declared = e.extras.wow?.webofworlds_extension?.universal_extensions?.[0]?.module?.url;
+        return declared ? { ...e, components: { ...e.components, include: { uri: declared, mediaType: null } } } : e;
+    }) } })) },
     { check: "no-fetch", name: "an importer that fetches", run: () => CHECKS["no-fetch"](wrap(duck, async (s, o) => { await fetch("https://example.invalid/Duck.glb"); return gltfImporter.import(s, o); })) },
     { check: "cancel", name: "an importer that ignores its signal", run: () => CHECKS.cancel(wrap(duck, (s, o) => gltfImporter.import(s, { ...o, signal: undefined }))) },
     { check: "no-renderer-imports", name: "an importer file that imports three", run: () => GLOBAL_CHECKS["no-renderer-imports"]({ [join(IMPORT_DIR, "gltf", "planted.mjs")]: 'import * as THREE from "three";\n' }) },
@@ -215,7 +285,7 @@ for (const fault of FAULTS) {
 const missed = faults.filter((f) => !f.caught).length;
 const toyCar = (await runImport(FIXTURE_LIST[5])).report;
 const summary = {
-    kit: "importer-kit/0", importers: ["x3d-json", "gltf"], fixtures: FIXTURE_LIST.map((f) => f.name), rejections: REJECTIONS.map((r) => r.name),
+    kit: "importer-kit/0", importers: ["x3d-json", "gltf", "wow-graph"], fixtures: FIXTURE_LIST.map((f) => f.name), rejections: REJECTIONS.map((r) => r.name),
     checks: results.length, passed: results.length - failed, failed, faultsPlanted: faults.length, faultsCaught: faults.length - missed, faultsMissed: missed,
     toyCarUnreadExtensions: toyCar.kept.filter((k) => k.type === "extension").map((k) => k.path),
     results: results.filter((r) => !r.ok), faults,

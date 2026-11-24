@@ -726,6 +726,7 @@ await check("status-unlisted-unchecked", "A carrier with a statusRef the list do
 });
 
 const SCENE = "web/wow-scene.mjs";
+const DECLARATIONS = "runtime/scene-core/public/import/wow/declarations.mjs";
 const GLANCE = "web/wow-extension-glance.mjs";
 const ADAPTER = "web/wow-extension-manifest-adapter.mjs";
 const SIGNING = "web/signing/um-signature-profile-a.mjs";
@@ -756,7 +757,7 @@ await finish({ checkFile: "src/wow-extension-discovery-check.mjs", faults: [
     edits: [{ file: ADAPTER, find: "  if (!Array.isArray(requests)) return fail(\"requests must be an array\");",
       replace: "  if (!Array.isArray(requests)) return fail(\"requests must be an array\");\n  requests.splice(0, requests.length, ...requests.filter((request) => request && typeof request.purpose === \"string\" && request.purpose.trim()));" }] },
   { statement: "manifest-sha384-refused", name: "accept a sha384- integrity", expect: /the sha384 carrier: status mounted/,
-    edits: [{ file: SCENE, find: "const INTEGRITY = /^sha256-[A-Za-z0-9+/]{43}=$/;", replace: "const INTEGRITY = /^(sha256-[A-Za-z0-9+/]{43}=|sha384-[A-Za-z0-9+/]{64})$/;" }] },
+    edits: [{ file: DECLARATIONS, find: "const INTEGRITY = /^sha256-[A-Za-z0-9+/]{43}=$/;", replace: "const INTEGRITY = /^(sha256-[A-Za-z0-9+/]{43}=|sha384-[A-Za-z0-9+/]{64})$/;" }] },
   { statement: "manifest-revoked-refused", name: "the mount ignores the withdrawn list", expect: /the revoked carrier: status mounted/,
     edits: [{ file: MOUNT, find: "      if (WITHDRAWN_STATUSES.includes(status.revocationStatus)) return refuse(record, \"status\",", replace: "      if (false) return refuse(record, \"status\"," }] },
   { statement: "manifest-suspended-refused", name: "treat suspended as active", expect: /the suspended carrier: status mounted/,
@@ -812,5 +813,5 @@ await finish({ checkFile: "src/wow-extension-discovery-check.mjs", faults: [
     edits: [{ file: MOUNT, find: "    if (!loadExtension) return fail(record, \"worker\", \"no extension host injected\");\n",
       replace: "    if (!loadExtension) return fail(record, \"worker\", \"no extension host injected\");\n    if (record.carrier && record.carrier.status_ref) await fetchModule(record.carrier.status_ref).catch(() => {});\n" }] },
   { statement: "ext-schema-strict", name: "add a member to the list only", expect: /is not the schema's/,
-    edits: [{ file: SCENE, find: "\"module\", \"interface\", \"attach\", \"requests\", \"limits\", \"data\",", replace: "\"module\", \"interface\", \"attach\", \"requests\", \"limits\", \"data\", \"extra\"," }] },
+    edits: [{ file: DECLARATIONS, find: "\"module\", \"interface\", \"attach\", \"requests\", \"limits\", \"data\",", replace: "\"module\", \"interface\", \"attach\", \"requests\", \"limits\", \"data\", \"extra\"," }] },
 ] });

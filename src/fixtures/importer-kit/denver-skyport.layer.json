@@ -1,0 +1,2268 @@
+{
+ "layer": {
+  "schema": "scene-layer/0",
+  "name": "world",
+  "kind": "content",
+  "visible": true,
+  "placement": {
+   "translation": [
+    0,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  "source": {
+   "uri": "/worlds/denver-skyport.json",
+   "format": "wow-graph",
+   "header": {
+    "$sha256": "02b63916542933c0a3a707178a06e8354f254bb1d85be33ac123624a99b8874d"
+   }
+  },
+  "info": {
+   "title": "Denver Skyport — Concourse A",
+   "notes": []
+  },
+  "navigation": null,
+  "environment": {
+   "background": null,
+   "color": null,
+   "intensity": null,
+   "image": null
+  },
+  "geoPose": {
+   "position": {
+    "lat": 39.8561,
+    "lon": -104.6737,
+    "h": 1655
+   },
+   "angles": {
+    "yaw": 0,
+    "pitch": 0,
+    "roll": 0
+   }
+  },
+  "entities": [
+   {
+    "id": "node:0",
+    "name": "__wow_internal_root",
+    "parent": null,
+    "transform": {
+     "translation": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {},
+    "source": {
+     "path": "nodes/0",
+     "type": "node",
+     "id": 0,
+     "read": [
+      "id",
+      "label",
+      "children",
+      "localTransform"
+     ]
+    },
+    "extras": {}
+   },
+   {
+    "id": "node:1",
+    "name": "Denver Skyport — Concourse A",
+    "parent": "node:0",
+    "transform": {
+     "translation": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {},
+    "source": {
+     "path": "nodes/1",
+     "type": "node",
+     "id": 1,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "schema": "osl.airport-terminal-scene.v1",
+       "airport_terminal": {
+        "title": "DENVER SKYPORT • CONCOURSE A",
+        "width_m": 24,
+        "length_m": 48,
+        "height_m": 6.4,
+        "walk_path": "spawn at concourse entry → pass four distinct commons storefronts and five NPC travelers → arrive at Gate A12",
+        "walkable_surfaces": [
+         {
+          "surface_id": "airport-concourse-floor",
+          "classification": "walkable",
+          "shape": "box",
+          "center_m": [
+           0,
+           0.01,
+           19
+          ],
+          "size_m": [
+           24,
+           0.12,
+           50
+          ],
+          "render_material": "floor",
+          "priority": 0
+         },
+         {
+          "surface_id": "airport-wayfinding-runner",
+          "classification": "walkable",
+          "shape": "box",
+          "center_m": [
+           0,
+           0.09,
+           20
+          ],
+          "size_m": [
+           6.4,
+           0.045,
+           44
+          ],
+          "render_material": "runner",
+          "priority": 1
+         }
+        ],
+        "walkable_surface_policy": {
+         "selection": "highest classified walkable box top containing current x/z; priority then surface_id break exact-height ties",
+         "outside_fallback": "fail_closed_retain_last_valid_xz",
+         "non_walkable_geometry": "walls, overheads, storefronts, counters, seating, portals, signs, NPCs, and markers are never ground candidates"
+        },
+        "entry_spawn": {
+         "position_m": [
+          0,
+          0,
+          -3
+         ],
+         "facing": "+z",
+         "rotation_y": 0,
+         "derivation": "x/z authored at the concourse entry; y is resolved at runtime from the classified walkable surface top"
+        },
+        "return_path": {
+         "mode": "existing_header_control",
+         "control_id": "btn-return-lobby",
+         "target_location_id": "location-lobby",
+         "target_world_id": "demo-lobby"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "node:2",
+    "name": "Skyline Coffee",
+    "parent": "node:1",
+    "transform": {
+     "translation": [
+      -8.6,
+      0,
+      13
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {},
+    "source": {
+     "path": "nodes/2",
+     "type": "node",
+     "id": 2,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "schema": "osl.airport-terminal-scene.v1",
+       "role": "storefront",
+       "category": "coffee",
+       "sign": "SKYLINE COFFEE",
+       "sign_background": "#6d3828",
+       "accent": 12086082,
+       "manifest_card_anchor": {
+        "anchor_id": "airport-card-anchor-airport-store-skyline",
+        "position_m": [
+         -6.75,
+         2.65,
+         12.6
+        ]
+       },
+       "universal_manifest": {
+        "@context": "https://universalmanifest.net/ns/v0.4",
+        "@id": "urn:uuid:32400000-0000-4000-8000-000000000010",
+        "@type": "um:Manifest",
+        "manifestVersion": "0.4",
+        "subject": "urn:osl:airport:store:airport-store-skyline",
+        "issuedAt": "2026-07-19T03:13:13.000Z",
+        "expiresAt": "2036-07-19T03:13:13.000Z",
+        "facets": [
+         {
+          "@id": "urn:osl:airport:facet:airport-store-skyline:public-profile",
+          "@type": "um:Facet",
+          "name": "publicProfile",
+          "entity": {
+           "@id": "urn:osl:airport:store:airport-store-skyline",
+           "@type": [
+            "um:Entity",
+            "osl:AirportStorefront"
+           ],
+           "subjectId": "airport-store-skyline",
+           "objectId": "airport-store-skyline",
+           "anchorId": "airport-card-anchor-airport-store-skyline",
+           "displayName": "Skyline Coffee",
+           "entityType": "storefront",
+           "role": "service counter",
+           "summary": "Coffee counter with a local demo catalog and pickup list.",
+           "provenance": {
+            "authorship": "OSL-authored demo fixture",
+            "simulation": true,
+            "verification": "unverified",
+            "umConformanceClaimed": false
+           }
+          }
+         }
+        ],
+        "signature": {
+         "algorithm": "Ed25519",
+         "canonicalization": "JCS-RFC8785",
+         "keyRef": "did:key:z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk#z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk",
+         "created": "2026-07-19T03:13:13.000Z",
+         "publicKeySpkiB64": "MCowBQYDK2VwAyEAwDECdydnWv7JYKS1akU4YLyjMGYGmNLcJgVGUajJv0k=",
+         "value": "TJju9xmRBbaglCmzWkU1u8r3spj2DrOa_q9hww6vYrS51raJJ_g27EHfdbxvSlex5M7ivqqbxnXA0qjtOcctDQ"
+        }
+       },
+       "shopping": {
+        "schema": "osl.airport-storefront-catalog.v1",
+        "interaction_radius_m": 5.2,
+        "availability": "available",
+        "pickup_label": "Skyline demo pickup shelf",
+        "claim_boundary": "session-local demo selection only; no order, payment, stock reservation, fulfillment, or purchase",
+        "catalog": [
+         {
+          "item_id": "skyline-mile-high-latte",
+          "name": "Mile High Latte",
+          "summary": "Espresso-style demo drink with oat foam.",
+          "detail": "A warm airport-cafe sample presented for this local interaction validation.",
+          "pickup_note": "Would appear on the Skyline demo pickup shelf."
+         },
+         {
+          "item_id": "skyline-cold-brew",
+          "name": "Concourse Cold Brew",
+          "summary": "Smooth chilled coffee demo selection.",
+          "detail": "A simple cold-brew catalog entry with no stock or merchant claim.",
+          "pickup_note": "Would appear on the Skyline demo pickup shelf."
+         },
+         {
+          "item_id": "skyline-herbal-tea",
+          "name": "Rocky Mountain Herbal Tea",
+          "summary": "Caffeine-free herbal demo selection.",
+          "detail": "A non-coffee option authored into the same storefront catalog.",
+          "pickup_note": "Would appear on the Skyline demo pickup shelf."
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "node:3",
+    "name": "Frontier News & Travel",
+    "parent": "node:1",
+    "transform": {
+     "translation": [
+      8.6,
+      0,
+      19
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {},
+    "source": {
+     "path": "nodes/3",
+     "type": "node",
+     "id": 3,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "schema": "osl.airport-terminal-scene.v1",
+       "role": "storefront",
+       "category": "news",
+       "sign": "FRONTIER NEWS",
+       "sign_background": "#176b97",
+       "accent": 1937097,
+       "manifest_card_anchor": {
+        "anchor_id": "airport-card-anchor-airport-store-frontier",
+        "position_m": [
+         6.75,
+         2.65,
+         18.6
+        ]
+       },
+       "universal_manifest": {
+        "@context": "https://universalmanifest.net/ns/v0.4",
+        "@id": "urn:uuid:32400000-0000-4000-8000-000000000011",
+        "@type": "um:Manifest",
+        "manifestVersion": "0.4",
+        "subject": "urn:osl:airport:store:airport-store-frontier",
+        "issuedAt": "2026-07-19T03:13:13.000Z",
+        "expiresAt": "2036-07-19T03:13:13.000Z",
+        "facets": [
+         {
+          "@id": "urn:osl:airport:facet:airport-store-frontier:public-profile",
+          "@type": "um:Facet",
+          "name": "publicProfile",
+          "entity": {
+           "@id": "urn:osl:airport:store:airport-store-frontier",
+           "@type": [
+            "um:Entity",
+            "osl:AirportStorefront"
+           ],
+           "subjectId": "airport-store-frontier",
+           "objectId": "airport-store-frontier",
+           "anchorId": "airport-card-anchor-airport-store-frontier",
+           "displayName": "Frontier News & Travel",
+           "entityType": "storefront",
+           "role": "service counter",
+           "summary": "News and travel counter with a local demo catalog and pickup list.",
+           "provenance": {
+            "authorship": "OSL-authored demo fixture",
+            "simulation": true,
+            "verification": "unverified",
+            "umConformanceClaimed": false
+           }
+          }
+         }
+        ],
+        "signature": {
+         "algorithm": "Ed25519",
+         "canonicalization": "JCS-RFC8785",
+         "keyRef": "did:key:z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk#z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk",
+         "created": "2026-07-19T03:13:13.000Z",
+         "publicKeySpkiB64": "MCowBQYDK2VwAyEAwDECdydnWv7JYKS1akU4YLyjMGYGmNLcJgVGUajJv0k=",
+         "value": "NRx5f4TjCCyGtZR_4uFbIKzUtSnlUNPDIrOZgPAX0dbZg-D-Nk2bsiy_PjNAoh7ELOtPEUPJsghm8I-QTLeeDA"
+        }
+       },
+       "shopping": {
+        "schema": "osl.airport-storefront-catalog.v1",
+        "interaction_radius_m": 5.2,
+        "availability": "available",
+        "pickup_label": "Frontier demo pickup counter",
+        "claim_boundary": "session-local demo selection only; no order, payment, stock reservation, fulfillment, or purchase",
+        "catalog": [
+         {
+          "item_id": "frontier-trail-guide",
+          "name": "Colorado Trail Pocket Guide",
+          "summary": "Compact regional guide demo entry.",
+          "detail": "An authored travel-reading selection for browsing and inspection validation.",
+          "pickup_note": "Would appear at the Frontier demo pickup counter."
+         },
+         {
+          "item_id": "frontier-flight-journal",
+          "name": "Flight Notes Journal",
+          "summary": "Pocket notebook demo selection.",
+          "detail": "A lightweight travel journal represented only in the local pickup list.",
+          "pickup_note": "Would appear at the Frontier demo pickup counter."
+         },
+         {
+          "item_id": "frontier-puzzle-book",
+          "name": "Gate-Time Puzzle Book",
+          "summary": "Travel puzzle demo selection.",
+          "detail": "A distinct newsstand item used to prove catalog navigation and removal.",
+          "pickup_note": "Would appear at the Frontier demo pickup counter."
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "node:4",
+    "name": "High Plains Duty Free",
+    "parent": "node:1",
+    "transform": {
+     "translation": [
+      -8.6,
+      0,
+      25
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {},
+    "source": {
+     "path": "nodes/4",
+     "type": "node",
+     "id": 4,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "schema": "osl.airport-terminal-scene.v1",
+       "role": "storefront",
+       "category": "duty-free",
+       "sign": "HIGH PLAINS DUTY FREE",
+       "sign_background": "#181818",
+       "accent": 13214247,
+       "manifest_card_anchor": {
+        "anchor_id": "airport-card-anchor-airport-store-high-plains",
+        "position_m": [
+         -6.75,
+         2.65,
+         24.6
+        ]
+       },
+       "universal_manifest": {
+        "@context": "https://universalmanifest.net/ns/v0.4",
+        "@id": "urn:uuid:32400000-0000-4000-8000-000000000012",
+        "@type": "um:Manifest",
+        "manifestVersion": "0.4",
+        "subject": "urn:osl:airport:store:airport-store-high-plains",
+        "issuedAt": "2026-07-19T03:13:13.000Z",
+        "expiresAt": "2036-07-19T03:13:13.000Z",
+        "facets": [
+         {
+          "@id": "urn:osl:airport:facet:airport-store-high-plains:public-profile",
+          "@type": "um:Facet",
+          "name": "publicProfile",
+          "entity": {
+           "@id": "urn:osl:airport:store:airport-store-high-plains",
+           "@type": [
+            "um:Entity",
+            "osl:AirportStorefront"
+           ],
+           "subjectId": "airport-store-high-plains",
+           "objectId": "airport-store-high-plains",
+           "anchorId": "airport-card-anchor-airport-store-high-plains",
+           "displayName": "High Plains Duty Free",
+           "entityType": "storefront",
+           "role": "service counter",
+           "summary": "Duty-free demo counter currently paused in this local session.",
+           "provenance": {
+            "authorship": "OSL-authored demo fixture",
+            "simulation": true,
+            "verification": "unverified",
+            "umConformanceClaimed": false
+           }
+          }
+         }
+        ],
+        "signature": {
+         "algorithm": "Ed25519",
+         "canonicalization": "JCS-RFC8785",
+         "keyRef": "did:key:z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk#z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk",
+         "created": "2026-07-19T03:13:13.000Z",
+         "publicKeySpkiB64": "MCowBQYDK2VwAyEAwDECdydnWv7JYKS1akU4YLyjMGYGmNLcJgVGUajJv0k=",
+         "value": "1qesAhBy_G4CEUJLSmRQPXs25ufgwjjh_j10qCK1SFp19DbauWALp_UfpOhdP2hRhzM3BbCp2W4eA6IHITScDw"
+        }
+       },
+       "shopping": {
+        "schema": "osl.airport-storefront-catalog.v1",
+        "interaction_radius_m": 5.2,
+        "availability": "unavailable",
+        "availability_reason": "This local duty-free demo catalog is paused; no inventory or merchant availability is claimed.",
+        "pickup_label": "High Plains demo pickup counter",
+        "claim_boundary": "session-local demo selection only; no order, payment, stock reservation, fulfillment, or purchase",
+        "catalog": [
+         {
+          "item_id": "high-plains-souvenir-tin",
+          "name": "Skyport Souvenir Tin",
+          "summary": "Display-only catalog entry while this demo store is paused.",
+          "detail": "The item remains authored so store identity is preserved, but it cannot be selected while unavailable.",
+          "pickup_note": "Unavailable in this local demo session."
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "node:5",
+    "name": "Mesa Kitchen",
+    "parent": "node:1",
+    "transform": {
+     "translation": [
+      8.6,
+      0,
+      31
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {},
+    "source": {
+     "path": "nodes/5",
+     "type": "node",
+     "id": 5,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "schema": "osl.airport-terminal-scene.v1",
+       "role": "storefront",
+       "category": "food",
+       "sign": "MESA KITCHEN",
+       "sign_background": "#a52f25",
+       "accent": 13912882,
+       "manifest_card_anchor": {
+        "anchor_id": "airport-card-anchor-airport-store-mesa",
+        "position_m": [
+         6.75,
+         2.65,
+         30.6
+        ]
+       },
+       "universal_manifest": {
+        "@context": "https://universalmanifest.net/ns/v0.4",
+        "@id": "urn:uuid:32400000-0000-4000-8000-000000000013",
+        "@type": "um:Manifest",
+        "manifestVersion": "0.4",
+        "subject": "urn:osl:airport:store:airport-store-mesa",
+        "issuedAt": "2026-07-19T03:13:13.000Z",
+        "expiresAt": "2036-07-19T03:13:13.000Z",
+        "facets": [
+         {
+          "@id": "urn:osl:airport:facet:airport-store-mesa:public-profile",
+          "@type": "um:Facet",
+          "name": "publicProfile",
+          "entity": {
+           "@id": "urn:osl:airport:store:airport-store-mesa",
+           "@type": [
+            "um:Entity",
+            "osl:AirportStorefront"
+           ],
+           "subjectId": "airport-store-mesa",
+           "objectId": "airport-store-mesa",
+           "anchorId": "airport-card-anchor-airport-store-mesa",
+           "displayName": "Mesa Kitchen",
+           "entityType": "storefront",
+           "role": "service counter",
+           "summary": "Food counter with a local demo catalog and pickup list.",
+           "provenance": {
+            "authorship": "OSL-authored demo fixture",
+            "simulation": true,
+            "verification": "unverified",
+            "umConformanceClaimed": false
+           }
+          }
+         }
+        ],
+        "signature": {
+         "algorithm": "Ed25519",
+         "canonicalization": "JCS-RFC8785",
+         "keyRef": "did:key:z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk#z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk",
+         "created": "2026-07-19T03:13:13.000Z",
+         "publicKeySpkiB64": "MCowBQYDK2VwAyEAwDECdydnWv7JYKS1akU4YLyjMGYGmNLcJgVGUajJv0k=",
+         "value": "WKctqiyX4iNlonfYd120nu2kdl40tVL1EjF9zWVYNfNcYoc0EF48VlrB-McVpex1Ja4C7fBtk-XjpmgGnWbQCA"
+        }
+       },
+       "shopping": {
+        "schema": "osl.airport-storefront-catalog.v1",
+        "interaction_radius_m": 5.2,
+        "availability": "available",
+        "pickup_label": "Mesa demo pickup ledge",
+        "claim_boundary": "session-local demo selection only; no order, payment, stock reservation, fulfillment, or purchase",
+        "catalog": [
+         {
+          "item_id": "mesa-breakfast-burrito",
+          "name": "Concourse Breakfast Burrito",
+          "summary": "Warm breakfast demo selection.",
+          "detail": "An airport-kitchen sample represented without restaurant fulfillment claims.",
+          "pickup_note": "Would appear on the Mesa demo pickup ledge."
+         },
+         {
+          "item_id": "mesa-green-chile-bowl",
+          "name": "Green Chile Grain Bowl",
+          "summary": "Vegetable grain-bowl demo selection.",
+          "detail": "A second distinct food item for inspection and pickup-list validation.",
+          "pickup_note": "Would appear on the Mesa demo pickup ledge."
+         },
+         {
+          "item_id": "mesa-fruit-cup",
+          "name": "Front Range Fruit Cup",
+          "summary": "Fresh-fruit demo selection.",
+          "detail": "A simple cold option authored into the Mesa catalog.",
+          "pickup_note": "Would appear on the Mesa demo pickup ledge."
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "node:6",
+    "name": "Gate A12 — Flight 482 to Seattle",
+    "parent": "node:1",
+    "transform": {
+     "translation": [
+      0,
+      0,
+      38
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {},
+    "source": {
+     "path": "nodes/6",
+     "type": "node",
+     "id": 6,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "schema": "osl.airport-terminal-scene.v1",
+       "role": "flight-gate",
+       "gate": "GATE A12",
+       "flight": "FLIGHT 482 • SEATTLE",
+       "destination": "Seattle local-demo flight label; no destination flight world",
+       "boarding": {
+        "schema": "osl.airport-gate-boarding.v1",
+        "provenance": "OSL-authored local-demo state in world-airport-terminal.json; no airline or airport-system connection",
+        "flight_id": "osl-demo-ds482",
+        "flight_number": "DS 482",
+        "gate_id": "A12",
+        "destination_label": "Seattle",
+        "approach": {
+         "position_m": [
+          0,
+          0,
+          38.8
+         ],
+         "interaction_radius_m": 4.6
+        },
+        "components": {
+         "center_x_m": 0,
+         "entry_z_m": 40.4,
+         "half_width_m": 1.45
+        },
+        "threshold": {
+         "center_m": [
+          0,
+          0,
+          42.5
+         ],
+         "crossing_direction": "+z",
+         "half_width_m": 1.45
+        },
+        "credential": {
+         "schema": "osl.local-demo-boarding-credential.v1",
+         "accepted_value": "OSL-DEMO-DS482-A12",
+         "format": "OSL-DEMO-{FLIGHT_NUMBER_WITHOUT_SPACE}-{GATE_ID}",
+         "display_hint": "OSL-DEMO-DS482-A12",
+         "purpose": "visible non-secret local-demo input for the Gate A12 state-machine validation only"
+        },
+        "session_rule": {
+         "same_airport_resume": "admission remains active after walking away and resumes on return to Gate A12",
+         "cancellation": "clear credential and admission; return to ready when still near Gate A12",
+         "airport_exit": "clear the journey and completion count; re-entry starts unstarted",
+         "new_session": "page reload or application reset starts unstarted"
+        },
+        "claim_boundary": "local-demo state only; not a ticket, airline connection, identity verification, security clearance, legal travel authorization, or real boarding"
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "node:7",
+    "name": "Concourse entry spawn marker",
+    "parent": "node:1",
+    "transform": {
+     "translation": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {},
+    "source": {
+     "path": "nodes/7",
+     "type": "node",
+     "id": 7,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "schema": "osl.airport-terminal-scene.v1",
+       "role": "entry-marker"
+      }
+     }
+    }
+   },
+   {
+    "id": "node:8",
+    "name": "NPC Traveler — Joe",
+    "parent": "node:1",
+    "transform": {
+     "translation": [
+      -4.8,
+      0.0688,
+      7
+     ],
+     "rotation": [
+      0,
+      0.38268343236508967,
+      0,
+      0.9238795325112867
+     ],
+     "scale": [
+      0.9999904099540156,
+      1,
+      0.9999904099540156
+     ]
+    },
+    "components": {
+     "include": {
+      "uri": "/assets/actionforge/characters/adam/adam.glb",
+      "mediaType": null
+     }
+    },
+    "source": {
+     "path": "nodes/8",
+     "type": "node",
+     "id": 8,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform",
+      "spatialAssetURI"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "schema": "osl.airport-terminal-scene.v1",
+       "role": "npc-traveler",
+       "behavior": "looping-idle",
+       "idle_animation": {
+        "clip": "idle_loop",
+        "loop": "repeat",
+        "phase_offset": 0.07
+       },
+       "manifest_card_anchor": {
+        "anchor_id": "airport-card-anchor-airport-traveler-01",
+        "position_m": [
+         -4.8,
+         2.45,
+         7
+        ]
+       },
+       "universal_manifest": {
+        "@context": "https://universalmanifest.net/ns/v0.4",
+        "@id": "urn:uuid:32400000-0000-4000-8000-000000000001",
+        "@type": "um:Manifest",
+        "manifestVersion": "0.4",
+        "subject": "urn:osl:airport:traveler:airport-traveler-01",
+        "issuedAt": "2026-07-19T03:13:13.000Z",
+        "expiresAt": "2036-07-19T03:13:13.000Z",
+        "facets": [
+         {
+          "@id": "urn:osl:airport:facet:airport-traveler-01:public-profile",
+          "@type": "um:Facet",
+          "name": "publicProfile",
+          "entity": {
+           "@id": "urn:osl:airport:traveler:airport-traveler-01",
+           "@type": [
+            "um:Entity",
+            "osl:AirportTraveler"
+           ],
+           "subjectId": "airport-traveler-01",
+           "objectId": "airport-traveler-01",
+           "anchorId": "airport-card-anchor-airport-traveler-01",
+           "displayName": "Joe",
+           "entityType": "avatar",
+           "role": "traveler",
+           "summary": "Waiting beside the concourse entry seating.",
+           "provenance": {
+            "authorship": "OSL-authored demo fixture",
+            "simulation": true,
+            "verification": "unverified",
+            "umConformanceClaimed": false
+           }
+          }
+         }
+        ],
+        "signature": {
+         "algorithm": "Ed25519",
+         "canonicalization": "JCS-RFC8785",
+         "keyRef": "did:key:z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk#z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk",
+         "created": "2026-07-19T03:13:13.000Z",
+         "publicKeySpkiB64": "MCowBQYDK2VwAyEAwDECdydnWv7JYKS1akU4YLyjMGYGmNLcJgVGUajJv0k=",
+         "value": "faW_vkkbhS8N0a5ukVkGO6vDIP-oFAprFVDCI81-Vmm2fIYMvfuK2fSomJPb6x4G4e09JuNWf91TwStiwiJWAg"
+        }
+       },
+       "actor": {
+        "subject_id": "airport-traveler-01",
+        "display_name": "Joe",
+        "summary": "Waiting beside the concourse entry seating.",
+        "identity_note": "Stable subject key authored independently of spatialAssetURI, filename, and appearance. runtime binds this traveler's Universal Manifest to subject_id; re-skinning the GLB must not change it."
+       },
+       "npc_asset": {
+        "catalog_id": "collection-adam",
+        "asset_type": "glb",
+        "load_mode": "actionforge-runtime",
+        "prepared": "/assets/actionforge/characters/adam/adam.avatar.json",
+        "authored_scale": 1,
+        "measured_native_height_m": 1.78,
+        "grounding": "GLB soles at model-local y=0 (the avatar collection: feet at y = 0, facing +Z); node y = concourse walkable-surface top",
+        "feature_movement": "stationary looping idle on the avatar runtime (ActionForge clip pack on the character's own skeleton)"
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "node:9",
+    "name": "NPC Traveler — Rose",
+    "parent": "node:1",
+    "transform": {
+     "translation": [
+      4.6,
+      0.0707,
+      10.5
+     ],
+     "rotation": [
+      0,
+      -0.19509398708247158,
+      0,
+      0.9807845513690886
+     ],
+     "scale": [
+      1.0000252496812267,
+      1,
+      1.0000252496812267
+     ]
+    },
+    "components": {
+     "include": {
+      "uri": "/assets/actionforge/characters/sophie/sophie.glb",
+      "mediaType": null
+     }
+    },
+    "source": {
+     "path": "nodes/9",
+     "type": "node",
+     "id": 9,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform",
+      "spatialAssetURI"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "schema": "osl.airport-terminal-scene.v1",
+       "role": "npc-traveler",
+       "behavior": "looping-idle",
+       "idle_animation": {
+        "clip": "idle_loop",
+        "loop": "repeat",
+        "phase_offset": 0.19
+       },
+       "manifest_card_anchor": {
+        "anchor_id": "airport-card-anchor-airport-traveler-02",
+        "position_m": [
+         4.6,
+         2.35,
+         10.5
+        ]
+       },
+       "universal_manifest": {
+        "@context": "https://universalmanifest.net/ns/v0.4",
+        "@id": "urn:uuid:32400000-0000-4000-8000-000000000002",
+        "@type": "um:Manifest",
+        "manifestVersion": "0.4",
+        "subject": "urn:osl:airport:traveler:airport-traveler-02",
+        "issuedAt": "2026-07-19T03:13:13.000Z",
+        "expiresAt": "2036-07-19T03:13:13.000Z",
+        "facets": [
+         {
+          "@id": "urn:osl:airport:facet:airport-traveler-02:public-profile",
+          "@type": "um:Facet",
+          "name": "publicProfile",
+          "entity": {
+           "@id": "urn:osl:airport:traveler:airport-traveler-02",
+           "@type": [
+            "um:Entity",
+            "osl:AirportTraveler"
+           ],
+           "subjectId": "airport-traveler-02",
+           "objectId": "airport-traveler-02",
+           "anchorId": "airport-card-anchor-airport-traveler-02",
+           "displayName": "Rose",
+           "entityType": "avatar",
+           "role": "traveler",
+           "summary": "Checking wayfinding before entering the store commons.",
+           "provenance": {
+            "authorship": "OSL-authored demo fixture",
+            "simulation": true,
+            "verification": "unverified",
+            "umConformanceClaimed": false
+           }
+          }
+         }
+        ],
+        "signature": {
+         "algorithm": "Ed25519",
+         "canonicalization": "JCS-RFC8785",
+         "keyRef": "did:key:z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk#z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk",
+         "created": "2026-07-19T03:13:13.000Z",
+         "publicKeySpkiB64": "MCowBQYDK2VwAyEAwDECdydnWv7JYKS1akU4YLyjMGYGmNLcJgVGUajJv0k=",
+         "value": "aAtoGEBkryj9XnATeuZKGAjz6W4k89txuW3NABBX_i-zIJCGIEahUQ-T8kadSyKmDe-AXYksiMnrRUWGOZA8AA"
+        }
+       },
+       "actor": {
+        "subject_id": "airport-traveler-02",
+        "display_name": "Rose",
+        "summary": "Checking wayfinding before entering the store commons.",
+        "identity_note": "Stable subject key authored independently of spatialAssetURI, filename, and appearance. runtime binds this traveler's Universal Manifest to subject_id; re-skinning the GLB must not change it."
+       },
+       "npc_asset": {
+        "catalog_id": "collection-sophie",
+        "asset_type": "glb",
+        "load_mode": "actionforge-runtime",
+        "prepared": "/assets/actionforge/characters/sophie/sophie.avatar.json",
+        "authored_scale": 1,
+        "measured_native_height_m": 1.68,
+        "grounding": "GLB soles at model-local y=0 (the avatar collection: feet at y = 0, facing +Z); node y = concourse walkable-surface top",
+        "feature_movement": "stationary looping idle on the avatar runtime (ActionForge clip pack on the character's own skeleton)"
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "node:10",
+    "name": "NPC Traveler — Helium",
+    "parent": "node:1",
+    "transform": {
+     "translation": [
+      -3.5,
+      0.0671,
+      18.5
+     ],
+     "rotation": [
+      0,
+      0.555567125921352,
+      0,
+      0.8314716883908246
+     ],
+     "scale": [
+      1.0000252496812267,
+      1,
+      1.0000252496812267
+     ]
+    },
+    "components": {
+     "include": {
+      "uri": "/assets/actionforge/characters/elizabeth/elizabeth.glb",
+      "mediaType": null
+     }
+    },
+    "source": {
+     "path": "nodes/10",
+     "type": "node",
+     "id": 10,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform",
+      "spatialAssetURI"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "schema": "osl.airport-terminal-scene.v1",
+       "role": "npc-traveler",
+       "behavior": "looping-idle",
+       "idle_animation": {
+        "clip": "idle_loop",
+        "loop": "repeat",
+        "phase_offset": 0.31
+       },
+       "manifest_card_anchor": {
+        "anchor_id": "airport-card-anchor-airport-traveler-03",
+        "position_m": [
+         -3.5,
+         2.38,
+         18.5
+        ]
+       },
+       "universal_manifest": {
+        "@context": "https://universalmanifest.net/ns/v0.4",
+        "@id": "urn:uuid:32400000-0000-4000-8000-000000000003",
+        "@type": "um:Manifest",
+        "manifestVersion": "0.4",
+        "subject": "urn:osl:airport:traveler:airport-traveler-03",
+        "issuedAt": "2026-07-19T03:13:13.000Z",
+        "expiresAt": "2036-07-19T03:13:13.000Z",
+        "facets": [
+         {
+          "@id": "urn:osl:airport:facet:airport-traveler-03:public-profile",
+          "@type": "um:Facet",
+          "name": "publicProfile",
+          "entity": {
+           "@id": "urn:osl:airport:traveler:airport-traveler-03",
+           "@type": [
+            "um:Entity",
+            "osl:AirportTraveler"
+           ],
+           "subjectId": "airport-traveler-03",
+           "objectId": "airport-traveler-03",
+           "anchorId": "airport-card-anchor-airport-traveler-03",
+           "displayName": "Helium",
+           "entityType": "avatar",
+           "role": "traveler",
+           "summary": "Queued along the commons store approach.",
+           "provenance": {
+            "authorship": "OSL-authored demo fixture",
+            "simulation": true,
+            "verification": "unverified",
+            "umConformanceClaimed": false
+           }
+          }
+         }
+        ],
+        "signature": {
+         "algorithm": "Ed25519",
+         "canonicalization": "JCS-RFC8785",
+         "keyRef": "did:key:z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk#z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk",
+         "created": "2026-07-19T03:13:13.000Z",
+         "publicKeySpkiB64": "MCowBQYDK2VwAyEAwDECdydnWv7JYKS1akU4YLyjMGYGmNLcJgVGUajJv0k=",
+         "value": "fuf1Shkgr7szM9OnxDYGU1kmNj15xigsV4mLHfPqh5ZqsMBPrvEVAHwXDcCy-i_FfiN50LfhGIhU8gKarp1fCw"
+        }
+       },
+       "actor": {
+        "subject_id": "airport-traveler-03",
+        "display_name": "Helium",
+        "summary": "Queued along the commons store approach.",
+        "identity_note": "Stable subject key authored independently of spatialAssetURI, filename, and appearance. runtime binds this traveler's Universal Manifest to subject_id; re-skinning the GLB must not change it."
+       },
+       "npc_asset": {
+        "catalog_id": "collection-elizabeth",
+        "asset_type": "glb",
+        "load_mode": "actionforge-runtime",
+        "prepared": "/assets/actionforge/characters/elizabeth/elizabeth.avatar.json",
+        "authored_scale": 1,
+        "measured_native_height_m": 1.68,
+        "grounding": "GLB soles at model-local y=0 (the avatar collection: feet at y = 0, facing +Z); node y = concourse walkable-surface top",
+        "feature_movement": "stationary looping idle on the avatar runtime (ActionForge clip pack on the character's own skeleton)"
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "node:11",
+    "name": "NPC Traveler — Nea",
+    "parent": "node:1",
+    "transform": {
+     "translation": [
+      4.7,
+      0.0702,
+      27
+     ],
+     "rotation": [
+      0,
+      -0.38268343236508967,
+      0,
+      0.9238795325112867
+     ],
+     "scale": [
+      0.9999904099540156,
+      1,
+      0.9999904099540156
+     ]
+    },
+    "components": {
+     "include": {
+      "uri": "/assets/actionforge/characters/sophie/sophie.glb",
+      "mediaType": null
+     }
+    },
+    "source": {
+     "path": "nodes/11",
+     "type": "node",
+     "id": 11,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform",
+      "spatialAssetURI"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "schema": "osl.airport-terminal-scene.v1",
+       "role": "npc-traveler",
+       "behavior": "looping-idle",
+       "idle_animation": {
+        "clip": "idle_loop",
+        "loop": "repeat",
+        "phase_offset": 0.46
+       },
+       "manifest_card_anchor": {
+        "anchor_id": "airport-card-anchor-airport-traveler-04",
+        "position_m": [
+         4.7,
+         2.4,
+         27
+        ]
+       },
+       "universal_manifest": {
+        "@context": "https://universalmanifest.net/ns/v0.4",
+        "@id": "urn:uuid:32400000-0000-4000-8000-000000000004",
+        "@type": "um:Manifest",
+        "manifestVersion": "0.4",
+        "subject": "urn:osl:airport:traveler:airport-traveler-04",
+        "issuedAt": "2026-07-19T03:13:13.000Z",
+        "expiresAt": "2036-07-19T03:13:13.000Z",
+        "facets": [
+         {
+          "@id": "urn:osl:airport:facet:airport-traveler-04:public-profile",
+          "@type": "um:Facet",
+          "name": "publicProfile",
+          "entity": {
+           "@id": "urn:osl:airport:traveler:airport-traveler-04",
+           "@type": [
+            "um:Entity",
+            "osl:AirportTraveler"
+           ],
+           "subjectId": "airport-traveler-04",
+           "objectId": "airport-traveler-04",
+           "anchorId": "airport-card-anchor-airport-traveler-04",
+           "displayName": "Nea",
+           "entityType": "avatar",
+           "role": "traveler",
+           "summary": "Pausing at the concourse edge beyond the shops.",
+           "provenance": {
+            "authorship": "OSL-authored demo fixture",
+            "simulation": true,
+            "verification": "unverified",
+            "umConformanceClaimed": false
+           }
+          }
+         }
+        ],
+        "signature": {
+         "algorithm": "Ed25519",
+         "canonicalization": "JCS-RFC8785",
+         "keyRef": "did:key:z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk#z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk",
+         "created": "2026-07-19T03:13:13.000Z",
+         "publicKeySpkiB64": "MCowBQYDK2VwAyEAwDECdydnWv7JYKS1akU4YLyjMGYGmNLcJgVGUajJv0k=",
+         "value": "-dRM0JTq0npvh0dcZFe05z6GnUe8jfu7z_-yjs6NzzwghYjSXj8Mm6yE7qn4cNLZMl5PSJ7E7T4jsWlbCulRDg"
+        }
+       },
+       "actor": {
+        "subject_id": "airport-traveler-04",
+        "display_name": "Nea",
+        "summary": "Pausing at the concourse edge beyond the shops.",
+        "identity_note": "Stable subject key authored independently of spatialAssetURI, filename, and appearance. runtime binds this traveler's Universal Manifest to subject_id; re-skinning the GLB must not change it."
+       },
+       "npc_asset": {
+        "catalog_id": "collection-sophie",
+        "asset_type": "glb",
+        "load_mode": "actionforge-runtime",
+        "prepared": "/assets/actionforge/characters/sophie/sophie.avatar.json",
+        "authored_scale": 1,
+        "measured_native_height_m": 1.68,
+        "grounding": "GLB soles at model-local y=0 (the avatar collection: feet at y = 0, facing +Z); node y = concourse walkable-surface top",
+        "feature_movement": "stationary looping idle on the avatar runtime (ActionForge clip pack on the character's own skeleton)"
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "node:12",
+    "name": "NPC Traveler — Jane",
+    "parent": "node:1",
+    "transform": {
+     "translation": [
+      -4.5,
+      0.0704,
+      34.5
+     ],
+     "rotation": [
+      0,
+      0.9238795325112867,
+      0,
+      0.38268343236508967
+     ],
+     "scale": [
+      0.9999904099540156,
+      1,
+      0.9999904099540156
+     ]
+    },
+    "components": {
+     "include": {
+      "uri": "/assets/actionforge/characters/elizabeth/elizabeth.glb",
+      "mediaType": null
+     }
+    },
+    "source": {
+     "path": "nodes/12",
+     "type": "node",
+     "id": 12,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform",
+      "spatialAssetURI"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "schema": "osl.airport-terminal-scene.v1",
+       "role": "npc-traveler",
+       "behavior": "looping-idle",
+       "idle_animation": {
+        "clip": "idle_loop",
+        "loop": "repeat",
+        "phase_offset": 0.62
+       },
+       "manifest_card_anchor": {
+        "anchor_id": "airport-card-anchor-airport-traveler-05",
+        "position_m": [
+         -4.5,
+         2.36,
+         34.5
+        ]
+       },
+       "universal_manifest": {
+        "@context": "https://universalmanifest.net/ns/v0.4",
+        "@id": "urn:uuid:32400000-0000-4000-8000-000000000005",
+        "@type": "um:Manifest",
+        "manifestVersion": "0.4",
+        "subject": "urn:osl:airport:traveler:airport-traveler-05",
+        "issuedAt": "2026-07-19T03:13:13.000Z",
+        "expiresAt": "2036-07-19T03:13:13.000Z",
+        "facets": [
+         {
+          "@id": "urn:osl:airport:facet:airport-traveler-05:public-profile",
+          "@type": "um:Facet",
+          "name": "publicProfile",
+          "entity": {
+           "@id": "urn:osl:airport:traveler:airport-traveler-05",
+           "@type": [
+            "um:Entity",
+            "osl:AirportTraveler"
+           ],
+           "subjectId": "airport-traveler-05",
+           "objectId": "airport-traveler-05",
+           "anchorId": "airport-card-anchor-airport-traveler-05",
+           "displayName": "Jane",
+           "entityType": "avatar",
+           "role": "traveler",
+           "summary": "Waiting near Gate A12 for local-demo boarding.",
+           "provenance": {
+            "authorship": "OSL-authored demo fixture",
+            "simulation": true,
+            "verification": "unverified",
+            "umConformanceClaimed": false
+           }
+          }
+         }
+        ],
+        "signature": {
+         "algorithm": "Ed25519",
+         "canonicalization": "JCS-RFC8785",
+         "keyRef": "did:key:z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk#z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk",
+         "created": "2026-07-19T03:13:13.000Z",
+         "publicKeySpkiB64": "MCowBQYDK2VwAyEAwDECdydnWv7JYKS1akU4YLyjMGYGmNLcJgVGUajJv0k=",
+         "value": "fOgXtnliYtlvrawy4fBua5HTB9zW1fDiTHZbY1bR5o5jYXf6C0MhZdgoJuQDeOl5afHz_3n5l5XPkrLVRZ-tDA"
+        }
+       },
+       "actor": {
+        "subject_id": "airport-traveler-05",
+        "display_name": "Jane",
+        "summary": "Waiting near Gate A12 for local-demo boarding.",
+        "identity_note": "Stable subject key authored independently of spatialAssetURI, filename, and appearance. runtime binds this traveler's Universal Manifest to subject_id; re-skinning the GLB must not change it."
+       },
+       "npc_asset": {
+        "catalog_id": "collection-elizabeth",
+        "asset_type": "glb",
+        "load_mode": "actionforge-runtime",
+        "prepared": "/assets/actionforge/characters/elizabeth/elizabeth.avatar.json",
+        "authored_scale": 1,
+        "measured_native_height_m": 1.68,
+        "grounding": "GLB soles at model-local y=0 (the avatar collection: feet at y = 0, facing +Z); node y = concourse walkable-surface top",
+        "feature_movement": "stationary looping idle on the avatar runtime (ActionForge clip pack on the character's own skeleton)"
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "node:13",
+    "name": "Store Staff — Mara at Skyline Coffee",
+    "parent": "node:1",
+    "transform": {
+     "translation": [
+      -9.2,
+      0.0688,
+      13
+     ],
+     "rotation": [
+      0,
+      0.7071067811865475,
+      0,
+      0.7071067811865476
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {
+     "include": {
+      "uri": "/assets/actionforge/characters/elizabeth/elizabeth.glb",
+      "mediaType": null
+     }
+    },
+    "source": {
+     "path": "nodes/13",
+     "type": "node",
+     "id": 13,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform",
+      "spatialAssetURI"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "schema": "osl.airport-terminal-scene.v1",
+       "role": "store-staff",
+       "behavior": "looping-idle",
+       "idle_animation": {
+        "clip": "idle_loop",
+        "loop": "repeat",
+        "phase_offset": 0.74
+       },
+       "store_relationship": {
+        "store_node_id": 2,
+        "store_object_id": "airport-store-skyline",
+        "service_position": "behind-counter"
+       },
+       "manifest_card_anchor": {
+        "anchor_id": "airport-card-anchor-airport-staff-skyline",
+        "position_m": [
+         -9.2,
+         2.45,
+         13
+        ]
+       },
+       "universal_manifest": {
+        "@context": "https://universalmanifest.net/ns/v0.4",
+        "@id": "urn:uuid:32400000-0000-4000-8000-000000000006",
+        "@type": "um:Manifest",
+        "manifestVersion": "0.4",
+        "subject": "urn:osl:airport:staff:airport-staff-skyline",
+        "issuedAt": "2026-07-19T03:13:13.000Z",
+        "expiresAt": "2036-07-19T03:13:13.000Z",
+        "facets": [
+         {
+          "@id": "urn:osl:airport:facet:airport-staff-skyline:public-profile",
+          "@type": "um:Facet",
+          "name": "publicProfile",
+          "entity": {
+           "@id": "urn:osl:airport:staff:airport-staff-skyline",
+           "@type": [
+            "um:Entity",
+            "osl:AirportStaff"
+           ],
+           "subjectId": "airport-staff-skyline",
+           "objectId": "airport-staff-skyline",
+           "anchorId": "airport-card-anchor-airport-staff-skyline",
+           "displayName": "Mara · Skyline Staff",
+           "entityType": "avatar",
+           "role": "store staff",
+           "summary": "Staffing the Skyline Coffee service counter.",
+           "provenance": {
+            "authorship": "OSL-authored demo fixture",
+            "simulation": true,
+            "verification": "unverified",
+            "umConformanceClaimed": false
+           }
+          }
+         }
+        ],
+        "signature": {
+         "algorithm": "Ed25519",
+         "canonicalization": "JCS-RFC8785",
+         "keyRef": "did:key:z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk#z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk",
+         "created": "2026-07-19T03:13:13.000Z",
+         "publicKeySpkiB64": "MCowBQYDK2VwAyEAwDECdydnWv7JYKS1akU4YLyjMGYGmNLcJgVGUajJv0k=",
+         "value": "5iplYTXcz0Man4DVI6GHsU-keIGOFS0qv3aVk0KDIq7Z-AxZ1hD0IYYIvGwBvKMTmrwxCNDrucTfw3HSvypjCg"
+        }
+       },
+       "actor": {
+        "subject_id": "airport-staff-skyline",
+        "display_name": "Mara",
+        "summary": "Skyline Coffee counter staff.",
+        "identity_note": "Separately authored staff subject; appearance reuse does not merge identity or live object state."
+       },
+       "npc_asset": {
+        "catalog_id": "collection-elizabeth",
+        "asset_type": "glb",
+        "load_mode": "actionforge-runtime",
+        "prepared": "/assets/actionforge/characters/elizabeth/elizabeth.avatar.json",
+        "authored_scale": 1,
+        "measured_native_height_m": 1.68,
+        "grounding": "GLB soles at model-local y=0 (the avatar collection: feet at y = 0, facing +Z); node y = concourse walkable-surface top",
+        "feature_movement": "stationary looping idle on the avatar runtime (ActionForge clip pack on the character's own skeleton)"
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "node:14",
+    "name": "Store Staff — Eli at Frontier News & Travel",
+    "parent": "node:1",
+    "transform": {
+     "translation": [
+      9.2,
+      0.0707,
+      19.7
+     ],
+     "rotation": [
+      0,
+      -0.7071067811865475,
+      0,
+      0.7071067811865476
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {
+     "include": {
+      "uri": "/assets/actionforge/characters/megan/megan.glb",
+      "mediaType": null
+     }
+    },
+    "source": {
+     "path": "nodes/14",
+     "type": "node",
+     "id": 14,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform",
+      "spatialAssetURI"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "schema": "osl.airport-terminal-scene.v1",
+       "role": "store-staff",
+       "behavior": "looping-idle",
+       "idle_animation": {
+        "clip": "idle_loop",
+        "loop": "repeat",
+        "phase_offset": 0.83
+       },
+       "store_relationship": {
+        "store_node_id": 3,
+        "store_object_id": "airport-store-frontier",
+        "service_position": "behind-counter"
+       },
+       "manifest_card_anchor": {
+        "anchor_id": "airport-card-anchor-airport-staff-frontier",
+        "position_m": [
+         9.2,
+         2.35,
+         19.7
+        ]
+       },
+       "universal_manifest": {
+        "@context": "https://universalmanifest.net/ns/v0.4",
+        "@id": "urn:uuid:32400000-0000-4000-8000-000000000007",
+        "@type": "um:Manifest",
+        "manifestVersion": "0.4",
+        "subject": "urn:osl:airport:staff:airport-staff-frontier",
+        "issuedAt": "2026-07-19T03:13:13.000Z",
+        "expiresAt": "2036-07-19T03:13:13.000Z",
+        "facets": [
+         {
+          "@id": "urn:osl:airport:facet:airport-staff-frontier:public-profile",
+          "@type": "um:Facet",
+          "name": "publicProfile",
+          "entity": {
+           "@id": "urn:osl:airport:staff:airport-staff-frontier",
+           "@type": [
+            "um:Entity",
+            "osl:AirportStaff"
+           ],
+           "subjectId": "airport-staff-frontier",
+           "objectId": "airport-staff-frontier",
+           "anchorId": "airport-card-anchor-airport-staff-frontier",
+           "displayName": "Eli · Frontier Staff",
+           "entityType": "avatar",
+           "role": "store staff",
+           "summary": "Staffing the Frontier News & Travel service counter.",
+           "provenance": {
+            "authorship": "OSL-authored demo fixture",
+            "simulation": true,
+            "verification": "unverified",
+            "umConformanceClaimed": false
+           }
+          }
+         }
+        ],
+        "signature": {
+         "algorithm": "Ed25519",
+         "canonicalization": "JCS-RFC8785",
+         "keyRef": "did:key:z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk#z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk",
+         "created": "2026-07-19T03:13:13.000Z",
+         "publicKeySpkiB64": "MCowBQYDK2VwAyEAwDECdydnWv7JYKS1akU4YLyjMGYGmNLcJgVGUajJv0k=",
+         "value": "qG5qGC8JAncMIkVUWWjciySN8cJcDe2HgEkCsh-pg2lU59IwqbPqiSyBXHj1nw-k3cO6YgIOePZVNjhpjbHcAw"
+        }
+       },
+       "actor": {
+        "subject_id": "airport-staff-frontier",
+        "display_name": "Eli",
+        "summary": "Frontier News & Travel counter staff.",
+        "identity_note": "Separately authored staff subject; appearance reuse does not merge identity or live object state."
+       },
+       "npc_asset": {
+        "catalog_id": "collection-megan",
+        "asset_type": "glb",
+        "load_mode": "actionforge-runtime",
+        "prepared": "/assets/actionforge/characters/megan/megan.avatar.json",
+        "authored_scale": 1,
+        "measured_native_height_m": 1.68,
+        "grounding": "GLB soles at model-local y=0 (the avatar collection: feet at y = 0, facing +Z); node y = concourse walkable-surface top",
+        "feature_movement": "stationary looping idle on the avatar runtime (ActionForge clip pack on the character's own skeleton)"
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "node:15",
+    "name": "Store Staff — Sam at High Plains Duty Free",
+    "parent": "node:1",
+    "transform": {
+     "translation": [
+      -8.9,
+      0.0702,
+      24.2
+     ],
+     "rotation": [
+      0,
+      0.7071067811865475,
+      0,
+      0.7071067811865476
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {
+     "include": {
+      "uri": "/assets/actionforge/characters/adam/adam.glb",
+      "mediaType": null
+     }
+    },
+    "source": {
+     "path": "nodes/15",
+     "type": "node",
+     "id": 15,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform",
+      "spatialAssetURI"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "schema": "osl.airport-terminal-scene.v1",
+       "role": "store-staff",
+       "behavior": "looping-idle",
+       "idle_animation": {
+        "clip": "idle_loop",
+        "loop": "repeat",
+        "phase_offset": 0.91
+       },
+       "store_relationship": {
+        "store_node_id": 4,
+        "store_object_id": "airport-store-high-plains",
+        "service_position": "behind-counter"
+       },
+       "manifest_card_anchor": {
+        "anchor_id": "airport-card-anchor-airport-staff-high-plains",
+        "position_m": [
+         -8.9,
+         2.4,
+         24.2
+        ]
+       },
+       "universal_manifest": {
+        "@context": "https://universalmanifest.net/ns/v0.4",
+        "@id": "urn:uuid:32400000-0000-4000-8000-000000000008",
+        "@type": "um:Manifest",
+        "manifestVersion": "0.4",
+        "subject": "urn:osl:airport:staff:airport-staff-high-plains",
+        "issuedAt": "2026-07-19T03:13:13.000Z",
+        "expiresAt": "2036-07-19T03:13:13.000Z",
+        "facets": [
+         {
+          "@id": "urn:osl:airport:facet:airport-staff-high-plains:public-profile",
+          "@type": "um:Facet",
+          "name": "publicProfile",
+          "entity": {
+           "@id": "urn:osl:airport:staff:airport-staff-high-plains",
+           "@type": [
+            "um:Entity",
+            "osl:AirportStaff"
+           ],
+           "subjectId": "airport-staff-high-plains",
+           "objectId": "airport-staff-high-plains",
+           "anchorId": "airport-card-anchor-airport-staff-high-plains",
+           "displayName": "Sam · High Plains Staff",
+           "entityType": "avatar",
+           "role": "store staff",
+           "summary": "Staffing the High Plains Duty Free service counter.",
+           "provenance": {
+            "authorship": "OSL-authored demo fixture",
+            "simulation": true,
+            "verification": "unverified",
+            "umConformanceClaimed": false
+           }
+          }
+         }
+        ],
+        "signature": {
+         "algorithm": "Ed25519",
+         "canonicalization": "JCS-RFC8785",
+         "keyRef": "did:key:z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk#z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk",
+         "created": "2026-07-19T03:13:13.000Z",
+         "publicKeySpkiB64": "MCowBQYDK2VwAyEAwDECdydnWv7JYKS1akU4YLyjMGYGmNLcJgVGUajJv0k=",
+         "value": "MZAsrS-qu6mEB1AcDXlAUdc8qE2RHaS_0NwxGswVIEV_Tv5gAXxv7SBrsQDICov5kaC5gEk2ywmCAgyQmys4Dw"
+        }
+       },
+       "actor": {
+        "subject_id": "airport-staff-high-plains",
+        "display_name": "Sam",
+        "summary": "High Plains Duty Free counter staff.",
+        "identity_note": "Separately authored staff subject; appearance reuse does not merge identity or live object state."
+       },
+       "npc_asset": {
+        "catalog_id": "collection-adam",
+        "asset_type": "glb",
+        "load_mode": "actionforge-runtime",
+        "prepared": "/assets/actionforge/characters/adam/adam.avatar.json",
+        "authored_scale": 1,
+        "measured_native_height_m": 1.78,
+        "grounding": "GLB soles at model-local y=0 (the avatar collection: feet at y = 0, facing +Z); node y = concourse walkable-surface top",
+        "feature_movement": "stationary looping idle on the avatar runtime (ActionForge clip pack on the character's own skeleton)"
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "node:16",
+    "name": "Store Staff — Ari at Mesa Kitchen",
+    "parent": "node:1",
+    "transform": {
+     "translation": [
+      9.2,
+      0.0704,
+      31
+     ],
+     "rotation": [
+      0,
+      -0.7071067811865475,
+      0,
+      0.7071067811865476
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {
+     "include": {
+      "uri": "/assets/actionforge/characters/megan/megan.glb",
+      "mediaType": null
+     }
+    },
+    "source": {
+     "path": "nodes/16",
+     "type": "node",
+     "id": 16,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform",
+      "spatialAssetURI"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "schema": "osl.airport-terminal-scene.v1",
+       "role": "store-staff",
+       "behavior": "looping-idle",
+       "idle_animation": {
+        "clip": "idle_loop",
+        "loop": "repeat",
+        "phase_offset": 0.97
+       },
+       "store_relationship": {
+        "store_node_id": 5,
+        "store_object_id": "airport-store-mesa",
+        "service_position": "behind-counter"
+       },
+       "manifest_card_anchor": {
+        "anchor_id": "airport-card-anchor-airport-staff-mesa",
+        "position_m": [
+         9.2,
+         2.36,
+         31
+        ]
+       },
+       "universal_manifest": {
+        "@context": "https://universalmanifest.net/ns/v0.4",
+        "@id": "urn:uuid:32400000-0000-4000-8000-000000000009",
+        "@type": "um:Manifest",
+        "manifestVersion": "0.4",
+        "subject": "urn:osl:airport:staff:airport-staff-mesa",
+        "issuedAt": "2026-07-19T03:13:13.000Z",
+        "expiresAt": "2036-07-19T03:13:13.000Z",
+        "facets": [
+         {
+          "@id": "urn:osl:airport:facet:airport-staff-mesa:public-profile",
+          "@type": "um:Facet",
+          "name": "publicProfile",
+          "entity": {
+           "@id": "urn:osl:airport:staff:airport-staff-mesa",
+           "@type": [
+            "um:Entity",
+            "osl:AirportStaff"
+           ],
+           "subjectId": "airport-staff-mesa",
+           "objectId": "airport-staff-mesa",
+           "anchorId": "airport-card-anchor-airport-staff-mesa",
+           "displayName": "Ari · Mesa Staff",
+           "entityType": "avatar",
+           "role": "store staff",
+           "summary": "Staffing the Mesa Kitchen service counter.",
+           "provenance": {
+            "authorship": "OSL-authored demo fixture",
+            "simulation": true,
+            "verification": "unverified",
+            "umConformanceClaimed": false
+           }
+          }
+         }
+        ],
+        "signature": {
+         "algorithm": "Ed25519",
+         "canonicalization": "JCS-RFC8785",
+         "keyRef": "did:key:z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk#z6MksPVfgnTjB9hgZEmBvqxTLTrSYtASEmVq5K4tcC7fpRYk",
+         "created": "2026-07-19T03:13:13.000Z",
+         "publicKeySpkiB64": "MCowBQYDK2VwAyEAwDECdydnWv7JYKS1akU4YLyjMGYGmNLcJgVGUajJv0k=",
+         "value": "DBe9I2KUgdVNh8Y7nXttSywCAHHEDdx6Gt3hZ-m9xi81i8Y_uRhTPr_lXsDVCy6qGoC4QUmA6ABAdxw8z9PBBw"
+        }
+       },
+       "actor": {
+        "subject_id": "airport-staff-mesa",
+        "display_name": "Ari",
+        "summary": "Mesa Kitchen counter staff.",
+        "identity_note": "Separately authored staff subject; appearance reuse does not merge identity or live object state."
+       },
+       "npc_asset": {
+        "catalog_id": "collection-megan",
+        "asset_type": "glb",
+        "load_mode": "actionforge-runtime",
+        "prepared": "/assets/actionforge/characters/megan/megan.avatar.json",
+        "authored_scale": 1,
+        "measured_native_height_m": 1.68,
+        "grounding": "GLB soles at model-local y=0 (the avatar collection: feet at y = 0, facing +Z); node y = concourse walkable-surface top",
+        "feature_movement": "stationary looping idle on the avatar runtime (ActionForge clip pack on the character's own skeleton)"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "assets": {
+   "geometries": {},
+   "materials": {},
+   "textures": {},
+   "images": {}
+  },
+  "report": {
+   "translated": {
+    "node": 17,
+    "include": 9,
+    "geoPose": 1,
+    "spatialID": 1,
+    "title": 1,
+    "units": 1,
+    "root": 1,
+    "graph": 1
+   },
+   "kept": [
+    {
+     "path": "nodes/1/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/2/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/3/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/4/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/5/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/6/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/7/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/8/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/9/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/10/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/11/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/12/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/13/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/14/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/15/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/16/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "$._note",
+     "type": "world member",
+     "reason": "world data the Scene has no typed place for; kept in extras.wow"
+    },
+    {
+     "path": "$.spatial_composition_graph_endpoint",
+     "type": "world member",
+     "reason": "world data the Scene has no typed place for; kept in extras.wow"
+    },
+    {
+     "path": "$.world",
+     "type": "world",
+     "reason": "the world's description: kept whole in extras.wow, its GeoPose read as the layer's place"
+    },
+    {
+     "path": "$.portals",
+     "type": "portals",
+     "reason": "kept: portals are drawn by the portal layer, not through the Scene"
+    }
+   ],
+   "skipped": [],
+   "refused": [],
+   "diagnostics": []
+  },
+  "extras": {
+   "wow": {
+    "_note": "runtime walkable airport-terminal composition graph extended by runtime shopping, runtime Gate A12 boarding, runtime qualified GLB travelers, and runtime compact commons staging plus authored airport-entity Universal Manifests/cards and non-lockstep idle metadata. Five qualified GLBs remain eligible; travelers retain distinct appearances and the four separately authored staff actors reuse four qualified appearances as separate live clones with distinct transforms. No general HUD, transaction overlay, AR handshaking, airline connectivity, real ticket or identity verification, security clearance, legal travel authorization, payments, completed purchases, destination flight world, or NPC AI/pathfinding.",
+    "spatial_composition_graph_endpoint": "/worlds/denver-skyport.json",
+    "world": {
+     "content": {
+      "label": "Denver Skyport — Concourse A",
+      "age_restriction": 0,
+      "license": "OSL-authored terminal composition CC0-1.0; NPC avatar assets are existing local OSL catalog assets under their recorded per-asset licenses",
+      "cost": "free",
+      "version": 1,
+      "duration": 0
+     },
+     "presence": {
+      "avatar": "existing OSL AvatarEquipmentLayer",
+      "navigation": "existing walk-wasd and first/third-person camera controls",
+      "gravity": "existing y-down ground clamp"
+     },
+     "technology": {
+      "webXR-immersive": "not-proven",
+      "runtime": "wow-client-threejs-browser"
+     },
+     "users": {
+      "active_user_count": 10,
+      "total_user_count": 10
+     },
+     "views": {
+      "view_count": 1
+     },
+     "portals": {
+      "portal_count": 0
+     },
+     "id": "world-airport-terminal",
+     "proof_boundary": {
+      "application_level_handoff": false,
+      "native_teleportxr_teleport": false,
+      "first_party_teleportxr_browser_rendering": false,
+      "standards_conformance": false
+     },
+     "webofworlds_extension": {
+      "schema": "OpenSpatialWorld API World + labeled OSL airport-terminal content extension",
+      "spatial_id": "world-airport-terminal",
+      "stage_narrative": "Enter a compact airport concourse, pass naturally staged travelers and a staffed four-store commons, then arrive at the clearly marked Gate A12 local-demo destination.",
+      "phase_boundary": "runtime owns compact physical staging, nine stationary airport actors, canonical authored entity manifests, and short object-bound cards. runtime still owns future pathfinding; runtime owns session/user manifests and editing; runtime owns future exchange; no transaction HUD is implemented. No airline, ticket, identity, security-clearance, legal-travel, or destination-world claim."
+     }
+    },
+    "portals": []
+   }
+  }
+ },
+ "report": {
+  "translated": {
+   "node": 17,
+   "include": 9,
+   "geoPose": 1,
+   "spatialID": 1,
+   "title": 1,
+   "units": 1,
+   "root": 1,
+   "graph": 1
+  },
+  "kept": [
+   {
+    "path": "nodes/1/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/2/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/3/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/4/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/5/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/6/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/7/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/8/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/9/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/10/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/11/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/12/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/13/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/14/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/15/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/16/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "$._note",
+    "type": "world member",
+    "reason": "world data the Scene has no typed place for; kept in extras.wow"
+   },
+   {
+    "path": "$.spatial_composition_graph_endpoint",
+    "type": "world member",
+    "reason": "world data the Scene has no typed place for; kept in extras.wow"
+   },
+   {
+    "path": "$.world",
+    "type": "world",
+    "reason": "the world's description: kept whole in extras.wow, its GeoPose read as the layer's place"
+   },
+   {
+    "path": "$.portals",
+    "type": "portals",
+    "reason": "kept: portals are drawn by the portal layer, not through the Scene"
+   }
+  ],
+  "skipped": [],
+  "refused": [],
+  "diagnostics": []
+ }
+}

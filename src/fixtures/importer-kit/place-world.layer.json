@@ -1,0 +1,588 @@
+{
+ "layer": {
+  "schema": "scene-layer/0",
+  "name": "world",
+  "kind": "content",
+  "visible": true,
+  "placement": {
+   "translation": [
+    0,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  "source": {
+   "uri": "place-world.json",
+   "format": "wow-graph",
+   "header": {
+    "$sha256": "7734833f90d72738b54bf627ad6aa7f76ab77e5f04107cc7a235d5d8e3c30aa9"
+   }
+  },
+  "info": {
+   "title": "Extension place world",
+   "notes": []
+  },
+  "navigation": null,
+  "environment": {
+   "background": null,
+   "color": null,
+   "intensity": null,
+   "image": null
+  },
+  "geoPose": null,
+  "entities": [
+   {
+    "id": "node:0",
+    "name": "extension-place-world",
+    "parent": null,
+    "transform": {
+     "translation": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {},
+    "source": {
+     "path": "nodes/0",
+     "type": "node",
+     "id": 0,
+     "read": [
+      "id",
+      "label",
+      "children",
+      "localTransform"
+     ]
+    },
+    "extras": {}
+   },
+   {
+    "id": "node:1",
+    "name": "place-box",
+    "parent": "node:0",
+    "transform": {
+     "translation": [
+      -3,
+      0,
+      -2
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {},
+    "source": {
+     "path": "nodes/1",
+     "type": "node",
+     "id": 1,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "universal_extensions": [
+        {
+         "module": {
+          "url": "http://maker.test/box-maker.wasm",
+          "integrity": "sha256-J+MEtqq8G4EwEbY5a6uiiQeUFTAXd9T4aSX6AiMsHqk=",
+          "binding": "ue-core/0"
+         },
+         "interface": "ue:host@0.1.0",
+         "attach": {
+          "kind": "world-node"
+         },
+         "requests": [
+          "ue.console.log",
+          "ue.scene.nodes"
+         ],
+         "limits": {},
+         "glance": {
+          "line1": "Box maker",
+          "line2": "Copy in the store",
+          "icon": "shop",
+          "action": "Open"
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "id": "node:2",
+    "name": "listener",
+    "parent": "node:0",
+    "transform": {
+     "translation": [
+      -1.5,
+      0,
+      -2
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {},
+    "source": {
+     "path": "nodes/2",
+     "type": "node",
+     "id": 2,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "universal_extensions": [
+        {
+         "module": {
+          "url": "http://maker.test/pointer-listener.wasm",
+          "integrity": "sha256-cCeNnxXtpBZWwdf9OR9kJQ73A53STaXXV2J/XXVKsJE=",
+          "binding": "ue-core/0"
+         },
+         "interface": "ue:host@0.2.0",
+         "attach": {
+          "kind": "world-node"
+         },
+         "requests": [
+          "ue.console.log",
+          "ue.scene.nodes",
+          "ue.input.pointer"
+         ],
+         "purposes": {
+          "ue.input.pointer": "Reacts when you point at or click its box."
+         },
+         "limits": {},
+         "glance": {
+          "line1": "Pointer listener",
+          "line2": "Copy in the store",
+          "icon": "info",
+          "action": "Open"
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "id": "node:3",
+    "name": "maker-only",
+    "parent": "node:0",
+    "transform": {
+     "translation": [
+      0,
+      0,
+      -2
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {},
+    "source": {
+     "path": "nodes/3",
+     "type": "node",
+     "id": 3,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "universal_extensions": [
+        {
+         "module": {
+          "url": "http://maker.test/storage-user.wasm",
+          "integrity": "sha256-TX9uK+tiLOEoCoJMP+b1qDjK7TmKBg5iYe4FhhJQ+bI=",
+          "binding": "ue-core/0"
+         },
+         "interface": "ue:host@0.2.0",
+         "attach": {
+          "kind": "world-node"
+         },
+         "requests": [
+          "ue.console.log",
+          "ue.data.read",
+          "ue.storage.local"
+         ],
+         "purposes": {
+          "ue.storage.local": "Keeps one note for this world <img src=x onerror=\"globalThis.__ueConsentScriptRan=1\">"
+         },
+         "limits": {},
+         "data": {
+          "set": {
+           "key": "note",
+           "value": "kept by the 5a world"
+          }
+         },
+         "glance": {
+          "line1": "Note keeper",
+          "line2": "No copy in the store",
+          "icon": "info",
+          "action": "Open"
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "id": "node:4",
+    "name": "carried-unlisted",
+    "parent": "node:0",
+    "transform": {
+     "translation": [
+      1.5,
+      0,
+      -2
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {},
+    "source": {
+     "path": "nodes/4",
+     "type": "node",
+     "id": 4,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "universal_extension_manifests": [
+        {
+         "url": "carriers/unlisted.json"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "id": "node:5",
+    "name": "carried-withdrawn",
+    "parent": "node:0",
+    "transform": {
+     "translation": [
+      3,
+      0,
+      -2
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {},
+    "source": {
+     "path": "nodes/5",
+     "type": "node",
+     "id": 5,
+     "read": [
+      "id",
+      "label",
+      "parent",
+      "children",
+      "localTransform"
+     ]
+    },
+    "extras": {
+     "wow": {
+      "webofworlds_extension": {
+       "universal_extension_manifests": [
+        {
+         "url": "carriers/withdrawn.json"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "assets": {
+   "geometries": {},
+   "materials": {},
+   "textures": {},
+   "images": {}
+  },
+  "report": {
+   "translated": {
+    "node": 6,
+    "spatialID": 1,
+    "title": 1,
+    "units": 1,
+    "root": 1,
+    "graph": 1
+   },
+   "kept": [
+    {
+     "path": "nodes/1/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/1/webofworlds_extension/universal_extensions",
+     "type": "extension declarations",
+     "reason": "kept whole: an extension enters the Scene only when the extension mount adds it, after the viewer selects it"
+    },
+    {
+     "path": "nodes/1/webofworlds_extension/universal_extensions/0/glance",
+     "type": "glance",
+     "reason": "kept whole with its declaration"
+    },
+    {
+     "path": "nodes/2/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/2/webofworlds_extension/universal_extensions",
+     "type": "extension declarations",
+     "reason": "kept whole: an extension enters the Scene only when the extension mount adds it, after the viewer selects it"
+    },
+    {
+     "path": "nodes/2/webofworlds_extension/universal_extensions/0/glance",
+     "type": "glance",
+     "reason": "kept whole with its declaration"
+    },
+    {
+     "path": "nodes/3/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/3/webofworlds_extension/universal_extensions",
+     "type": "extension declarations",
+     "reason": "kept whole: an extension enters the Scene only when the extension mount adds it, after the viewer selects it"
+    },
+    {
+     "path": "nodes/3/webofworlds_extension/universal_extensions/0/glance",
+     "type": "glance",
+     "reason": "kept whole with its declaration"
+    },
+    {
+     "path": "nodes/4/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/4/webofworlds_extension/universal_extension_manifests",
+     "type": "extension carrier manifests",
+     "reason": "kept whole: the extension mount fetches and checks each carrier"
+    },
+    {
+     "path": "nodes/5/webofworlds_extension",
+     "type": "webofworlds_extension",
+     "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+    },
+    {
+     "path": "nodes/5/webofworlds_extension/universal_extension_manifests",
+     "type": "extension carrier manifests",
+     "reason": "kept whole: the extension mount fetches and checks each carrier"
+    },
+    {
+     "path": "$._note",
+     "type": "world member",
+     "reason": "world data the Scene has no typed place for; kept in extras.wow"
+    },
+    {
+     "path": "$.webofworlds_extension",
+     "type": "world extension member",
+     "reason": "kept whole: the extension mount reads the place's store and withdrawn list"
+    }
+   ],
+   "skipped": [],
+   "refused": [],
+   "diagnostics": []
+  },
+  "extras": {
+   "wow": {
+    "_note": "A test world for the place store and the withdrawn list. At world level it names a store of module copies (place-store/, copies named after module.integrity) and a withdrawn list (place-withdrawn.json), both on its own origin. The modules' own addresses are on the maker origin http://maker.test. Two nodes point to carrier manifests the checks sign per run. Opened only by URL; it is not in the worlds list.",
+    "webofworlds_extension": {
+     "extension_store": {
+      "url": "place-store/"
+     },
+     "extension_status_list": {
+      "url": "place-withdrawn.json"
+     }
+    }
+   }
+  }
+ },
+ "report": {
+  "translated": {
+   "node": 6,
+   "spatialID": 1,
+   "title": 1,
+   "units": 1,
+   "root": 1,
+   "graph": 1
+  },
+  "kept": [
+   {
+    "path": "nodes/1/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/1/webofworlds_extension/universal_extensions",
+    "type": "extension declarations",
+    "reason": "kept whole: an extension enters the Scene only when the extension mount adds it, after the viewer selects it"
+   },
+   {
+    "path": "nodes/1/webofworlds_extension/universal_extensions/0/glance",
+    "type": "glance",
+    "reason": "kept whole with its declaration"
+   },
+   {
+    "path": "nodes/2/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/2/webofworlds_extension/universal_extensions",
+    "type": "extension declarations",
+    "reason": "kept whole: an extension enters the Scene only when the extension mount adds it, after the viewer selects it"
+   },
+   {
+    "path": "nodes/2/webofworlds_extension/universal_extensions/0/glance",
+    "type": "glance",
+    "reason": "kept whole with its declaration"
+   },
+   {
+    "path": "nodes/3/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/3/webofworlds_extension/universal_extensions",
+    "type": "extension declarations",
+    "reason": "kept whole: an extension enters the Scene only when the extension mount adds it, after the viewer selects it"
+   },
+   {
+    "path": "nodes/3/webofworlds_extension/universal_extensions/0/glance",
+    "type": "glance",
+    "reason": "kept whole with its declaration"
+   },
+   {
+    "path": "nodes/4/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/4/webofworlds_extension/universal_extension_manifests",
+    "type": "extension carrier manifests",
+    "reason": "kept whole: the extension mount fetches and checks each carrier"
+   },
+   {
+    "path": "nodes/5/webofworlds_extension",
+    "type": "webofworlds_extension",
+    "reason": "node data the Scene has no typed place for; kept whole in extras.wow"
+   },
+   {
+    "path": "nodes/5/webofworlds_extension/universal_extension_manifests",
+    "type": "extension carrier manifests",
+    "reason": "kept whole: the extension mount fetches and checks each carrier"
+   },
+   {
+    "path": "$._note",
+    "type": "world member",
+    "reason": "world data the Scene has no typed place for; kept in extras.wow"
+   },
+   {
+    "path": "$.webofworlds_extension",
+    "type": "world extension member",
+    "reason": "kept whole: the extension mount reads the place's store and withdrawn list"
+   }
+  ],
+  "skipped": [],
+  "refused": [],
+  "diagnostics": []
+ }
+}

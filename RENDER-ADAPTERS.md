@@ -633,6 +633,35 @@ Checks: node src/engine-boundary-check.mjs rules 27 to 30: assembly/ imports onl
 import/gltf/ and core/; nothing else in the engine imports assembly/; assembly/ keeps no value at module level that a
 call changes; assembleAvatar exists once.
 
+## The Web of Worlds graph importer and included sources (quiet discovery packet 3, part B)
+
+The Lab's own worlds, Web of Worlds graphs, now reach the Scene through an importer. The viewer
+keeps drawing its own way until it moves onto the Scene.
+
+- `import/wow/to-scene.mjs`: the Web of Worlds graph importer, our own code (no Three.js, no
+  renderer file). It exports `wowImporter` (format `"wow-graph"`). Each node under the root is an
+  entity `node:<id>` with its local transform; `osl-primitive:` box, sphere and cylinder are the
+  Scene's shapes with a pbr material from `osl-color:`; an `osl-light:` ambient light is the layer's
+  environment and a directional one a light; `world.geoPose` is `layer.geoPose`; a node that names
+  a model or another world is an entity with `include: { uri, mediaType }`, and the importer fetches
+  nothing. Grids, portals, fabric subtrees, extension declarations, glances, the world-level
+  `webofworlds_extension` and every other member are kept in `extras.wow` and listed as kept;
+  nothing of an extension becomes an entity or an include.
+- `import/wow/declarations.mjs`: the fabric subtree contract and the extension declaration and
+  glance checks, moved from `web/wow-scene.mjs`, which re-exports every name (found beside
+  `#scene-description`).
+- `scene/includes.mjs`: `resolveIncludes(layer, { resolve, importers, signal, mode, maxDepth })`,
+  the Scene Manager's included-sources step. It names no format: `resolve` is the application's
+  admit rule and `importers` maps the answer's media type to an importer. One fetch and one import
+  per address; children are `<host id>/<included id>`, assets `<address>#<key>`; an include that
+  is not fetched or not read leaves its entity empty and is listed in the report.
+  `scene/manager.mjs` does not call it yet.
+
+Checks: the importer kit adds the airport's world file and two extension test worlds, and an
+`includes` check (nothing an extension member names is fetched); `node src/engine-boundary-check.mjs`
+rule 5 covers `import/wow/`, and rule 31: `scene/includes.mjs` names no format and imports no
+importer.
+
 ## Evaluator distribution and verification
 
 `web/vendor/avatar-evaluator-v1` is the active versioned evaluator distribution.

@@ -62,6 +62,9 @@ const importsOf = (text) => [...text.matchAll(/\b(?:import|export)\s+(?:[^"';]*?
 const target = (file, specifier) => (specifier.startsWith(".") ? relative(ENGINE, resolve(ENGINE, dirname(file), specifier)).split("\\").join("/") : specifier);
 
 const IMPORTERS = ["import/x3d", "import/gltf"];
+// The Web of Worlds importer: rule 5 only, since its declaration checks keep a message that names the fabric backends.
+const WOW_IMPORTER = "import/wow";
+const INCLUDES = "scene/includes.mjs";
 const RENDERER = { dirs: ["render", "render-adapter"], files: ["x3d/own-x3d-render-adapter.mjs", "x3d/scene-renderer.mjs"] };
 const rendererFiles = () => [...RENDERER.dirs.flatMap(filesIn), ...RENDERER.files.filter((f) => existsSync(join(ENGINE, f)))];
 const READER_FORWARDS = /^x3d\/(json-document|profile|scene-runtime)\.mjs$/;
@@ -160,7 +163,7 @@ const RULES = {
     "3 render-adapter/ has no loadDocument": (read) => filesIn("render-adapter").flatMap((f) => lines(read(f)).filter(({ line }) => /loadDocument/.test(line)).map(({ n }) => `${f}:${n}: loadDocument`)),
     "4 no renderer file has a document method": (read) => rendererFiles().flatMap((f) => lines(read(f)).filter(({ line }) => DOCUMENT_METHODS.test(line)).map(({ n, line }) => `${f}:${n}: ${line.trim().slice(0, 100)}`)),
     // M2
-    "5 importers import no Three.js and no renderer file": (read) => IMPORTERS.flatMap(filesIn).flatMap((f) => importsOf(read(f)).map((s) => [s, target(f, s)])
+    "5 importers import no Three.js and no renderer file": (read) => [...IMPORTERS, WOW_IMPORTER].flatMap(filesIn).flatMap((f) => importsOf(read(f)).map((s) => [s, target(f, s)])
         .filter(([s, t]) => /^three(\/|$)/.test(s) || /^(render|render-adapter|vendor\/three)\//.test(t) || RENDERER.files.includes(t)).map(([s]) => `${f}: imports ${s}`)),
     "6 scene/manager.mjs names no format and imports no importer": (read) => {
         const text = read(MANAGER);
@@ -329,6 +332,19 @@ const RULES = {
         return [...engineFiles(), ...toolFiles(), ...codeFiles().filter((f) => f !== "src/engine-boundary-check.mjs")].filter((f) => f !== ASSEMBLY_FILE)
             .filter((f) => definesOf(read(f)).has("assembleAvatar")).map((f) => `${f}: defines assembleAvatar`);
     },
+    // The Web of Worlds graph importer: included sources are resolved by the Scene Manager's step, which knows no format.
+    "31 scene/includes.mjs names no format and imports no importer": (read) => {
+        if (!existsSync(join(ENGINE, INCLUDES))) return [`${INCLUDES}: missing`];
+        const text = read(INCLUDES);
+        return [...lines(text).filter(({ line }) => FORMAT_NAME.test(line)).map(({ n, line }) => `${INCLUDES}:${n}: ${line.trim().slice(0, 100)}`),
+            ...specifiersOf(text).filter((s) => target(INCLUDES, s).startsWith("import/")).map((s) => `${INCLUDES}: imports the importer ${s}`)];
+    },
+    // One importer never needs another: shared maths lives in core/ (core/matrix.mjs), not in an importer's folder.
+    "32 no file under import/<a>/ imports from import/<b>/": (read) => engineFiles().filter((f) => f.startsWith("import/")).flatMap((f) => {
+        const own = f.split("/")[1];
+        return specifiersOf(read(f)).map((s) => [s, target(f, s)]).filter(([, t]) => t.startsWith("import/") && t.split("/")[1] !== own)
+            .map(([s]) => `${f}: imports ${s}`);
+    }),
 };
 
 const RULE_10 = Object.keys(RULES).find((r) => r.startsWith("10 ")), RULE_11 = Object.keys(RULES).find((r) => r.startsWith("11 ")), RULE_12 = Object.keys(RULES).find((r) => r.startsWith("12 "));
@@ -336,6 +352,8 @@ const [RULE_13, RULE_14, RULE_15, RULE_16] = ["13 ", "14 ", "15 ", "16 "].map((n
 const [RULE_17, RULE_18, RULE_19, RULE_20, RULE_21] = ["17 ", "18 ", "19 ", "20 ", "21 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const [RULE_22, RULE_23, RULE_24, RULE_25] = ["22 ", "23 ", "24 ", "25 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const RULE_26 = Object.keys(RULES).find((r) => r.startsWith("26 "));
+const RULE_5 = Object.keys(RULES).find((r) => r.startsWith("5 ")), RULE_31 = Object.keys(RULES).find((r) => r.startsWith("31 "));
+const RULE_32 = Object.keys(RULES).find((r) => r.startsWith("32 "));
 const [RULE_27, RULE_28, RULE_29, RULE_30] = ["27 ", "28 ", "29 ", "30 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const run = (overrides = {}) => Object.entries(RULES).map(([rule, check]) => ({ rule, crossings: check(reader(overrides)) }));
 const results = run();
@@ -417,6 +435,12 @@ const FAULTS = rootAt > 0 ? [] : [
     { rule: RULE_29, edit: append(ASSEMBLY_FILE, "export const seen = [];") },
     { rule: RULE_30, edit: append("scene/check.mjs", "export async function assembleAvatar() { return null; }") },
     { rule: RULE_30, edit: { "web/app.js": `${readFileSync(join(CODE, "web/app.js"), "utf8")}\nconst assembleAvatar = async () => null;` } },
+    { rule: RULE_5, edit: append("import/wow/to-scene.mjs", 'import * as THREE from "three";') },
+    { rule: RULE_5, edit: append("import/wow/declarations.mjs", 'import { createSceneView } from "../../render/three/scene-view.mjs";') },
+    { rule: RULE_31, edit: append(INCLUDES, 'const preferred = "model/gltf-binary";') },
+    { rule: RULE_31, edit: append(INCLUDES, 'import { wowImporter } from "../import/wow/to-scene.mjs";') },
+    { rule: RULE_32, edit: append("import/wow/to-scene.mjs", 'import { gltfImporter } from "../gltf/to-scene.mjs";') },
+    { rule: RULE_32, edit: append("import/gltf/to-scene.mjs", 'import { x3dImporter } from "../x3d/to-scene.mjs";') },
 ];
 const faults = FAULTS.map(({ rule, edit }) => {
     const found = run(edit).find((r) => r.rule === rule).crossings;
