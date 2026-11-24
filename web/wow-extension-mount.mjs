@@ -1,7 +1,9 @@
 // web/wow-extension-mount.mjs
 //
-// The async mount pass for the extensions a world's nodes carry. buildWowScene (web/wow-scene.mjs) finds and checks
-// the declarations (`extension_nodes`); this pass settles what needs no request at world load, and starts an extension
+// The async mount pass for the extensions a world's nodes carry. readExtensionNodes finds and checks the declarations in
+// a Scene layer's extras.wow (the Web of Worlds importer keeps each node's webofworlds_extension member and the world-level
+// one there whole; buildWowScene's `extension_nodes` have the same shape); this pass settles what needs no request at
+// world load, and starts an extension
 // only when the visitor selects its glance (web/wow-extension-glance.mjs): then it fetches the module, loads it with
 // the extension host's loadExtension (one Web Worker per extension), and draws the scene nodes it makes under the node
 // that carries it, in that node's frame.
@@ -20,7 +22,7 @@
 // load; no issuer's status address is ever fetched.
 //
 // The order, per declaration:
-//   1. A declaration buildWowScene refused stays refused (stage `declaration`). At world load.
+//   1. A declaration refused at discovery stays refused (stage `declaration`). At world load.
 //   2. The world file must be served from this page's origin (stage `origin`); a place store or withdrawn list it names
 //      must be on that origin (stage `declaration`); a carrier the withdrawn list names is refused (stage `status`).
 //      Nothing is fetched otherwise. At world load.
@@ -66,7 +68,7 @@
 // PURE of the DOM and of `three` (THREE, loadExtension, fetch and the glTF loader are injected). The input side is
 // renderer-neutral: host node descriptions in, objects out. Renderer-specific object building is the few functions
 // marked THREE below; an X3D adapter can replace them.
-import { createUnavailableAssetPlaceholder, extensionTokensNeedingConsent, makeExtensionMarker, resolveAssetUri, EXTENSION_CONSENT_NOTE, EXTENSION_HOST_GRANTED_TOKENS } from "./wow-scene.mjs";
+import { carrierReferencesOf, createUnavailableAssetPlaceholder, extensionTokensNeedingConsent, makeExtensionMarker, resolveAssetUri, validateExtensionDeclaration, EXTENSION_CONSENT_NOTE, EXTENSION_DECLARATION_REFUSAL, EXTENSION_HOST_GRANTED_TOKENS } from "./wow-scene.mjs";
 import { drawLabelCanvas } from "./label-canvas.mjs";
 import { createConsentQueue, createGrantStore, placementKeyOf, POINTER_TOKEN, promptedTokens, purposeOf } from "./wow-extension-consent.mjs";
 import { readCarrierManifest } from "./wow-extension-manifest-adapter.mjs";
@@ -106,11 +108,76 @@ function disposeObject(root) {
   });
 }
 
+const isPlainObject = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * The extension nodes of a world layer made by the Web of Worlds importer (import/wow/to-scene.mjs), in the layer's
+ * order: each entity whose extras.wow.webofworlds_extension carries `universal_extensions` or
+ * `universal_extension_manifests`, with its declarations checked, and the place's store and withdrawn list from the
+ * layer's own extras.wow.webofworlds_extension. Discovery only: nothing is fetched. `groupOf(entity)` is the object the
+ * node's extensions draw in; its placeholder and each refused declaration's warn-tinted marker are added to it.
+ * @returns {Array} records of the shape mountWowExtensions takes
+ */
+export function readExtensionNodes(layer, THREE, { groupOf }) {
+  const world = layer?.extras?.wow?.webofworlds_extension;
+  const worldMember = isPlainObject(world) ? structuredClone(world) : {};
+  const place = Object.freeze({ extension_store: worldMember.extension_store, extension_status_list: worldMember.extension_status_list });
+  const nodes = [];
+  for (const entity of layer?.entities ?? []) {
+    const kept = entity.extras?.wow?.webofworlds_extension;
+    if (!isPlainObject(kept)) continue;
+    // The Scene keeps its data frozen; the mount pass works on its own copy.
+    const member = structuredClone(kept);
+    const declared = member.universal_extensions, carriers = member.universal_extension_manifests;
+    const isExtension = declared !== undefined && declared !== null, isCarrier = carriers !== undefined && carriers !== null;
+    if (!isExtension && !isCarrier) continue;
+    const label = entity.name ?? String(entity.source?.id ?? entity.id);
+    const declarations = !isExtension ? [] : Array.isArray(declared) ? declared : [declared];
+    const validations = declarations.map((declaration) => validateExtensionDeclaration(declaration));
+    if (isExtension && !Array.isArray(declared)) {
+      validations[0] = { ok: false, stage: "declaration", reason: EXTENSION_DECLARATION_REFUSAL.BAD_LIST, detail: "universal_extensions must be an array of declarations" };
+    }
+    const group = groupOf(entity);
+    const placeholder = makeExtensionMarker(THREE, `wow-extension-placeholder:${label}`);
+    group.add(placeholder);
+    validations.forEach((validation, index) => {
+      if (validation.ok) return;
+      const marker = makeExtensionMarker(THREE, `ue-refused:declaration:${label}#${index}`, { stage: "declaration", detail: validation.detail });
+      marker.position.x = 0.75 * index;
+      marker.userData.ueRefusal = validation;
+      group.add(marker);
+    });
+    nodes.push({ node_id: Number(entity.source?.id), label, declarations, validations, manifest_refs: isCarrier ? carrierReferencesOf(carriers) : [], place, group, placeholder, is_root: entity.parent === null });
+  }
+  return nodes;
+}
+
+/** The discovery summary of extension nodes: counts, refusals and the tokens waiting for consent. */
+export function summarizeExtensionNodes(extensionNodes) {
+  const refusals = [], needsConsent = [];
+  let declarations = 0, valid = 0, carrierManifests = 0;
+  for (const node of extensionNodes) {
+    carrierManifests += node.manifest_refs.length;
+    node.validations.forEach((validation, index) => {
+      declarations += 1;
+      if (!validation.ok) {
+        refusals.push({ node_id: node.node_id, label: node.label, index, stage: validation.stage, reason: validation.reason, detail: validation.detail });
+        return;
+      }
+      valid += 1;
+      const tokens = extensionTokensNeedingConsent(validation.effective);
+      if (tokens.length) needsConsent.push({ node_id: node.node_id, label: node.label, index, tokens, note: EXTENSION_CONSENT_NOTE });
+    });
+  }
+  return { extension_nodes: extensionNodes.length, declarations, carrier_manifests: carrierManifests, valid, refused: refusals.length, refusals, needs_consent: needsConsent,
+    source: "the layer's extras.wow: each node's webofworlds_extension member, kept whole by the Web of Worlds importer" };
+}
+
 /**
  * mountWowExtensions(extensionNodes, THREE, opts) -> Promise<{ records, mounted, refused, failed, not_started,
  * needs_consent, summary, select(record), sync(), unmount() }>
  *
- * @param {Array}  extensionNodes  buildWowScene's `extension_nodes`
+ * @param {Array}  extensionNodes  readExtensionNodes' records (or buildWowScene's `extension_nodes`, the same shape)
  * @param {object} THREE           injected Three.js namespace
  * @param {object} opts            { loadExtension, worldUrl, pageOrigin, loadGltf?, fetch?, document?, shouldMount?,
  *                                   syncMs?, storage?, grantStore?, verifyManifest?, now?, fetchLimitMs?, advanceFetch?,

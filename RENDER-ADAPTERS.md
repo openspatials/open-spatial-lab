@@ -682,6 +682,35 @@ importer.
 Checks: node src/scene-view-kit-check.mjs (write-image, pick-uv, pick-no-uv, assets, attach, unlit, billboard, select,
 x3d-texcoord, image-size); node src/engine-boundary-check.mjs rules 33 and 34.
 
+## The Web of Worlds viewer draws from the Scene (quiet discovery packet 3, part C)
+
+The Lab's viewer route (`?wow=`) draws its world from the Scene.
+
+- `scene/manager.mjs`: the host's `load(source, { importer, resolve, importers, ... })` resolves a layer's
+  included sources through `scene/includes.mjs` before the layer enters the Scene: each address is fetched
+  through `resolve` (the application's admit rule) and read by `importers[mediaType]`. A layer without
+  includes is unchanged. The manager names no format and fetches nothing.
+- `web/three-wow-presentation.mjs`: the world file goes to the Web of Worlds importer through
+  `createSceneHost`, whose renderer is the Three.js module's revision 3 adapter, unmounted; the viewer adds
+  that Scene view to its own stage (floor, grid, default lights, camera), which the application's renderer
+  draws. The viewer's node markers are its own debug drawing and stay out of the Scene. The airport's
+  characters stay on the avatar runtime: the page's admit rule does not admit their files, and the load
+  report lists them as skipped.
+- `web/wow-extension-mount.mjs`: `readExtensionNodes` reads the extension declarations and the place from the
+  layer's `extras.wow`; extensions mount as before, and nothing is fetched for one before it is selected.
+- `buildWowScene` (web/wow-scene.mjs) stays for the live client scene, the bounded portal previews and the
+  conformance tools.
+
+Checks: `node src/engine-boundary-check.mjs` rule 35 (the viewer calls no graph builder) and rule 36 (the
+Scene Manager fetches nothing).
+
+- Section 16, items 12 to 14 (Scene contract 0.6): a pick always answers `primitive` (0 for one primitive or a
+  shape) and leaves out only `uv` without texture coordinates; `scene.worldMatrix` of a skinned entity answers its
+  latest pose's `rootMatrix`; a second writer's layer (`source.format: "application"`) that sets no environment,
+  navigation or defaults is built and freed in place when it fills, empties, comes, goes, shows or hides.
+  Checks: `node src/scene-view-kit-check.mjs` (pick-primitive, skin-world-matrix, application-layer-in-place).
+- The viewer hands its included-graph builder to the inclusion and portal mounts as `drawGraph`.
+
 ## Evaluator distribution and verification
 
 `web/vendor/avatar-evaluator-v1` is the active versioned evaluator distribution.

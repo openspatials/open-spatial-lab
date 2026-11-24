@@ -200,7 +200,7 @@ export function createSceneRuntimeController({
     if(disposed)throw Object.assign(new Error("scene runtime disposed"),{name:"AbortError"});
     wowPresentation?.dispose();
     const presentation=createWowScenePresentation({THREE,resolved,loadError,mount:mount(),document:documentTarget,view:windowTarget,motionPreference,
-      buildWowScene,mountAirportTerminalContent,mountWowSceneAssets,loadGltf,cloneScene,cache:destinationAssetCache,
+      mountAirportTerminalContent,mountWowSceneAssets,loadGltf,cloneScene,cache:destinationAssetCache,
       sceneDescription:graph=>applicationState.sceneDescription({graph}),composeRenderer,mountRenderer:mountAlternateRenderer,
       publishTerminal:publishTerminalReadyWorld,hideStageDebugVisuals,visitorPosition:()=>isPlayer && runtime()?.state?.avatar?.transform?.position,logLine});
     wowPresentation=presentation;

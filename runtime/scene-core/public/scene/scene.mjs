@@ -124,6 +124,9 @@ export function createScene() {
         if (layer.matrices.has(id)) return layer.matrices.get(id);
         const entity = layer.entities.get(id);
         if (!entity) throw new TypeError(`scene: unknown entity ${JSON.stringify(id)}`);
+        // A skinned entity is placed by its pose's rootMatrix, in the world frame (section 13, item 3; section 16, item 13).
+        const skin = entity.components?.skin;
+        if (skin) { layer.matrices.set(id, skin.pose.rootMatrix); return skin.pose.rootMatrix; }
         const placement = layer.header.placement;
         let parent = null, placed = true;
         if (entity.parent !== null) placed = !!(parent = worldOf(layerName, entity.parent));
@@ -238,7 +241,7 @@ export function createScene() {
         /**
          * The entity's placement in the world: layer placement, then every parent, then its own transform. An entity
          * attached to another (section 15.1) starts from the world matrix of its target instead of its layer's placement;
-         * when that target is gone the answer is null.
+         * when that target is gone the answer is null. A skinned entity answers its latest pose's rootMatrix.
          */
         worldMatrix(ref) {
             const matrix = worldOf(ref?.layer, ref?.id);
@@ -260,6 +263,7 @@ export function createScene() {
             if (!skin) throw new TypeError(`scene.writePose: ${JSON.stringify(entity.id)} has no skin`);
             const latest = checkPose(pose, "pose");
             layer.entities.set(entity.id, freezeDeep({ ...entity, components: { ...entity.components, skin: { ...skin, pose: latest } } }));
+            clearMatrices();
             return record("pose", { layer: ref.layer, id: entity.id }, "skin");
         },
         /**

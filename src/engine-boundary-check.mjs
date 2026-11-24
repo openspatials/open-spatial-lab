@@ -74,6 +74,8 @@ const READER_FORWARDS = /^x3d\/(json-document|profile|scene-runtime)\.mjs$/;
 const DOCUMENT_METHODS = /loadDocument|cancelDocument|stepDocument|activateAnchor|pickRay|documentState|isX3dDocument|parseX3dDocument/;
 const FORMAT_NAME = /x3d|gltf|\bglb\b|\busdz?\b|collada|\bfbx\b/i;
 const MANAGER = "scene/manager.mjs";
+// The Web of Worlds viewer route's presentation: it draws a world only from the Scene (rule 35).
+const WOW_VIEWER = "web/three-wow-presentation.mjs";
 // The document route's application files: the route's own module whole, and the controller's marked pose writer.
 const ROUTE_FILE = "web/own-x3d-document.mjs";
 const CONTROLLER = "web/scene-runtime-controller.mjs";
@@ -370,6 +372,12 @@ const RULES = {
         return engineFiles().filter((f) => !f.startsWith("interaction/") && !renderer.has(f))
             .flatMap((f) => lines(read(f)).filter(({ line }) => PICK_CALL.test(line)).map(({ n, line }) => `${f}:${n}: ${line.trim().slice(0, 100)}`));
     },
+    "35 the Web of Worlds viewer draws a world only from the Scene: web/three-wow-presentation.mjs calls no graph builder and imports none": (read) => lines(read(WOW_VIEWER))
+        .filter(({ line }) => /\bbuildWowScene\s*\(|\bbuildMsfScene\s*\(|\bbuildOmbWorldScene\s*\(/.test(line) || (/^\s*import\b/.test(line) && /\bbuild(?:Wow|Msf|OmbWorld)Scene\b/.test(line)))
+        .map(({ n, line }) => `${WOW_VIEWER}:${n}: ${line.trim().slice(0, 100)}`),
+    "36 scene/manager.mjs fetches nothing: an included source reaches it only through scene/includes.mjs and the caller's admit rule": (read) => lines(read(MANAGER))
+        .filter(({ line }) => /\bfetch\s*\(|XMLHttpRequest|\bWebSocket\b/.test(line))
+        .map(({ n, line }) => `${MANAGER}:${n}: ${line.trim().slice(0, 100)}`),
 };
 
 const RULE_10 = Object.keys(RULES).find((r) => r.startsWith("10 ")), RULE_11 = Object.keys(RULES).find((r) => r.startsWith("11 ")), RULE_12 = Object.keys(RULES).find((r) => r.startsWith("12 "));
@@ -380,6 +388,7 @@ const RULE_26 = Object.keys(RULES).find((r) => r.startsWith("26 "));
 const RULE_5 = Object.keys(RULES).find((r) => r.startsWith("5 ")), RULE_31 = Object.keys(RULES).find((r) => r.startsWith("31 "));
 const RULE_32 = Object.keys(RULES).find((r) => r.startsWith("32 "));
 const [RULE_33, RULE_34] = ["33 ", "34 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
+const [RULE_35, RULE_36] = ["35 ", "36 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const [RULE_27, RULE_28, RULE_29, RULE_30] = ["27 ", "28 ", "29 ", "30 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const run = (overrides = {}) => Object.entries(RULES).map(([rule, check]) => ({ rule, crossings: check(reader(overrides)) }));
 const results = run();
@@ -471,6 +480,8 @@ const FAULTS = rootAt > 0 ? [] : [
     { rule: RULE_33, edit: { [SCENE_FILE]: readFileSync(join(ENGINE, SCENE_FILE), "utf8").replace("        get(ref) { return entityOf(ref); },", "        get(ref) { return entityOf(ref); },\n        get camera() { return null; },") } },
     { rule: RULE_34, edit: append(MANAGER, "export const peek = (renderer, ray) => renderer.pick(ray);") },
     { rule: RULE_34, edit: append("physics/bullet/soft-body.mjs", "export const under = (renderer, ray) => renderer?.pick ( ray );") },
+    { rule: RULE_35, edit: { [WOW_VIEWER]: `${readFileSync(join(CODE, WOW_VIEWER), "utf8")}\nconst graphBuilt = (graph, THREE) => buildWowScene(graph, THREE, { bare: true });` } },
+    { rule: RULE_36, edit: append(MANAGER, 'const fetched = async (uri) => (await fetch(uri)).arrayBuffer();') },
 ];
 const faults = FAULTS.map(({ rule, edit }) => {
     const found = run(edit).find((r) => r.rule === rule).crossings;

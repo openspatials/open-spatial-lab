@@ -5,8 +5,9 @@
 // meshes from typed arrays, directional, point and spot lights, and textures it decodes from the Scene's image bytes.
 // Movers (contract section 12): an entity with a `skin` is a body the adapter builds from the layer's `bodies` entry
 // (bindSkin), posed with the entity's latest completed pose (setSkinPose) and freed once (disposeSkin). A layer whose
-// entities are all movers (the application's `visitors`) is added, removed, shown and hidden in place; a change to any
-// other layer rebuilds the view. One entity added or removed (contract section 13, items 1 and 2) is built or freed in
+// entities are all movers (the application's `visitors`) is added, removed, shown and hidden in place, and so is a
+// second writer's layer that sets nothing for the view (it fills and empties in place, section 16, item 14); a change to
+// any other layer rebuilds the view. One entity added or removed (contract section 13, items 1 and 2) is built or freed in
 // place in any shown layer: its objects, its own resources (cached pbr materials and textures stay until the view goes)
 // and its body, which is built once and freed once.
 // Sections 14 and 15: a dynamic image is a texture of the image's own bytes; an "image" change rewrites that texture in
@@ -57,9 +58,22 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         });
     };
     const shownMovers = () => shown().filter(isMoverLayer);
-    // The world: the shown layers that are not mover layers. A change to this list, or a world layer replaced or shown
-    // again (a new header), rebuilds the view.
-    const layers = shown().filter((name) => !isMoverLayer(name)), worldHeaders = layers.map((name) => scene.layer(name));
+    /**
+     * A layer a second writer owns (source.format "application", section 16, item 2) that sets no environment,
+     * navigation or defaults. Its group is built and freed in place when it fills or empties, or comes, goes, shows or
+     * hides, so the first entity added to it and the last one removed rebuild nothing (section 16, item 14).
+     */
+    const isLoose = (name) => {
+        const header = scene.layer(name);
+        return header.source?.format === "application" && !header.environment?.background && !header.environment?.color && !header.navigation && !header.defaults;
+    };
+    // The world: the shown layers that are not mover layers. A change to the fixed part of this list (the layers that are
+    // not loose), or a fixed layer replaced or shown again (a new header), rebuilds the view. Loose layers join and leave
+    // it in place; looseHeaders holds the header each was built from, fresh the loose layers the last reconcile built.
+    const layers = shown().filter((name) => !isMoverLayer(name));
+    const worldHeaders = layers.filter((name) => !isLoose(name)).map((name) => scene.layer(name));
+    const looseHeaders = new Map(layers.filter(isLoose).map((name) => [name, scene.layer(name)]));
+    let fresh = new Set();
     let disposed = false, camera = null, arrival = null;
     // layerGroups: layer -> the object its top entities sit in; containers: key(ref) -> the object its children sit in;
     // pieces: key(ref) -> { layer, added, resources, own }, what building the entity added, for freeing it in place.
@@ -126,8 +140,15 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
      * freed; a new one is built; one whose entity and body stay is kept and posed. False when the world changed.
      */
     const reconcile = () => {
-        const world = shown().filter((name) => !isMoverLayer(name));
-        if (world.length !== worldHeaders.length || world.some((name, i) => scene.layer(name) !== worldHeaders[i])) return false;
+        const world = shown().filter((name) => !isMoverLayer(name)), fixed = world.filter((name) => !isLoose(name));
+        if (fixed.length !== worldHeaders.length || fixed.some((name, i) => scene.layer(name) !== worldHeaders[i])) return false;
+        fresh = new Set();
+        for (const [name, header] of [...looseHeaders]) if (!world.includes(name) || scene.layer(name) !== header) dropLayer(name);
+        for (const name of world) {
+            if (!isLoose(name) || looseHeaders.has(name)) continue;
+            for (const body of [...bodies.values()]) if (body.ref.layer === name) freeBody(body);
+            buildLayer(name); layers.push(name); looseHeaders.set(name, scene.layer(name)); fresh.add(name);
+        }
         const wanted = new Map();
         for (const name of shownMovers()) for (const ref of scene.find({ component: "skin", layer: name })) wanted.set(key(ref), ref);
         for (const body of [...bodies.values()]) {
@@ -477,6 +498,15 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         }
         buildEntity(ref);
     };
+    /** Frees a loose layer in place: every entity built for it, its bodies and its group. */
+    const dropLayer = (name) => {
+        for (const [entityKey, piece] of [...pieces]) if (piece.layer === name) freeEntity(entityKey);
+        for (const body of [...bodies.values()]) if (body.ref.layer === name) freeBody(body);
+        const group = layerGroups.get(name);
+        if (group && group !== root) group.removeFromParent();
+        layerGroups.delete(name); looseHeaders.delete(name);
+        layers.splice(layers.indexOf(name), 1);
+    };
     const buildLayer = (layer) => {
         const header = scene.layer(layer), environment = header.environment ?? {};
         let parent = root;
@@ -581,12 +611,14 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         apply(changes) {
             alive();
             if (changes.some((change) => !IN_PLACE.includes(change.kind))) return false;
+            fresh = new Set();
             if (changes.some((change) => change.kind.startsWith("layer-") || MEMBERSHIP.includes(change.kind)) && !reconcile()) return false;
             const transforms = new Map(), geometries = new Set(), poses = new Map(), touched = new Map(), images = new Set(), removed = [];
             for (const change of changes) {
                 if (change.kind === "pose") { poses.set(key(change.ref), change.ref); continue; }
                 if (!layers.includes(change.ref.layer)) continue;
-                if (MEMBERSHIP.includes(change.kind)) touched.set(key(change.ref), change.ref);
+                // A loose layer built by this reconcile already holds what the Scene holds.
+                if (MEMBERSHIP.includes(change.kind)) { if (!fresh.has(change.ref.layer)) touched.set(key(change.ref), change.ref); }
                 else if (change.kind === "entity") transforms.set(key(change.ref), change.ref);
                 else if (change.kind === "geometry") geometries.add(key(change.ref));
                 else if (change.kind === "image") images.add(key(change.ref));

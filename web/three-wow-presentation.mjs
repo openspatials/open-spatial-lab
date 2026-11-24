@@ -1,10 +1,12 @@
+import { normalizeGraph } from "#scene-description";
 import {
   mountLiveInclusions,
   environmentAwareClone,
 } from "./wow-inclusion-mount.mjs";
 import { mountViewControls } from "./wow-view-controls.mjs";
 import { mountViewerPortals } from "./main-demo-viewer-portals.mjs";
-import { mountWowExtensions } from "./wow-extension-mount.mjs";
+import { mountWowExtensions, readExtensionNodes, summarizeExtensionNodes } from "./wow-extension-mount.mjs";
+import { createAssetPlaceholder, createUnavailableAssetPlaceholder, parseOslPrimitive, validateFabricSubtreeContract } from "./wow-scene.mjs";
 import { createGrantStore, renderExtensionsPanel } from "./wow-extension-consent.mjs";
 import { attachExtensionPointer } from "./wow-extension-pointer.mjs";
 import { renderGlanceList } from "./wow-extension-glance.mjs";
@@ -13,6 +15,224 @@ import { renderPanelHost } from "./wow-extension-panel.mjs";
 // The extension host, loaded only when a world carries extensions. The Lab frontend serves runtime/extension-host/ at
 // /vendor/extension-host/, beside /vendor/scene-core/.
 const EXTENSION_HOST_URL = new URL("./vendor/extension-host/extension-host.mjs", import.meta.url).href;
+
+// The engine parts the viewer loads a world through: the Scene Manager's host, the Web of Worlds and glTF importers, the
+// Scene and the Three.js module's revision 3 renderer. They are found beside #scene-manager (index.html's import map in
+// the browser, package.json's "imports" in Node), as the X3D document route finds them, and loaded once.
+const ENGINE_FILES = Object.freeze({ wow: "../import/wow/to-scene.mjs", gltf: "../import/gltf/to-scene.mjs", scene: "./scene.mjs", renderer: "../x3d/own-x3d-render-adapter.mjs" });
+let engineLoading = null, engine = null;
+function loadEngine() {
+  engineLoading ??= (async () => {
+    const manager = await import("#scene-manager");
+    const at = (path) => import(new URL(path, import.meta.resolve("#scene-manager")).href);
+    const [wow, gltf, scene, renderer] = await Promise.all([at(ENGINE_FILES.wow), at(ENGINE_FILES.gltf), at(ENGINE_FILES.scene), at(ENGINE_FILES.renderer)]);
+    engine = Object.freeze({ createSceneHost: manager.createSceneHost, wowImporter: wow.wowImporter, graphToLayer: wow.graphToLayer,
+      gltfImporter: gltf.gltfImporter, createScene: scene.createScene, SceneRenderer: renderer.OwnX3dRenderAdapter });
+    return engine;
+  })().catch((error) => { engineLoading = null; throw error; });
+  return engineLoading;
+}
+const LAYER = "world";
+const MODEL_TYPES = Object.freeze(["model/gltf-binary", "model/gltf+json"]);
+
+// The viewer's own debug drawing (not world content, never in the Scene): a small marker at a transform-only node.
+const COL_GROUP = 0x9d7bff, COL_ROOT = 0xffd166;
+function groupGizmo(THREE, label, isRoot) {
+  const color = isRoot ? COL_ROOT : COL_GROUP;
+  const octa = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0),
+    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.4, roughness: 0.4 }));
+  octa.name = `wow-group-gizmo:${label}`;
+  return octa;
+}
+const isPlainObject = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+const PLACEMENT_ROLES = new Set(["user-placement", "view-placement", "room", "portal-arrival"]);
+const round4 = (n) => Number((Number(n) || 0).toFixed(4));
+
+/** The model addresses the avatar runtime draws (airport travelers and staff on it): the viewer loads these itself. */
+function avatarRuntimeAddresses(graph, baseUrl) {
+  const addresses = new Set();
+  for (const node of normalizeGraph(graph).nodes.values()) {
+    const npc = node?.webofworlds_extension?.npc_asset;
+    if (typeof node?.spatialAssetURI !== "string" || npc?.load_mode !== "actionforge-runtime" || !npc.prepared) continue;
+    try { addresses.add(new URL(node.spatialAssetURI, baseUrl).href); } catch {}
+  }
+  return addresses;
+}
+
+/**
+ * The viewer's drawing of one Scene layer: the objects the Scene view built for it (`viewRoot`), the viewer's stage
+ * (background, floor, grid and lights, as before; none when `bare`), and one anchor group `wow:<label>` per node entity,
+ * placed by the entity's transform under its parent's anchor. An anchor carries the viewer's own markers and what the Lab
+ * draws at a node: the models it loads itself (`ownsModel(entity)`: the avatar runtime's characters, and every model of
+ * included content shown bare), extensions, inclusions and portals. The result has the fields the Lab's parts read.
+ */
+function drawLayer({ THREE, scene, viewRoot, width = 1100, height = 660, bare = false, source = "unknown", lights = [], ownsModel = () => false }) {
+  const stage = new THREE.Scene();
+  stage.background = new THREE.Color(0x0b1020);
+  const root = new THREE.Group();
+  root.name = "wow-composition-root";
+  stage.add(root);
+  const header = scene.layer(LAYER);
+  const nodeRefs = scene.find({ layer: LAYER }).filter((ref) => !ref.id.includes("/") && scene.get(ref).source?.type === "node");
+  const entities = nodeRefs.map((ref) => scene.get(ref));
+  const ownRoom = entities.some((entity) => Array.isArray(entity.extras?.wow?.names) && entity.extras.wow.names.includes("room-floor"));
+  const ownLights = !!header.environment?.color || scene.find({ component: "light", layer: LAYER }).length > 0;
+
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), new THREE.MeshStandardMaterial({ color: 0x161d31, roughness: 0.95, metalness: 0.05 }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.name = "wow-floor";
+  if (!bare && !ownRoom) root.add(floor);
+  if (!bare && !ownLights) {
+    for (const spec of lights) {
+      const light = spec.kind === "ambient" ? new THREE.AmbientLight(spec.color, spec.intensity) : new THREE.DirectionalLight(spec.color, spec.intensity);
+      if (spec.position) light.position.fromArray(spec.position);
+      root.add(light);
+    }
+  }
+  if (viewRoot) root.add(viewRoot);
+
+  const counts = { graph_nodes: entities.length, rendered_nodes: 0, asset_placeholders: 0, group_gizmos: 0, scene_drawn: 0, scene_includes: 0,
+    include_failures: 0, fabric_placeholders: 0, fabric_contract_refused: 0, osl_primitives: 0, osl_lights: 0, grids: 0 };
+  const anchors = new Map(), nodeGroups = new Map(), assetNodes = [];
+  for (const entity of entities) {
+    const nodeId = Number(entity.source.id), isRoot = entity.parent === null;
+    const label = entity.name ?? String(entity.source.id);
+    const anchor = new THREE.Group();
+    anchor.name = `wow:${label}`;
+    anchor.matrixAutoUpdate = false;
+    const { translation, rotation, scale } = entity.transform;
+    anchor.matrix.compose(new THREE.Vector3(...translation), new THREE.Quaternion(...rotation), new THREE.Vector3(...scale));
+    (anchors.get(entity.parent) ?? root).add(anchor);
+    anchors.set(entity.id, anchor);
+    nodeGroups.set(nodeId, anchor);
+    counts.rendered_nodes += 1;
+
+    const wow = entity.extras?.wow ?? {}, ext = isPlainObject(wow.webofworlds_extension) ? wow.webofworlds_extension : null;
+    const kept = typeof wow.spatialAssetURI === "string" ? wow.spatialAssetURI : null;
+    const include = entity.components?.include ?? null;
+    const fabric = !!ext && ext.spatial_fabric_subtree !== undefined && ext.spatial_fabric_subtree !== null;
+    const grid = !fabric && kept ? parseOslPrimitive(kept) : null;
+    const portal = !fabric && !!kept && /^osl-portal:/i.test(kept);
+    const extension = !!ext && ((ext.universal_extensions ?? null) !== null || (ext.universal_extension_manifests ?? null) !== null);
+    if (entity.components?.mesh) counts.osl_primitives += 1;
+    if (entity.components?.light || (entity.source.read ?? []).includes("spatialAssetURI") && !entity.components?.mesh && !include) counts.osl_lights += 1;
+    if (fabric) {
+      // A fabric subtree is the fabric mount's; the viewer shows its labeled placeholder, warn-tinted when refused.
+      const contract = validateFabricSubtreeContract(ext.spatial_fabric_subtree, { node_id: nodeId });
+      const placeholder = contract.ok ? createAssetPlaceholder(THREE, label, isRoot) : createUnavailableAssetPlaceholder(THREE, label);
+      placeholder.name = `${contract.ok ? "wow-fabric-placeholder" : "wow-fabric-refused"}:${label}`;
+      if (!contract.ok) placeholder.userData.fabricRefusal = contract;
+      anchor.add(placeholder);
+      counts.fabric_placeholders += 1;
+      if (!contract.ok) counts.fabric_contract_refused += 1;
+    } else if (grid && grid.shape === "grid") {
+      // The Scene has no grid shape; the importer keeps it, and the viewer draws it as a line grid, as before.
+      const lines = new THREE.GridHelper(grid.size_m, grid.divisions, 0xffffff, 0x88aacc);
+      lines.material.transparent = true;
+      lines.material.opacity = 0.28;
+      lines.name = `wow-osl-grid:${label}`;
+      anchor.add(lines);
+      counts.grids += 1;
+    } else if (include) {
+      counts.scene_includes += 1;
+      if (entity.extras?.included) counts.scene_drawn += 1;
+      else if (ownsModel(entity)) {
+        const placeholder = createAssetPlaceholder(THREE, label, isRoot);
+        anchor.add(placeholder);
+        counts.asset_placeholders += 1;
+        assetNodes.push({ id: nodeId, label, uri: include.uri, group: anchor, placeholder, is_root: isRoot });
+      } else {
+        // An include the Scene Manager could not fetch or read: the entity stays empty and the report says why.
+        anchor.add(createUnavailableAssetPlaceholder(THREE, label));
+        counts.include_failures += 1;
+      }
+    } else if ((entity.source.read ?? []).includes("spatialAssetURI")) {
+      // A primitive shape or a light: the Scene draws it.
+    } else if (portal) {
+      anchor.add(groupGizmo(THREE, label, isRoot));
+      counts.group_gizmos += 1;
+    } else if (isRoot && ownRoom) {
+      // In a world that brings its own room, the root is the room's middle, not a thing to mark.
+    } else if (PLACEMENT_ROLES.has(ext?.role)) {
+      // A node that places a user or a view draws nothing.
+    } else if (!extension) {
+      anchor.add(groupGizmo(THREE, label, isRoot));
+      counts.group_gizmos += 1;
+    }
+  }
+
+  // The walkable extent and the camera, measured from the nodes' places in the Scene, as before.
+  const placements = [], bbMin = [Infinity, Infinity, Infinity], bbMax = [-Infinity, -Infinity, -Infinity];
+  nodeRefs.forEach((ref, i) => {
+    const m = scene.worldMatrix(ref), at = [round4(m[12]), round4(m[13]), round4(m[14])];
+    placements.push({ id: Number(entities[i].source.id), label: entities[i].name ?? String(entities[i].source.id), world_position: at });
+    for (let k = 0; k < 3; k++) { bbMin[k] = Math.min(bbMin[k], at[k]); bbMax[k] = Math.max(bbMax[k], at[k]); }
+  });
+  const WALK_PAD_M = 2.5;
+  let walkable = { minX: -12, maxX: 12, minZ: -12, maxZ: 12 }, spawn = [0, 0, 0, 0];
+  if (placements.length) {
+    walkable = { minX: Math.min(bbMin[0] - WALK_PAD_M, -4), maxX: Math.max(bbMax[0] + WALK_PAD_M, 4),
+      minZ: Math.min(bbMin[2] - WALK_PAD_M - 2, -4), maxZ: Math.max(bbMax[2] + WALK_PAD_M, 4) };
+    spawn = [round4((bbMin[0] + bbMax[0]) / 2), 0, round4(walkable.minZ + 1.5), 0];
+  }
+  const spanX = Math.max(2, walkable.maxX - walkable.minX), spanZ = Math.max(2, walkable.maxZ - walkable.minZ);
+  const midX = (walkable.minX + walkable.maxX) / 2, midZ = (walkable.minZ + walkable.maxZ) / 2;
+  floor.geometry.dispose();
+  floor.geometry = new THREE.PlaneGeometry(spanX, spanZ);
+  floor.position.set(midX, 0, midZ);
+  if (!bare && !ownRoom) {
+    const span = Math.max(spanX, spanZ), grid = new THREE.GridHelper(span, Math.max(4, Math.round(span)), 0x4f7fc4, 0x263250);
+    grid.position.set(midX, 0, midZ);
+    grid.material.transparent = true;
+    grid.material.opacity = 0.4;
+    root.add(grid);
+  }
+  root.updateMatrixWorld(true);
+  let cx = 0, cy = 0, cz = 0, spread = 4;
+  if (placements.length) {
+    cx = (bbMin[0] + bbMax[0]) / 2; cy = (bbMin[1] + bbMax[1]) / 2; cz = (bbMin[2] + bbMax[2]) / 2;
+    spread = Math.max(4, Math.hypot(bbMax[0] - bbMin[0], bbMax[1] - bbMin[1], bbMax[2] - bbMin[2]) + 3);
+  }
+  const dist = spread * 1.6 + 3;
+  const camera = new THREE.PerspectiveCamera(50, width / Math.max(1, height), 0.1, 2000);
+  camera.position.set(cx + dist * 0.85, cy + spread * 0.9 + 3.0, cz + dist);
+  camera.lookAt(cx, Math.max(0.4, cy), cz);
+  if (ownRoom && !bare) {
+    camera.position.set(0, 6.2, 8.4);
+    camera.lookAt(0, 0, 0);
+  }
+  camera.updateMatrixWorld(true);
+  const report = header.report ?? null;
+  return {
+    scene: stage, camera, root, asset_nodes: assetNodes, node_groups: nodeGroups, extension_nodes: [],
+    render_summary: {
+      shape: "wow-composition-graph", spatial_id: header.source?.header?.spatialID ?? null, source, graph_node_count: entities.length,
+      root_id: header.source?.header?.root ?? null, rendered: counts, placements,
+      engine: { drawn_from: "the Scene (Web of Worlds importer, Scene Manager host, Scene view)", layer: LAYER, entities: scene.find({ layer: LAYER }).length,
+        translated: report?.translated ?? null, kept: report?.kept?.length ?? 0, skipped: report?.skipped ?? [], refused: report?.refused ?? [],
+        not_drawn: viewRoot?.userData?.notDrawn ?? [] },
+      camera_seed: { centroid: [round4(cx), round4(cy), round4(cz)], framed_distance: round4(dist) },
+      walkable_extent: { min_x: round4(walkable.minX), max_x: round4(walkable.maxX), min_z: round4(walkable.minZ), max_z: round4(walkable.maxZ),
+        span_x: round4(spanX), span_z: round4(spanZ), spawn, pad_m: WALK_PAD_M,
+        measured_from: "the node entities' world positions in the Scene + pad (measured per world)" },
+    },
+  };
+}
+
+/**
+ * Included content shown bare (a live inclusion, a portal's preview): its graph read by the Web of Worlds importer into
+ * a Scene of its own and drawn by a Scene view; its models are loaded by the viewer. Needs the engine loaded.
+ */
+function drawIncludedGraph(graph, THREE, opts = {}) {
+  if (!engine) throw new Error("the engine is not loaded");
+  const { layer } = engine.graphToLayer(graph, { name: LAYER, mode: "report" });
+  const scene = engine.createScene();
+  scene.addLayer(layer, { name: LAYER });
+  const renderer = new engine.SceneRenderer(THREE, {});
+  renderer.attachScene(scene);
+  renderer.syncScene();
+  return drawLayer({ THREE, scene, viewRoot: renderer.sceneRoot, bare: true, source: opts.source || "included", ownsModel: () => true });
+}
 
 // The page's localStorage (remembered grants and the extensions' storage), or null where it cannot be read.
 function pageStorage(view) {
@@ -40,7 +260,6 @@ export function createWowScenePresentation({
   document,
   view,
   motionPreference,
-  buildWowScene,
   mountAirportTerminalContent,
   mountWowSceneAssets,
   loadGltf,
@@ -65,6 +284,8 @@ export function createWowScenePresentation({
     height,
   };
   let built = null,
+    host = null,
+    sceneRenderer = null,
     terminal = null,
     runtime = null,
     controls = null,
@@ -74,6 +295,7 @@ export function createWowScenePresentation({
     extensionUi = null,
     disposed = false;
   const removers = [];
+  const loading = new AbortController();
   const active = () => !disposed;
   let inclusionHost = null,
     baseUrl = null,
@@ -104,13 +326,40 @@ export function createWowScenePresentation({
     baseUrl,
     shouldMount: active,
   });
-  function build(renderAdapter) {
-    built = buildWowScene(resolved.graph, THREE, {
-      width,
-      height,
-      source: resolved.source,
-      sceneDescription: sceneDescription(resolved.graph),
+  // The world into the Scene: the Scene Manager's host hands the world file to the Web of Worlds importer and resolves its
+  // included models through the page's admit rule, with the glTF importer. The avatar runtime's characters are not
+  // admitted: the viewer loads them itself, as before (the Scene has no skinned movers for them yet).
+  async function loadScene() {
+    const parts = await loadEngine();
+    if (!active()) throw Object.assign(new Error("scene presentation disposed"), { name: "AbortError" });
+    sceneRenderer = new parts.SceneRenderer(THREE, { createCanvas: document?.createElement ? () => document.createElement("canvas") : undefined });
+    host = parts.createSceneHost({ renderer: sceneRenderer, layer: LAYER });
+    const actors = avatarRuntimeAddresses(resolved.graph, baseUrl);
+    const resolve = async (uri, { signal } = {}) => {
+      const address = new URL(uri, baseUrl).href;
+      if (actors.has(address)) throw new Error("the avatar runtime draws this character; the viewer loads it");
+      const response = await view.fetch(address, { signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return { uri: address, bytes: new Uint8Array(await response.arrayBuffer()), mediaType: response.headers.get("content-type") };
+    };
+    const state = await host.load({ uri: baseUrl, text: JSON.stringify(resolved.graph), mediaType: "application/json" }, {
+      importer: parts.wowImporter, mode: "report", resolve, signal: loading.signal,
+      importers: Object.fromEntries(MODEL_TYPES.map((type) => [type, parts.gltfImporter])),
     });
+    const images = sceneRenderer.sceneRoot?.userData?.imagesReady;
+    if (images) await images;
+    return { state, actors };
+  }
+  function build(renderAdapter, loaded) {
+    const description = sceneDescription(resolved.graph);
+    built = drawLayer({ THREE, scene: loaded.state.scene, viewRoot: sceneRenderer.sceneRoot, width, height, source: resolved.source,
+      lights: description?.lighting?.lights ?? [], ownsModel: (entity) => {
+        try { return loaded.actors.has(new URL(entity.components.include.uri, baseUrl).href); } catch { return false; }
+      } });
+    const scene = loaded.state.scene;
+    const layer = { ...scene.layer(LAYER), entities: scene.find({ layer: LAYER }).map((ref) => scene.get(ref)).filter((entity) => built.node_groups.has(Number(entity.source?.id)) && !entity.id.includes("/")) };
+    built.extension_nodes = readExtensionNodes(layer, THREE, { groupOf: (entity) => built.node_groups.get(Number(entity.source.id)) });
+    if (built.extension_nodes.length) built.render_summary.extensions = summarizeExtensionNodes(built.extension_nodes);
     terminal = mountAirportTerminalContent(resolved.graph, built, THREE, {
       document,
       motionPreference,
@@ -122,7 +371,7 @@ export function createWowScenePresentation({
       requested: (built.asset_nodes || []).length,
     };
     logLine(
-      `M2 wow: built scene — rendered_nodes=${counts.rendered_nodes} asset_placeholders=${counts.asset_placeholders} group_gizmos=${counts.group_gizmos} (glTF assets loading async — runtime)`
+      `M2 wow: built scene from the Scene — rendered_nodes=${counts.rendered_nodes} scene_includes=${counts.scene_includes} scene_drawn=${counts.scene_drawn} asset_placeholders=${counts.asset_placeholders} group_gizmos=${counts.group_gizmos} (the avatar runtime's characters load async)`
     );
     runtime = mountRenderer({
       built,
@@ -145,7 +394,7 @@ export function createWowScenePresentation({
         built,
         hostUrl: inclusionHost,
         THREE,
-        buildWowScene,
+        drawGraph: drawIncludedGraph,
         document,
         fetch: view.fetch.bind(view),
         WebSocket: view.WebSocket,
@@ -233,7 +482,8 @@ export function createWowScenePresentation({
       logLine(`M2 wow: glTF ingest ERROR: ${renderState.asset_load.error}`);
     }
   }
-  // The extensions the world's nodes carry (`webofworlds_extension.universal_extensions`), after the models. A world
+  // The extensions the world's nodes carry (`webofworlds_extension.universal_extensions`, read from the layer's
+  // extras.wow by readExtensionNodes), after the models. A world
   // with none does nothing here. Refusals and failures are drawn as labeled markers and never break the world. Nothing
   // is fetched for an extension until the visitor selects its glance (web/wow-extension-glance.mjs).
   async function loadExtensions() {
@@ -384,7 +634,7 @@ export function createWowScenePresentation({
         document,
         built,
         hostUrl: inclusionHost,
-        buildWowScene,
+        drawGraph: drawIncludedGraph,
         canvas,
         viewControls: controls,
         onModels: loadIncludedModels,
@@ -400,7 +650,12 @@ export function createWowScenePresentation({
     try {
       if (!resolved?.graph) throw new Error(loadError || "no graph resolved");
       configureAssetLocation();
-      await composeRenderer(build);
+      const loaded = await loadScene();
+      if (!active())
+        throw Object.assign(new Error("scene presentation disposed"), {
+          name: "AbortError",
+        });
+      await composeRenderer((renderAdapter) => build(renderAdapter, loaded));
       if (!active())
         throw Object.assign(new Error("scene presentation disposed"), {
           name: "AbortError",
@@ -423,6 +678,7 @@ export function createWowScenePresentation({
         try { built?.airport_entity_runtime?.dispose(); } catch {}
         built = null;
         terminal = null;
+        releaseScene();
       }
       if (!active() || error?.name === "AbortError") throw error;
       renderState.error = error?.message || String(error);
@@ -430,9 +686,17 @@ export function createWowScenePresentation({
     }
     return { built, alternateRuntime: runtime, renderState };
   }
+  // The Scene's host and its renderer: everything drawn from the Scene is freed with them.
+  function releaseScene() {
+    const shown = host, renderer = sceneRenderer;
+    host = sceneRenderer = null;
+    try { shown?.dispose(); } catch {}
+    try { renderer?.dispose(); } catch {}
+  }
   function dispose() {
     if (disposed) return;
     disposed = true;
+    loading.abort();
     controls?.dispose();
     portals?.dispose();
     inclusions?.live.close();
@@ -446,6 +710,7 @@ export function createWowScenePresentation({
       view.__wowExtensions = null;
     }
     for (const remove of removers.splice(0).reverse()) remove();
+    releaseScene();
   }
   return { start, dispose, runtime: () => runtime };
 }

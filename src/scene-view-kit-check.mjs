@@ -409,7 +409,7 @@ await check("pick-uv", "A pick on the surface answers the point's uv within 0.01
     adapter.dispose();
 });
 
-await check("pick-no-uv", "A surface with no texture coordinates answers no uv and no primitive, whatever Three.js gives its own shapes", async () => {
+await check("pick-no-uv", "A surface with no texture coordinates answers no uv, whatever Three.js gives its own shapes", async () => {
     const scene = panelScene({ texcoords: false });
     scene.addAsset("extensions", "geometries", "block", { type: "box", size: [1, 1, 0.2] });
     scene.addAsset("extensions", "materials", "plain", { ...UNLIT, baseColorTexture: null });
@@ -418,13 +418,13 @@ await check("pick-no-uv", "A surface with no texture coordinates answers no uv a
     for (const [id, x] of [["panel", 0.5], ["block", 3]]) {
         const hit = adapter.pick({ ...along(x, 0.2), allowed: [{ layer: "extensions", id }] });
         assert.ok(hit, `the ${id} was not picked`);
-        assert.ok(!Object.hasOwn(hit, "uv") && !Object.hasOwn(hit, "primitive"), `the ${id}, which has no texture coordinates, answered uv ${hit.uv} and primitive ${hit.primitive}`);
+        assert.ok(!Object.hasOwn(hit, "uv"), `the ${id}, which has no texture coordinates, answered uv ${hit.uv}`);
     }
     adapter.dispose();
 });
 
 await check("assets", "scene.addAsset and scene.removeAsset record their changes, refuse a key that exists and an asset in use, and the view applies them in place", async () => {
-    // A second entity stays in the layer: an emptied application layer counts as a mover layer, and that rebuilds the view.
+    // A second entity stays in the layer, so what is applied in place here is the asset changes alone.
     const scene = panelScene();
     scene.addAsset("extensions", "materials", "plain", { ...UNLIT, baseColorTexture: null });
     scene.addEntity("extensions", thing("stays", { mesh: { primitives: [{ geometry: "surface", material: "plain" }] } }, { translation: [0, 3, 0] }));
@@ -626,6 +626,73 @@ await check("image-size", "A dynamic image begins with addAsset, clear when it h
     adapter.dispose();
 });
 
+// Section 16, items 12 to 14: a pick always answers primitive; a skinned entity's world matrix is its pose's rootMatrix;
+// an application layer that fills or empties is applied in place.
+await check("pick-primitive", "A pick always answers which primitive it hit, with or without texture coordinates; only uv is left out", async () => {
+    const scene = panelScene({ texcoords: false });
+    scene.addAsset("extensions", "geometries", "beside", surface({ texcoords: false, shift: 3 }));
+    scene.addAsset("extensions", "geometries", "block", { type: "box", size: [1, 1, 0.2] });
+    scene.addAsset("extensions", "materials", "plain", { ...UNLIT, baseColorTexture: null });
+    scene.addEntity("extensions", thing("pair", { mesh: { primitives: [{ geometry: "surface", material: "plain" }, { geometry: "beside", material: "plain" }] } }, { translation: [0, 3, 0] }));
+    scene.addEntity("extensions", thing("block", { mesh: { primitives: [{ geometry: "block", material: "plain" }] } }, { translation: [3, 0, 0] }));
+    const adapter = shown(scene);
+    for (const [id, x, y, want] of [["panel", 0.5, 0.2, 0], ["pair", 0.5, 3.25, 0], ["pair", 3.5, 3.25, 1], ["block", 3, 0.2, 0]]) {
+        const hit = adapter.pick({ ...along(x, y), allowed: [{ layer: "extensions", id }] });
+        assert.ok(hit, `the ${id} was not picked at ${x}, ${y}`);
+        assert.ok(Object.hasOwn(hit, "primitive"), `the ${id}, which has no texture coordinates, answered no primitive at ${x}, ${y}`);
+        assert.equal(hit.primitive, want, `the ${id} at ${x}, ${y} answered primitive ${hit.primitive}, not ${want}`);
+        assert.ok(!Object.hasOwn(hit, "uv"), `the ${id}, which has no texture coordinates, answered uv ${hit.uv}`);
+    }
+    adapter.dispose();
+});
+
+await check("skin-world-matrix", "scene.worldMatrix of a skinned entity answers its latest pose's rootMatrix, and an entity attached to it follows where it is drawn", async () => {
+    const scene = createScene(), A = { layer: "visitors", id: "a" }, BADGE = { layer: "extensions", id: "badge" };
+    const at = (x, z) => ({ ...structuredClone(poses.rest), rootMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, z, 1] });
+    scene.addLayer(worldLayer(), { name: "world" });
+    scene.addLayer({ ...visitorsLayer([]), entities: [{ ...visitor("a", at(2, 1)), transform: { ...IDENTITY, translation: [7, 7, 7] } }] }, { name: "visitors", placement: { ...IDENTITY, translation: [0, 0, -5] } });
+    assert.deepEqual(scene.worldMatrix(A), at(2, 1).rootMatrix, "scene.worldMatrix of a skinned entity answers the entity's transform, not its pose's rootMatrix");
+    scene.writePose(A, at(-3, 4));
+    assert.deepEqual(scene.worldMatrix(A), at(-3, 4).rootMatrix, "scene.worldMatrix of a skinned entity does not follow its latest pose's rootMatrix");
+    scene.addLayer(extensionsLayer(), { name: "extensions" });
+    scene.addAsset("extensions", "geometries", "surface", surface());
+    scene.addAsset("extensions", "materials", "plain", { ...UNLIT, baseColorTexture: null });
+    scene.addEntity("extensions", thing("badge", { mesh: { primitives: [{ geometry: "surface", material: "plain" }] } }, { translation: [0, 1, 0], attach: A }));
+    assert.ok(near(scene.worldMatrix(BADGE).slice(12, 15), [-3, 1, 4]), `the badge attached to the avatar is at ${scene.worldMatrix(BADGE).slice(12, 15)}, not on its pose's rootMatrix`);
+    const adapter = shown(scene), where = () => { const object = drawnObject(adapter._view, "extensions", "badge"); object.updateWorldMatrix(true, false); return new THREE.Vector3().setFromMatrixPosition(object.matrixWorld).toArray(); };
+    assert.ok(near(where(), [-3, 1, 4]), `the badge attached to the avatar is drawn at ${where()}, not on its pose's rootMatrix`);
+    scene.writePose(A, at(5, 0));
+    assert.equal(inPlace(adapter), true, "a pose change rebuilt the view");
+    assert.ok(near(where(), [5, 1, 0]), `after a new pose the badge attached to the avatar is drawn at ${where()}, not on its pose's rootMatrix`);
+    adapter.dispose();
+});
+
+await check("application-layer-in-place", "The first entity added to an empty application layer, and the last one removed, are applied in place: the view is not rebuilt", async () => {
+    const scene = createScene();
+    scene.addLayer(worldLayer(), { name: "world" });
+    scene.addLayer(extensionsLayer(), { name: "extensions" });
+    scene.addAsset("extensions", "geometries", "surface", surface());
+    scene.addAsset("extensions", "materials", "plain", { ...UNLIT, baseColorTexture: null });
+    const panelEntity = () => thing("panel", { mesh: { primitives: [{ geometry: "surface", material: "plain" }] } });
+    const adapter = shown(scene), floor = drawnObject(adapter._view, "world", "floor");
+    scene.addEntity("extensions", panelEntity());
+    assert.equal(inPlace(adapter), true, "the first entity added to an empty application layer rebuilt the view");
+    assert.ok(drawn(drawnObject(adapter._view, "extensions", "panel")), "the first entity added to an empty application layer is not drawn");
+    scene.removeEntity(PANEL);
+    assert.equal(inPlace(adapter), true, "the last entity removed from an application layer rebuilt the view");
+    assert.equal(drawnObject(adapter._view, "extensions", "panel"), null, "the last entity removed from an application layer is still drawn");
+    scene.addEntity("extensions", panelEntity());
+    assert.equal(inPlace(adapter), true, "an entity added again to the emptied application layer rebuilt the view");
+    scene.setLayerVisible("extensions", false);
+    assert.equal(inPlace(adapter), true, "hiding the application layer rebuilt the view");
+    assert.equal(drawnObject(adapter._view, "extensions", "panel"), null, "the hidden application layer is still drawn");
+    scene.setLayerVisible("extensions", true);
+    assert.equal(inPlace(adapter), true, "showing the application layer again rebuilt the view");
+    assert.ok(drawn(drawnObject(adapter._view, "extensions", "panel")), "the application layer shown again does not draw its entity");
+    assert.equal(drawnObject(adapter._view, "world", "floor"), floor, "the world was built again while the application layer filled and emptied");
+    adapter.dispose();
+});
+
 const VIEW = "runtime/scene-core/public/render/three/scene-view.mjs", SCENE = "runtime/scene-core/public/scene/scene.mjs";
 const ADAPTER = "runtime/scene-core/public/x3d/own-x3d-render-adapter.mjs", SENSORS = "runtime/scene-core/public/interaction/sensors.mjs";
 const fault = (statement, name, file, find, replace, expect, more = []) => ({ statement, name, expect, edits: [{ file, find, replace }, ...more.map((edit) => ({ file, ...edit }))] });
@@ -641,7 +708,7 @@ await finish({ checkFile: "src/scene-view-kit-check.mjs", faults: [
     fault("late-membership", "a child added in place sits in its grandparent's frame", VIEW, "if (piece && !piece.own && !bodies.has(key(parentRef))) {", "if (false) {", /does not draw the Scene.s entities|places a child of an added entity/),
     fault("hidden-membership", "an entity added to a hidden layer is built", VIEW, "if (!layers.includes(change.ref.layer)) continue;", "if (!layers.includes(change.ref.layer) && !MEMBERSHIP.includes(change.kind)) continue;", /hidden layer draws something/, [{ find: "|| layerGroups.get(layer);", replace: "|| layerGroups.get(layer) || root;" }]),
     fault("write-image", "an image change is taken in and not written to the texture", VIEW, "for (const imageId of images) setPixels(imageId);", "void images;", /does not hold the latest pixels/),
-    fault("pick-uv", "every pick answers primitive 0", ADAPTER, "primitive: hit.object.userData.primitive ?? 0 });", "primitive: 0 });", /answered as primitive 0/),
+    fault("pick-uv", "every pick answers primitive 0", ADAPTER, "primitive: hit.object.userData.primitive ?? 0 };", "primitive: 0 };", /answered as primitive 0/),
     fault("pick-no-uv", "a pick answers Three.js's own uv for a shape the Scene gave no texture coordinates", ADAPTER, "if (hit.uv && hit.object.geometry?.userData.texcoord)", "if (hit.uv)", /no texture coordinates, answered uv/),
     fault("assets", "removeAsset removes an asset that is still in use", SCENE, "if (user) throw new TypeError(", "if (false) throw new TypeError(", /uses, was not refused/),
     fault("attach", "an attached entity stays drawn when its target goes", VIEW, "anchor.group.visible = !!matrix;", "anchor.group.visible = true;", /drawn while its target is gone/),
@@ -650,5 +717,9 @@ await finish({ checkFile: "src/scene-view-kit-check.mjs", faults: [
     fault("select", "a release gives an event whatever the press hit", SENSORS, "if (!was || !found || found.ref.layer !== was.layer || found.ref.id !== was.id) return null;", "if (!was || !found) return null;", /release on another gave an event/),
     fault("x3d-texcoord", "the renderer answers uv from the bottom left", ADAPTER, "uv: [hit.uv.x, hit.uv.y]", "uv: [hit.uv.x, 1 - hit.uv.y]", /names pixel/),
     fault("image-size", "a dynamic image 1025 pixels a side is admitted", SCENE, "image[side] > IMAGE_SIDE)", "image[side] > IMAGE_SIDE + 1)", /1025 wide was not refused/),
+    fault("pick-primitive", "primitive is answered only with uv", ADAPTER, "primitive: hit.object.userData.primitive ?? 0 };", "};", /answered no primitive/,
+        [{ find: "Object.assign(answer, { uv: [hit.uv.x, hit.uv.y] });", replace: "Object.assign(answer, { uv: [hit.uv.x, hit.uv.y], primitive: hit.object.userData.primitive ?? 0 });" }]),
+    fault("skin-world-matrix", "scene.worldMatrix places a skinned entity by its transform", SCENE, "if (skin) { layer.matrices.set(id, skin.pose.rootMatrix); return skin.pose.rootMatrix; }", "void skin;", /not its pose's rootMatrix/),
+    fault("application-layer-in-place", "an application layer that fills or empties rebuilds the view", VIEW, 'return header.source?.format === "application" &&', 'return false && header.source?.format === "application" &&', /first entity added to an empty application layer rebuilt the view/),
     fault("swap-visitor", "the rebuild retires the skins the new view just bound", "runtime/scene-core/public/x3d/own-x3d-render-adapter.mjs", "...skins.map((skin) => () => this.disposeSkin(skin)),", "...[...this._skins].map((skin) => () => this.disposeSkin(skin)),", /live skins, not exactly one|nothing is drawn for the visitor|not the live skin's/),
 ] });

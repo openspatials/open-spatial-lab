@@ -99,7 +99,8 @@ export class OwnX3dRenderAdapter extends ThreeRenderAdapter {
     /**
      * Revision 3: the first allowed, visible entity a ray hits, as a ref, with the surface point: `uv` in the surface's
      * first texture coordinate set (top left is [0, 0], as the Scene holds it) and `primitive`, the index of the mesh's
-     * primitive that was hit. Both are left out when the surface has no texture coordinates (contract sections 14, 15.5).
+     * primitive that was hit, 0 for a mesh of one primitive or a shape. `primitive` is always answered; only `uv` is left
+     * out when the surface has no texture coordinates (contract sections 14, 15.5 and 16, item 12).
      */
     pick({ origin, direction, allowed = [] }) {
         if (this._disposed || !this._view) throw new Error("No Scene is shown");
@@ -115,8 +116,9 @@ export class OwnX3dRenderAdapter extends ThreeRenderAdapter {
             for (let p = hit.object; p; p = p.parent) if (!p.visible) visible = false;
             if (!visible) continue;
             const answer = { ref, distance: hit.distance, point: hit.point.toArray(),
-                normal: hit.face ? hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize().toArray() : null };
-            if (hit.uv && hit.object.geometry?.userData.texcoord) Object.assign(answer, { uv: [hit.uv.x, hit.uv.y], primitive: hit.object.userData.primitive ?? 0 });
+                normal: hit.face ? hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize().toArray() : null,
+                primitive: hit.object.userData.primitive ?? 0 };
+            if (hit.uv && hit.object.geometry?.userData.texcoord) Object.assign(answer, { uv: [hit.uv.x, hit.uv.y] });
             return answer;
         }
         return null;

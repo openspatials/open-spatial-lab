@@ -5,6 +5,7 @@ import { decomposeTRS, transformPoint, IDENTITY_MAT4 } from "../core/math.mjs";
 import { createSensors, pickLink } from "../interaction/sensors.mjs";
 import { createSceneSink } from "../physics/bullet/soft-body.mjs";
 import { freezeDeep } from "./check.mjs";
+import { resolveIncludes } from "./includes.mjs";
 import { createScene } from "./scene.mjs";
 
 /** What the layer records about the importer that made it: its format and its capabilities. */
@@ -125,9 +126,11 @@ export function createLayerRuntime(scene, { layer = "world", portalBindings = []
 
 /**
  * The Scene Manager's host for one shown layer (docs/engine/SCENE-CONTRACT-V0.md, section 6). Each load hands the
- * source to the importer the caller names, puts its layer into a new Scene, starts Interaction and the Physics sink on
- * it, attaches it to a revision 3 renderer and syncs. The previous Scene stays shown until the renderer has built the
- * new one; then its Interaction and sink are retired. A later load or cancel supersedes a pending one.
+ * source to the importer the caller names, resolves the layer's included sources (section 14, scene/includes.mjs: each
+ * fetched through the caller's admit rule and read by the caller's importer for its media type), puts the layer into a
+ * new Scene, starts Interaction and the Physics sink on it, attaches it to a revision 3 renderer and syncs. The
+ * previous Scene stays shown until the renderer has built the new one; then its Interaction and sink are retired. A
+ * later load or cancel supersedes a pending one.
  * The state keeps the fields the application reads: scene, layer, report, importer, runtime, realization (scene,
  * objects by source node id, preparedPhysics, sink) and camera. The renderer is the caller's; dispose never disposes it.
  * @param {{renderer: object, layer?: string}} options
@@ -165,12 +168,14 @@ export function createSceneHost({ renderer, layer = "world" } = {}) {
         /**
          * @param {object} source The importer's source: { uri, text | bytes, mediaType }.
          * @param {{importer: object, mode?: "strict"|"report", resolve?: Function, signal?: AbortSignal, options?: object,
-         *   navigation?: object, centerOf?: Function, frame?: boolean}} how options go to the importer (preparePhysics is
+         *   navigation?: object, centerOf?: Function, frame?: boolean, importers?: object}} how options go to the importer (preparePhysics is
          *   wrapped so the host keeps what it prepared; portalBindings also go to Interaction). navigation is the
          *   application's request for a layer whose source has none, written to layer.defaults.navigation; frame writes a
          *   framed layer.defaults.camera when it has no camera entity. layer.navigation stays as the author wrote it.
+         *   importers maps a media type to the importer of an included source; `resolve` is the admit rule its files are
+         *   fetched through. An include that is not fetched or not read leaves its entity empty, listed in the report.
          */
-        async load(source, { importer, mode = "strict", resolve, signal, options = {}, navigation = null, centerOf = null, frame = false } = {}) {
+        async load(source, { importer, mode = "strict", resolve, signal, options = {}, navigation = null, centerOf = null, frame = false, importers = {} } = {}) {
             if (disposed) throw new Error("Scene host disposed");
             if (typeof importer?.import !== "function") throw new TypeError("Scene host: load needs an importer");
             const mine = ++generation;
@@ -181,8 +186,12 @@ export function createSceneHost({ renderer, layer = "world" } = {}) {
             let preparedPhysics = null;
             const given = options.preparePhysics;
             const importOptions = { ...options, name: layer, ...(typeof given === "function" ? { preparePhysics: (input) => (preparedPhysics = given(input)) } : {}) };
-            const { layer: made, report } = await importer.import(source, { resolve, signal, mode, options: importOptions });
+            let { layer: made, report } = await importer.import(source, { resolve, signal, mode, options: importOptions });
             current();
+            if (made.entities.some((entity) => entity.components?.include)) {
+                ({ layer: made, report } = await resolveIncludes({ ...made, report: made.report ?? report }, { resolve, importers, signal, mode }));
+                current();
+            }
             const record = importerRecord(importer);
             const scene = createScene();
             const defaults = layerDefaults(made, { navigation, frame });

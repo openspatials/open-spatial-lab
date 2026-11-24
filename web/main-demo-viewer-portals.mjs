@@ -8,11 +8,11 @@
 import { mountPortals, mountPlacementTool, applyJoinArrival, keepFollowing, playerUrlFor } from "./wow-portal-mount.mjs";
 import { readPlacementPolicy } from "./wow-portal.mjs";
 
-export function mountViewerPortals({ THREE, document: doc, built, hostUrl, buildWowScene, canvas, viewControls, onModels, visitorPosition, logLine, listen }) {
+export function mountViewerPortals({ THREE, document: doc, built, hostUrl, drawGraph, canvas, viewControls, onModels, visitorPosition, logLine, listen }) {
   let disposed=false, portalMount=null, placementMount=null, keep=null;
   const fetchWow = window.fetch.bind(window);
   void mountPortals({
-    built, hostUrl, THREE, document: doc, buildWowScene,
+    built, hostUrl, THREE, document: doc, buildWowScene: drawGraph,
     fetch: fetchWow,
     camera: built.camera,
     canvas,
