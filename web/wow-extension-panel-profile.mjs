@@ -13,6 +13,16 @@ export const PANEL_SIZES = Object.freeze({
   card: Object.freeze({ width: 320, height: 200 }),
   full: Object.freeze({ width: 640, height: 480 }),
 });
+/**
+ * The size rule, so nothing is cut off. A panel is PANEL_SIZES high at least and grows with its document up to
+ * PANEL_MAX_HEIGHTS; past that the document scrolls up and down inside it. A document wider than its panel is scaled
+ * down to fit the width, to no less than PANEL_MIN_SCALE; still wider, it also scrolls sideways. The host scrolls (the
+ * frame takes no pointer input). An RP1 creator panel (RML) shows at PANEL_RML_SIZE, since it was made for a larger
+ * surface; the same rule then applies.
+ */
+export const PANEL_MAX_HEIGHTS = Object.freeze({ card: 360, full: 480 });
+export const PANEL_MIN_SCALE = 0.5;
+export const PANEL_RML_SIZE = "full";
 
 /** Elements a panel document may hold. `style` may appear once. */
 export const PANEL_ELEMENTS = Object.freeze([
@@ -115,4 +125,4 @@ export const PANEL_MAX_DEPTH = 16;
 /** The content policy of the frame a panel lives in: nothing loads but data: images and inline styles. */
 export const PANEL_FRAME_POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";
 
-export default { PANEL_SIZES, PANEL_ELEMENTS, PANEL_ATTRIBUTES, PANEL_STYLE_PROPERTIES, PANEL_DOCUMENT_BYTES, PANEL_MAX_ELEMENTS, PANEL_MAX_DEPTH };
+export default { PANEL_SIZES, PANEL_MAX_HEIGHTS, PANEL_MIN_SCALE, PANEL_RML_SIZE, PANEL_ELEMENTS, PANEL_ATTRIBUTES, PANEL_STYLE_PROPERTIES, PANEL_DOCUMENT_BYTES, PANEL_MAX_ELEMENTS, PANEL_MAX_DEPTH };

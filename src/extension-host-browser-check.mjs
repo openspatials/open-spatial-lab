@@ -7,7 +7,8 @@
 // headless, through puppeteer-core, and reads each case result as the page logs it. The network cases fetch from the
 // check's own test server (fixtures/extension-host/net-server.mjs) on a second, free port of 127.0.0.1, with CORS
 // headers for the page's origin; its address reaches the page as ?net=. The browser and both ports are always closed,
-// including on failure.
+// including on failure. The keyboard and tall-panel cases press keys, turn the wheel and read the accessibility data
+// through the browser's own input (fixtures/extension-host/page-input.mjs).
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
@@ -16,6 +17,7 @@ import { nodeChecks } from "../tools/behavior/node-checks.mjs";
 import { findBrowser } from "../tools/find-browser.mjs";
 import { CASES } from "./fixtures/extension-host/cases.mjs";
 import { startNetServer } from "./fixtures/extension-host/net-server.mjs";
+import { exposePageInput } from "./fixtures/extension-host/page-input.mjs";
 
 const { check, finish } = nodeChecks("extension-host-browser");
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -83,6 +85,8 @@ async function runPage() {
     const { default: puppeteer } = await import("puppeteer-core");
     browser = await puppeteer.launch({ executablePath: findBrowser(), headless: true, args: ["--no-first-run", "--no-default-browser-check"] });
     const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 900 });
+    await exposePageInput(page, "puppeteer");
     let done = false;
     let lastAt = Date.now();
     page.on("console", (message) => {
@@ -116,6 +120,8 @@ async function runPage() {
 }
 
 const { results, problem } = await runPage();
+// OSL_CASE_TIMES=1 lists the slowest cases (the page's own time for each).
+if (process.env.OSL_CASE_TIMES) console.log(`case times (ms): ${[...results.values()].sort((a, b) => (b.ms || 0) - (a.ms || 0)).slice(0, 12).map((item) => `${item.id} ${item.ms}`).join(", ")}`);
 for (const item of CASES.filter((entry) => entry.only !== "node")) {
   await check(`web-${item.id}`, item.says, () => {
     const result = results.get(item.id);
@@ -142,10 +148,29 @@ await finish({ checkFile: "src/extension-host-browser-check.mjs", faults: [
     edits: [{ file: PANEL, find: "{ type: \"panel\", attachment: target.attachment, size, id, event, ...(value === undefined ? {} : { value }) }", replace: "{ type: \"panel\", attachment: target.attachment, size, id, event }" }] },
   { statement: "web-panel-full-after-click", name: "the full panel shows at once", expect: /the full panel shows before any click in the card/,
     edits: [{ file: PANEL, find: "const size = entry.view === \"full\" && entry.panels.full ? \"full\"", replace: "const size = entry.panels.full ? \"full\"" }] },
-  { statement: "web-panel-frame-holds", name: "the panel is built in the page, not in the frame", expect: /control is covered by|the page left of the frame shows the panel/,
+  { statement: "web-panel-frame-holds", name: "the panel is built in the page, not in the frame", expect: /control is covered by|the page left of the frame shows the panel|the page holds [1-9]\d* of the panel's own elements/,
     edits: [{ file: PANEL, find: "const target = frameTarget();", replace: "const target = { doc, root: box, head: box };" }] },
   { statement: "web-rp1-panels-shown", name: "the rml root is refused as an unknown element", expect: /camera\.rml was not shown: .*element rml is not allowed/,
     edits: [{ file: "web/wow-extension-rml.mjs", find: "return `<html>${inner}</html>`;", replace: "return text;" }] },
+  { statement: "web-kb-tab-order", name: "the panel traps focus", expect: /Tab from the glance through the card/,
+    edits: [{ file: PANEL, find: "    if (event.key === \"Escape\") {\n      event.preventDefault();",
+      replace: "    if (event.key === \"Tab\" && !event.shiftKey && event.target === close) {\n      event.preventDefault();\n      (proxies.length ? proxies[0].proxy : close).focus();\n      return;\n    }\n    if (event.key === \"Escape\") {\n      event.preventDefault();" }] },
+  { statement: "web-kb-activate", name: "Space on the checkbox sends nothing", expect: /the events/,
+    edits: [{ file: PANEL, find: "        proxy.addEventListener(\"change\", () => toggle(control));\n", replace: "" }] },
+  { statement: "web-kb-focus-mark", name: "no ring", expect: /no ring shows on order/,
+    edits: [{ file: PANEL, find: "    ring.style.display = \"block\";\n", replace: "" }] },
+  { statement: "web-kb-escape", name: "focus is lost to the page body", expect: /focus after Escape/,
+    edits: [{ file: PANEL, find: "      if (inside && opener && opener.key === key && opener.element && opener.element.isConnected) opener.element.focus();\n", replace: "" }] },
+  { statement: "web-kb-names", name: "proxies have no names", expect: /the accessibility data .* has \[/,
+    edits: [{ file: PANEL, find: "    const name = nameOf(control, kind);", replace: "    const name = \"\";" }] },
+  { statement: "web-kb-silent", name: "focus sends an event", expect: /focus sent [1-9]\d* event/,
+    edits: [{ file: PANEL, find: "  function onProxyFocus(item) {\n    focused = item;", replace: "  function onProxyFocus(item) {\n    send(item.control, \"focus\");\n    focused = item;" }] },
+  { statement: "web-tall-grows", name: "the card stays 200", expect: /the card is 320 by 200, not 320 by 300/,
+    edits: [{ file: PANEL, find: "    setFrame(width, Math.min(PANEL_MAX_HEIGHTS[shownAs], Math.max(height, tall)), scale);", replace: "    setFrame(width, height, scale);" }] },
+  { statement: "web-tall-scrolls", name: "no scroll", expect: /the wheel did not scroll/,
+    edits: [{ file: PANEL, find: "    area.scrollTop = Math.max(0, top);\n", replace: "" }] },
+  { statement: "web-wide-and-rp1", name: "the wide document is clipped", expect: /the right edge of the wide card/,
+    edits: [{ file: PANEL, find: "    const scale = wide > width ? Math.max(PANEL_MIN_SCALE, width / wide) : 1;", replace: "    const scale = 1;" }] },
   { statement: "web-net-no-credentials", name: "use credentials: \"include\"", expect: /saw a cookie/,
     edits: [{ file: UE_BINDING, find: "credentials: \"omit\",", replace: "credentials: \"include\"," }] },
   { statement: "web-net-redirect-refused", name: "follow redirects", expect: /redirect target was requested/,

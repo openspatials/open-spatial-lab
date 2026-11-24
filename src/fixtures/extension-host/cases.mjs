@@ -11,7 +11,9 @@
 // folder: readFile in Node, fetch in the browser.
 //
 // The panel cases (ue:host@0.3.0, ui) that need a page import the Lab's panel modules from web/ (the page serves the
-// code folder, so ../../../web/ from this file); they draw the panel host on the case's own page and dispose it.
+// code folder, so ../../../web/ from this file); they draw the panel host on the case's own page and dispose it. The
+// keyboard and tall-panel cases also take `input`, the browser's own keys, wheel and accessibility data
+// (page-input.mjs), given by the check that drives the page.
 import { TEST_MODULES, UE_TEST_MODULES } from "./test-modules.mjs";
 
 // ---- Assertions (no node:assert in a browser) ----
@@ -188,6 +190,94 @@ function clickHostControl(host, action) {
   if (hit !== control) throw new CaseError(`the ${action} control is covered by ${hit ? `${hit.localName}${hit.className ? `.${hit.className}` : ""}` : "nothing"}`);
   hit.click();
 }
+
+// ---- Keyboard and size helpers (Lab packet QD-3A2) ----
+
+/** The browser's own input (page-input.mjs), or a case error when the page has none. */
+function inputOf(input) {
+  if (typeof input !== "function") throw new CaseError("this page has no browser input (page-input.mjs)");
+  return async (action) => {
+    const result = await input(action);
+    await sleep(40);
+    return result;
+  };
+}
+const pressKey = async (drive, key, times = 1) => { for (let count = 0; count < times; count += 1) await drive({ kind: "press", key }); };
+/** One real glance (web/wow-extension-glance.mjs) for board entry `key`, before the host; a button after it. */
+async function glanceBefore(board, host, key) {
+  const { renderGlanceList } = await import(new URL("../../../web/wow-extension-glance.mjs", import.meta.url).href);
+  const [label, index] = key.split("#");
+  const record = { label, index: Number(index), selectable: true, validation: { ok: false } };
+  const list = renderGlanceList({ document, mounted: { records: [record], select: async () => board.select(key), subscribe: () => () => {}, stateOf: () => "not started" } });
+  document.body.insertBefore(list.element, host.element);
+  const after = document.createElement("button");
+  after.type = "button";
+  after.textContent = "After the panel";
+  after.setAttribute("data-case-after", "");
+  document.body.append(after);
+  return { glance: list.element.querySelector('[data-testid="ue-glance"]'), after, end: () => { list.dispose(); after.remove(); } };
+}
+/** What has focus, in words: proxy:<id>, host:<action>, glance, after, body or the element's tag. */
+function focusName(host) {
+  const active = document.activeElement;
+  if (!active || active === document.body) return "body";
+  if (active.hasAttribute("data-ue-proxy") && host.element.contains(active)) return `proxy:${active.getAttribute("data-ue-proxy")}`;
+  if (active.hasAttribute("data-ue-panel-action")) return `host:${active.getAttribute("data-ue-panel-action")}`;
+  if (active.getAttribute("data-testid") === "ue-glance") return "glance";
+  if (active.hasAttribute("data-case-after")) return "after";
+  return active.localName;
+}
+/** Presses Tab (or Shift+Tab) `times` times and lists what has focus after each. */
+async function tabWalk(drive, host, times, key = "Tab") {
+  const seen = [];
+  for (let count = 0; count < times; count += 1) {
+    await drive({ kind: "press", key });
+    seen.push(focusName(host));
+  }
+  return seen;
+}
+/** The host's view of the size rule, or the unscaled, unscrolled view of a host without one. */
+const viewOf = (host) => (typeof host.view === "function" ? host.view() : { scale: 1, top: 0, left: 0, maxTop: 0, maxLeft: 0 });
+const proxyFor = (host, id) => host.element.querySelector(`[data-ue-proxy="${id}"]`);
+/** The page box of an element of the panel's document (the frame may be scaled). */
+function pageBox(host, element) {
+  const { rect } = frameOf(host);
+  const scale = viewOf(host).scale, box = element.getBoundingClientRect();
+  return { left: rect.left + box.left * scale, top: rect.top + box.top * scale, width: box.width * scale, height: box.height * scale };
+}
+/** True when an element of the panel's document lies inside the visible panel and inside every ancestor that clips. */
+function reachable(host, element) {
+  const { doc } = frameOf(host);
+  const area = doc.scrollingElement || doc.documentElement;
+  const box = element.getBoundingClientRect();
+  const inside = (outer) => box.left >= outer.left - 1 && box.top >= outer.top - 1 && box.right <= outer.right + 1 && box.bottom <= outer.bottom + 1;
+  if (!inside({ left: 0, top: 0, right: area.clientWidth, bottom: area.clientHeight })) return false;
+  for (let parent = element.parentElement; parent && parent !== doc.body && parent !== doc.documentElement; parent = parent.parentElement) {
+    const style = doc.defaultView.getComputedStyle(parent);
+    if ((style.overflowX !== "visible" || style.overflowY !== "visible") && !inside(parent.getBoundingClientRect())) return false;
+  }
+  return true;
+}
+/** The middle of the panel's box on the page. */
+function panelMiddle(host) {
+  const box = host.element.querySelector('[data-testid="ue-panel-box"]').getBoundingClientRect();
+  return [Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2)];
+}
+/** Contrast of two CSS colours (rgb or rgba, alpha ignored), by WCAG relative luminance. */
+function contrast(a, b) {
+  const lum = (text) => {
+    const [r, g, bl] = (String(text).match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map((value) => {
+      const c = Number(value) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+const PANEL_BACKGROUND = "rgb(14, 18, 28)";
+const PANEL_CARD_NAMES = PANEL_CARD.replace(/<\/div>$/, '<input id="note"></div>');
+const TALL_CARD = '<div style="padding: 8px"><button id="first">First</button><div style="height: 400px"></div><button id="middle">Middle</button><div style="height: 400px"></div><button id="last">Last</button></div>';
 
 // ---- ue:host@0.2.0 helpers ----
 
@@ -1026,8 +1116,10 @@ export const CASES = [
       assert.deepEqual(board.logOf("cover#1"), [], "the covering document was refused");
       board.select("cover#1");
       assert(await shownAs(host, "card"), "the covering card is not shown");
-      const { rect } = frameOf(host);
-      assert.deepEqual([rect.width, rect.height], [320, 200], "the frame's size");
+      const { rect, doc } = frameOf(host);
+      const inPage = document.querySelectorAll(".cover, .fake").length;
+      assert(inPage === 0 && doc.querySelector(".cover"), `the page holds ${inPage} of the panel's own elements outside the frame`);
+      assert(rect.width === 320 && rect.height >= 200 && rect.height <= 360, `the frame is ${rect.width} by ${rect.height}, outside the card's 320 by 200 to 360`);
       const outside = document.elementFromPoint(Math.max(1, rect.left - 40), rect.top + rect.height / 2);
       assert(!outside || !/cover|fake/.test(outside.className || ""), `the page left of the frame shows the panel's ${outside && outside.className}`);
       clickHostControl(host, "help");
@@ -1053,6 +1145,231 @@ export const CASES = [
         const images = [...doc.querySelectorAll("img")].map((image) => image.getAttribute("src"));
         if (item.camera) assert(images.length === 1 && images[0] === kit.CAMERA_PLACEHOLDER, `${item.file}: the camera image is ${JSON.stringify(images.map((src) => String(src).slice(0, 40)))}`);
         else assert.equal(images.length, 0, `${item.file} shows ${images.length} image(s)`);
+      }
+    } finally { end(); }
+  } },
+
+  // ---- Keyboard and tall panels (Lab packet QD-3A2): real keys, wheel and accessibility data from the driving check ----
+
+  { id: "kb-tab-order", only: "web", says: "Tab from the glance reaches each panel control in order, then back, the question mark and close, then leaves the panel; Shift and Tab goes back", async run({ input }) {
+    const drive = inputOf(input);
+    const { board, host, end } = await panelPage();
+    const page = await glanceBefore(board, host, "a#1");
+    try {
+      board.receive("a#1", { kind: "panel-set", size: "card", document: PANEL_CARD });
+      board.receive("a#1", { kind: "panel-set", size: "full", document: PANEL_FULL });
+      board.select("a#1");
+      assert(await shownAs(host, "card"), "the card is not shown");
+      page.glance.focus();
+      const card = await tabWalk(drive, host, 6);
+      assert.deepEqual(card, ["proxy:order", "proxy:sugar", "proxy:size", "host:help", "host:close", "after"], "Tab from the glance through the card");
+      assert.deepEqual(await tabWalk(drive, host, 1, "Shift+Tab"), ["host:close"], "Shift and Tab from after the panel");
+      board.click("a#1");
+      assert(await shownAs(host, "full"), "the full panel is not shown");
+      page.glance.focus();
+      const full = await tabWalk(drive, host, 5);
+      assert.deepEqual(full, ["proxy:pay", "host:back", "host:help", "host:close", "after"], "Tab from the glance through the full panel");
+    } finally { page.end(); end(); }
+  } },
+
+  { id: "kb-activate", only: "web", says: "Enter and Space on a button each send one click; Space on the checkbox sends change with the new value; Right on the range sends change with the stepped value", async run({ loadExtension, input }) {
+    const drive = inputOf(input);
+    const { board, host, end } = await panelPage();
+    const page = await glanceBefore(board, host, "a#1");
+    let extension = null;
+    try {
+      extension = await loadPanelMaker(loadExtension, { data: { card: cardOf(PANEL_CARD) }, panel: (event) => board.receive("a#1", event) });
+      assert.equal(extension.ok, true, String(extension.error));
+      board.add("a#1", { label: "a", extension, attachment: 1 });
+      board.select("a#1");
+      assert(await shownAs(host, "card"), "the card is not shown");
+      page.glance.focus();
+      await pressKey(drive, "Tab");
+      assert.equal(focusName(host), "proxy:order", "Tab from the glance");
+      await pressKey(drive, "Enter");
+      await pressKey(drive, " ");
+      await pressKey(drive, "Tab");
+      await pressKey(drive, " ");
+      await pressKey(drive, "Tab");
+      await pressKey(drive, "ArrowRight");
+      await until(() => panelEvents(extension).length >= 4, 2000);
+      await sleep(200);
+      const events = panelEvents(extension).map(({ id, event, value }) => (value === undefined ? { id, event } : { id, event, value }));
+      assert.deepEqual(events, [{ id: "order", event: "click" }, { id: "order", event: "click" }, { id: "sugar", event: "change", value: true }, { id: "size", event: "change", value: "2" }], "the events");
+      const { doc } = frameOf(host);
+      assert(doc.querySelector("#sugar").checked && doc.querySelector("#size").value === "2", "the panel's own controls do not show the new values");
+    } finally {
+      if (extension) await extension.shutdown();
+      page.end();
+      end();
+    }
+  } },
+
+  { id: "kb-focus-mark", only: "web", says: "With focus on a control the host's ring covers that control's box within 2 pixels, is visible and has 3 to 1 contrast on the panel", async run({ input }) {
+    const drive = inputOf(input);
+    const { board, host, end } = await panelPage();
+    const page = await glanceBefore(board, host, "a#1");
+    try {
+      board.receive("a#1", { kind: "panel-set", size: "card", document: PANEL_CARD });
+      board.select("a#1");
+      assert(await shownAs(host, "card"), "the card is not shown");
+      page.glance.focus();
+      for (const id of ["order", "sugar", "size"]) {
+        await pressKey(drive, "Tab");
+        assert.equal(focusName(host), `proxy:${id}`, "Tab order");
+        const ring = host.element.querySelector('[data-testid="ue-panel-ring"]');
+        const style = ring ? getComputedStyle(ring) : null;
+        assert(ring && style.display !== "none" && style.visibility !== "hidden", `no ring shows on ${id}`);
+        const mark = ring.getBoundingClientRect(), box = pageBox(host, frameOf(host).doc.querySelector(`#${id}`));
+        const off = Math.max(Math.abs(mark.left - box.left), Math.abs(mark.top - box.top), Math.abs(mark.width - box.width), Math.abs(mark.height - box.height));
+        assert(off <= 2 && mark.width > 0 && mark.height > 0, `the ring on ${id} is ${JSON.stringify([mark.left, mark.top, mark.width, mark.height].map(Math.round))}, the control ${JSON.stringify([box.left, box.top, box.width, box.height].map(Math.round))}`);
+        const ratio = contrast(style.outlineColor, PANEL_BACKGROUND);
+        assert(style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2 && ratio >= 3, `the ring's outline is ${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}, contrast ${ratio.toFixed(2)}`);
+      }
+    } finally { page.end(); end(); }
+  } },
+
+  { id: "kb-escape", only: "web", says: "Enter on a glance opens its panel with focus on the first control; Escape closes the panel and focus is on that glance", async run({ input }) {
+    const drive = inputOf(input);
+    const { board, host, end } = await panelPage();
+    const page = await glanceBefore(board, host, "a#1");
+    try {
+      board.receive("a#1", { kind: "panel-set", size: "card", document: PANEL_CARD });
+      page.glance.focus();
+      await pressKey(drive, "Enter");
+      assert(await shownAs(host, "card"), "Enter on the glance did not open the card");
+      await until(() => focusName(host) === "proxy:order", 1000);
+      assert.equal(focusName(host), "proxy:order", "focus after opening by keyboard");
+      await pressKey(drive, "Tab");
+      await pressKey(drive, "Escape");
+      assert(await shownAs(host, null), "Escape did not close the panel");
+      await until(() => focusName(host) === "glance", 1000);
+      assert.equal(focusName(host), "glance", "focus after Escape");
+    } finally { page.end(); end(); }
+  } },
+
+  { id: "kb-names", only: "web", says: "The accessibility data lists each panel control once with its name and role: the control's text, its aria-label or its label, else the kind's own word", async run({ input }) {
+    const drive = inputOf(input);
+    const { board, host, end } = await panelPage();
+    try {
+      board.receive("a#1", { kind: "panel-set", size: "card", document: PANEL_CARD_NAMES });
+      board.select("a#1");
+      assert(await shownAs(host, "card"), "the card is not shown");
+      const data = await drive({ kind: "accessibility", selector: '[data-testid="ue-panel-host"]' });
+      const nodes = (data && data.nodes) || [];
+      const count = (role, name) => nodes.filter((node) => node.role === role && node.name === name).length;
+      const want = [["button", "Order"], ["checkbox", "Sugar"], ["slider", "Cup size"], ["textbox", "Text"], ["button", "About this extension"], ["button", "Close the panel"]];
+      const wrong = want.filter(([role, name]) => count(role, name) !== 1);
+      assert(wrong.length === 0, `the accessibility data (${data && data.source}) has ${JSON.stringify(wrong.map(([role, name]) => `${role} "${name}" x${count(role, name)}`))}; it lists ${JSON.stringify(nodes.filter((node) => node.role !== "generic" && node.role !== "none").map((node) => `${node.role} "${node.name}"`))}`);
+    } finally { end(); }
+  } },
+
+  { id: "kb-silent", only: "web", says: "Tab through every control of the panel with no action: the extension receives no event and the recording server no request", async run({ loadExtension, net, input }) {
+    const drive = inputOf(input);
+    assert(net, "no test server");
+    const { board, host, end } = await panelPage();
+    const page = await glanceBefore(board, host, "a#1");
+    let extension = null;
+    try {
+      extension = await loadPanelMaker(loadExtension, { data: { card: cardOf(PANEL_CARD_NAMES) }, panel: (event) => board.receive("a#1", event) });
+      assert.equal(extension.ok, true, String(extension.error));
+      board.add("a#1", { label: "a", extension, attachment: 1 });
+      board.select("a#1");
+      assert(await shownAs(host, "card"), "the card is not shown");
+      await net.reset();
+      page.glance.focus();
+      const walk = await tabWalk(drive, host, 7);
+      walk.push(...await tabWalk(drive, host, 6, "Shift+Tab"));
+      assert.deepEqual(walk.slice(0, 7), ["proxy:order", "proxy:sugar", "proxy:size", "proxy:note", "host:help", "host:close", "after"], "Tab through the card");
+      await sleep(500);
+      const events = panelEvents(extension);
+      assert.equal(events.length, 0, `focus sent ${events.length} event(s) to the extension: ${JSON.stringify(events)}`);
+      const seen = (await net.seen()).filter((record) => !String(record.path).startsWith("/__"));
+      assert.equal(seen.length, 0, `the recording server saw ${seen.length} request(s): ${JSON.stringify(seen.map((record) => record.path))}`);
+    } finally {
+      if (extension) await extension.shutdown();
+      page.end();
+      end();
+    }
+  } },
+
+  { id: "tall-grows", only: "web", says: "A card document 300 pixels high gives a card 300 high with its last line visible", async run() {
+    const { board, host, end } = await panelPage();
+    try {
+      const tall = '<div style="height: 300px; position: relative"><p style="margin: 0">First line</p><p id="last" style="position: absolute; left: 0; bottom: 0; margin: 0">Last line</p></div>';
+      board.receive("a#1", { kind: "panel-set", size: "card", document: tall });
+      board.select("a#1");
+      assert(await shownAs(host, "card"), "the card is not shown");
+      const { rect, doc } = frameOf(host);
+      assert(Math.abs(rect.height - 300) <= 1 && rect.width === 320, `the card is ${rect.width} by ${rect.height}, not 320 by 300`);
+      assert(reachable(host, doc.querySelector("#last")), "the last line is not visible");
+    } finally { end(); }
+  } },
+
+  { id: "tall-scrolls", only: "web", says: "A card document 900 pixels high stops at 360, scrolls by wheel, by a drag on the scroll mark and by PageDown to its last control, and Tab to an off-screen control brings it into view", async run({ input }) {
+    const drive = inputOf(input);
+    const { board, host, end } = await panelPage();
+    try {
+      board.receive("a#1", { kind: "panel-set", size: "card", document: TALL_CARD });
+      board.select("a#1");
+      assert(await shownAs(host, "card"), "the card is not shown");
+      const { rect, doc } = frameOf(host);
+      assert(Math.abs(rect.height - 360) <= 1, `the card is ${rect.height} high, not 360`);
+      const last = doc.querySelector("#last"), middle = doc.querySelector("#middle");
+      assert(!reachable(host, last), "the last control is visible before any scroll");
+      const mark = host.element.querySelector('[data-testid="ue-panel-scroll-y"]');
+      assert(mark && getComputedStyle(mark).display !== "none", "no scroll mark shows");
+      const [x, y] = panelMiddle(host);
+      await drive({ kind: "wheel", x, y, dx: 0, dy: 200 });
+      await sleep(100);
+      assert(viewOf(host).top > 0, `the wheel did not scroll: ${JSON.stringify(viewOf(host))}`);
+      for (let turn = 0; turn < 8 && !reachable(host, last); turn += 1) await drive({ kind: "wheel", x, y, dx: 0, dy: 200 });
+      assert(reachable(host, last), `the wheel did not reach the last control: ${JSON.stringify(viewOf(host))}`);
+      for (let turn = 0; turn < 8 && viewOf(host).top > 0; turn += 1) await drive({ kind: "wheel", x, y, dx: 0, dy: -400 });
+      assert.equal(viewOf(host).top, 0, "the wheel did not scroll back to the top");
+      const thumb = mark.getBoundingClientRect();
+      await drive({ kind: "drag", from: [thumb.left + thumb.width / 2, thumb.top + 6], to: [thumb.left + thumb.width / 2, thumb.top + 6 + 400] });
+      assert(reachable(host, last), `a drag on the scroll mark did not reach the last control: ${JSON.stringify(viewOf(host))}`);
+      for (let turn = 0; turn < 8 && viewOf(host).top > 0; turn += 1) await drive({ kind: "wheel", x, y, dx: 0, dy: -400 });
+      proxyFor(host, "first").focus();
+      await pressKey(drive, "PageDown");
+      assert(viewOf(host).top > 0, `PageDown did not scroll: ${JSON.stringify(viewOf(host))}`);
+      for (let turn = 0; turn < 6 && !reachable(host, last); turn += 1) await pressKey(drive, "PageDown");
+      assert(reachable(host, last), `PageDown did not reach the last control: ${JSON.stringify(viewOf(host))}`);
+      await pressKey(drive, "PageUp", 6);
+      assert.equal(viewOf(host).top, 0, "PageUp did not scroll back to the top");
+      proxyFor(host, "first").focus();
+      await pressKey(drive, "Tab");
+      assert(focusName(host) === "proxy:middle" && reachable(host, middle), `Tab to the middle control: focus ${focusName(host)}, in view ${reachable(host, middle)}`);
+      await pressKey(drive, "Tab");
+      assert(focusName(host) === "proxy:last" && reachable(host, last), `Tab to the last control: focus ${focusName(host)}, in view ${reachable(host, last)}`);
+    } finally { end(); }
+  } },
+
+  { id: "wide-and-rp1", only: "web", says: "A card document 500 pixels wide is scaled so its right edge shows; each of the six RP1 creator panels opens at the full size and its last element can be reached", async run({ fixtures, input }) {
+    const drive = inputOf(input);
+    const { board, host, end } = await panelPage();
+    try {
+      const wide = '<div style="width: 500px; display: flex; justify-content: space-between"><span id="left-edge">Left</span><span id="right-edge">Right</span></div>';
+      board.receive("wide#1", { kind: "panel-set", size: "card", document: wide });
+      board.select("wide#1");
+      assert(await shownAs(host, "card"), "the wide card is not shown");
+      const { rect, doc } = frameOf(host);
+      const edge = pageBox(host, doc.querySelector("#right-edge"));
+      assert(rect.width === 320 && edge.left + edge.width <= rect.right + 1 && viewOf(host).maxLeft === 0, `the right edge of the wide card is at ${Math.round(edge.left + edge.width)}, the card ends at ${Math.round(rect.right)} (scale ${viewOf(host).scale})`);
+      assert(Math.abs(viewOf(host).scale - 0.64) < 0.01, `the wide card is scaled ${viewOf(host).scale}, not 0.64`);
+      for (const item of fixtures.RP1_PANELS) {
+        board.receive(item.file, { kind: "panel-set", size: "card", document: item.text });
+        board.select(item.file);
+        const shown = await until(async () => { await host.ready(); return host.shown() && host.shown().key === item.file; }, 3000);
+        await host.ready();
+        assert(shown, `${item.file} was not shown`);
+        const frame = frameOf(host);
+        assert(Math.abs(frame.rect.width - 640) <= 1 && Math.abs(frame.rect.height - 480) <= 1, `${item.file} opens at ${frame.rect.width} by ${frame.rect.height}, not 640 by 480`);
+        const lastElement = [...frame.doc.body.querySelectorAll("*")].pop() || frame.doc.body;
+        const [x, y] = panelMiddle(host);
+        for (let turn = 0; turn < 6 && !reachable(host, lastElement); turn += 1) await drive({ kind: "wheel", x, y, dx: 400, dy: 400 });
+        assert(reachable(host, lastElement), `the last element of ${item.file} (${lastElement.localName}${lastElement.id ? `#${lastElement.id}` : ""}) cannot be reached: ${JSON.stringify(viewOf(host))}`);
       }
     } finally { end(); }
   } },

@@ -19,6 +19,10 @@
 // coffee-stand glance shows its card in the host frame; a mouse click in the card shows its full panel; the question
 // mark opens the Extensions panel at that extension; selecting the camera-card glance shows an RP1 creator panel. With
 // OSL_UE_PAGE_SHOT_DIR set, the card, the full panel and the RP1 panel are saved there too.
+//
+// Keyboard and tall panels (Lab packet QD-3A2): before that, Enter on the coffee-stand glance (real keys), Escape,
+// Enter again, then Tab and Shift and Tab; the RP1 panel must open at the full size with its last element in view.
+// Two more screenshots: the card with focus on Order (ue-qd3a2-kb-ring) and the RP1 panel (ue-qd3a2-rp1-whole).
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -77,7 +81,41 @@ window.__uePanel = () => {
     key: host.getAttribute("data-ue-panel"), size: host.getAttribute("data-ue-panel-size"), width: rect.width, height: rect.height,
     label: host.querySelector('[data-testid="ue-panel-label"]').textContent, text: doc ? doc.body.textContent : "",
     images: doc ? [...doc.querySelectorAll("img")].map((image) => String(image.getAttribute("src")).slice(0, 22)) : [],
+    lastReachable: doc ? window.__ueReachable(frame, [...doc.body.querySelectorAll("*")].pop() || doc.body) : false,
   };
+};
+// True when an element of the panel's document lies in the visible frame and inside every ancestor that clips it.
+window.__ueReachable = (frame, element) => {
+  const doc = frame.contentDocument, area = doc.scrollingElement || doc.documentElement, box = element.getBoundingClientRect();
+  const inside = (outer) => box.left >= outer.left - 1 && box.top >= outer.top - 1 && box.right <= outer.right + 1 && box.bottom <= outer.bottom + 1;
+  if (!inside({ left: 0, top: 0, right: area.clientWidth, bottom: area.clientHeight })) return false;
+  for (let parent = element.parentElement; parent && parent !== doc.body; parent = parent.parentElement) {
+    const style = doc.defaultView.getComputedStyle(parent);
+    if ((style.overflowX !== "visible" || style.overflowY !== "visible") && !inside(parent.getBoundingClientRect())) return false;
+  }
+  return true;
+};
+// What has focus: proxy:<id> (a panel host proxy), glance:<key>, host:<action>, or the element's tag.
+window.__ueFocus = () => {
+  const active = document.activeElement;
+  if (!active || active === document.body) return "body";
+  if (active.hasAttribute("data-ue-proxy")) return "proxy:" + active.getAttribute("data-ue-proxy");
+  if (active.getAttribute("data-testid") === "ue-glance") return "glance:" + active.getAttribute("data-ue-glance");
+  if (active.hasAttribute("data-ue-panel-action")) return "host:" + active.getAttribute("data-ue-panel-action");
+  return active.localName;
+};
+// The host's focus ring and the box of the panel control with this id on the page (the frame may be scaled).
+window.__ueRing = (id) => {
+  const host = document.querySelector('[data-testid="ue-panel-host"]');
+  const ring = host && host.querySelector('[data-testid="ue-panel-ring"]');
+  const frame = host && host.querySelector('[data-testid="ue-panel-frame"]');
+  const control = frame && frame.contentDocument.getElementById(id);
+  if (!control) return null;
+  const rect = frame.getBoundingClientRect(), scale = rect.width / frame.offsetWidth, box = control.getBoundingClientRect();
+  const page = [rect.left + box.left * scale, rect.top + box.top * scale, box.width * scale, box.height * scale].map(Math.round);
+  if (!ring || getComputedStyle(ring).display === "none") return { ring: null, control: page };
+  const mark = ring.getBoundingClientRect();
+  return { ring: [mark.left, mark.top, mark.width, mark.height].map(Math.round), control: page, outline: getComputedStyle(ring).outlineStyle };
 };
 `;
 
@@ -254,6 +292,32 @@ async function runPage() {
     await page.waitForFunction(() => document.body.hasAttribute("data-wow-extensions"), { timeout: WAIT_MS });
     await page.waitForSelector('[data-testid="ue-glances"] [data-testid="ue-glance"]', { timeout: 10000 }).catch(() => {});
     facts.panel = { before: await page.evaluate(() => window.__uePanel()) };
+    // Keyboard (Lab packet QD-3A2): Enter on the coffee-stand glance, Escape, Enter again, then Tab and Shift and Tab.
+    facts.kb = {};
+    facts.kb.glanceFocused = await page.evaluate(() => {
+      const button = document.querySelector('[data-testid="ue-glance"][data-ue-glance^="coffee-stand#"]');
+      if (!button) return false;
+      button.focus();
+      return document.activeElement === button;
+    });
+    await page.keyboard.press("Enter");
+    facts.kb.card = await panelShown(page, "coffee-stand", "card");
+    await sleep(300);
+    facts.kb.openFocus = await page.evaluate(() => window.__ueFocus());
+    await page.keyboard.press("Escape");
+    await sleep(300);
+    facts.kb.afterEscape = await page.evaluate(() => ({ panel: window.__uePanel(), focus: window.__ueFocus() }));
+    await page.keyboard.press("Enter");
+    await panelShown(page, "coffee-stand", "card");
+    await sleep(300);
+    await page.keyboard.press("Tab");
+    await page.keyboard.down("Shift");
+    await page.keyboard.press("Tab");
+    await page.keyboard.up("Shift");
+    await sleep(200);
+    facts.kb.ringFocus = await page.evaluate(() => window.__ueFocus());
+    facts.kb.ring = await page.evaluate(() => window.__ueRing("order"));
+    await shot(page, "kb-ring", "ue-qd3a2");
     facts.panel.selected = await selectGlance(page, "coffee-stand");
     facts.panel.card = await panelShown(page, "coffee-stand", "card");
     if (facts.panel.card) {
@@ -279,6 +343,7 @@ async function runPage() {
     facts.panel.rp1 = await panelShown(page, "camera-card", "card");
     await sleep(300);
     if (facts.panel.rp1) await shot(page, "panel-rp1", "ue-qd3a");
+    if (facts.panel.rp1) await shot(page, "rp1-whole", "ue-qd3a2");
   } catch (error) {
     problem = oneLine(error);
   } finally {
@@ -359,6 +424,19 @@ await check("page-panel-shown", "On the Lab page: selecting coffee-stand shows i
   must(rp1 && rp1.label === "Camera card" && /Live capture from camera/.test(rp1.text) && rp1.images.length === 1 && rp1.images[0].startsWith("data:image/png;base64"), `the RP1 panel: ${JSON.stringify(rp1)}`);
 });
 
+await check("page-panel-keyboard", "On the Lab page: Enter on the coffee-stand glance opens its card with focus on Order; Escape closes it and focus is back on that glance; after Tab and Shift and Tab the host's ring covers Order; the RP1 camera card opens at 640 by 480 with its last element in view", () => {
+  const kb = facts.kb || {};
+  must(facts.kb, "the panel world did not load");
+  must(kb.glanceFocused && kb.card, `Enter on the coffee-stand glance did not open its card: ${JSON.stringify(kb)}`);
+  must(kb.openFocus === "proxy:order", `focus after Enter on the glance is ${JSON.stringify(kb.openFocus)}, not the Order control`);
+  must(kb.afterEscape && kb.afterEscape.panel === null, `the panel still shows after Escape: ${JSON.stringify(kb.afterEscape)}`);
+  must(/^glance:coffee-stand#/.test(String(kb.afterEscape.focus)), `focus after Escape is ${JSON.stringify(kb.afterEscape.focus)}, not the coffee-stand glance`);
+  const ring = kb.ring;
+  must(kb.ringFocus === "proxy:order" && ring && ring.ring && ring.ring.every((value, at) => Math.abs(value - ring.control[at]) <= 2), `the ring on Order: focus ${JSON.stringify(kb.ringFocus)}, ${JSON.stringify(ring)}`);
+  const rp1 = facts.panel && facts.panel.rp1;
+  must(rp1 && rp1.width === 640 && rp1.height === 480 && rp1.lastReachable, `the RP1 camera card: ${JSON.stringify(rp1 && { width: rp1.width, height: rp1.height, lastReachable: rp1.lastReachable })}`);
+});
+
 const PAGE_FILE = "web/three-wow-presentation.mjs";
 const GLANCE_FILE = "web/wow-extension-glance.mjs";
 await finish({ checkFile: "src/wow-extension-page-browser-check.mjs", faults: [
@@ -375,6 +453,8 @@ await finish({ checkFile: "src/wow-extension-page-browser-check.mjs", faults: [
   { statement: "page-pointer-click", name: "mountExtensionUi does not call attachExtensionPointer", expect: /no click reached the pointer listener/,
     edits: [{ file: PAGE_FILE, find: "      const pointer = attachExtensionPointer({ THREE, camera: built.camera, scene: built.scene, canvas, mounted });\n      undo.push(() => pointer.dispose());\n",
       replace: "" }] },
+  { statement: "page-panel-keyboard", name: "the glance does not say it opened the panel", expect: /focus after Enter on the glance is/,
+    edits: [{ file: GLANCE_FILE, find: "      if (View && typeof View.CustomEvent === \"function\") button.dispatchEvent(", replace: "      if (false) button.dispatchEvent(" }] },
   { statement: "page-panel-shown", name: "mountExtensionUi does not draw the panel host", expect: /no card showed after selecting coffee-stand/,
     edits: [{ file: PAGE_FILE, find: "      document.body.append(panelHost.element);\n", replace: "" }] },
 ] });

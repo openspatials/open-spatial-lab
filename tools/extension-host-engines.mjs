@@ -12,13 +12,15 @@
 // (default 18361) by the extension checks' static server (src/fixtures/extension-host/check-server.mjs), the network
 // cases' test server on a free port. Each browser,
 // headless, is closed (killed if it does not close) before the next starts, and the servers are closed at the end,
-// including on failure. Exit 0 when every case passed in every engine, 1 when a case failed or reported nothing.
+// including on failure. The keyboard and tall-panel cases get the browser's own input through
+// src/fixtures/extension-host/page-input.mjs. Exit 0 when every case passed in every engine, 1 when a case failed or reported nothing.
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { CASES } from "../src/fixtures/extension-host/cases.mjs";
 import { sleep, startServers, stopServer } from "../src/fixtures/extension-host/check-server.mjs";
 import { startNetServer } from "../src/fixtures/extension-host/net-server.mjs";
+import { exposePageInput } from "../src/fixtures/extension-host/page-input.mjs";
 
 const PORT = Number(process.env.OSL_UE_ENGINES_PORT) || 18361;
 const PAGE = "/src/fixtures/extension-host/browser-check.html";
@@ -53,7 +55,8 @@ async function runEngine(name, origin, netOrigin) {
     server = await playwright[name].launchServer({ headless: true });
     browser = await playwright[name].connect(server.wsEndpoint());
     version = browser.version();
-    const page = await browser.newPage();
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await exposePageInput(page, "playwright");
     let done = false;
     let lastAt = Date.now();
     page.on("console", (message) => {

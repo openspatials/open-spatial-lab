@@ -29,6 +29,12 @@ export const GLANCE_ICONS = Object.freeze({
   map: "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zm0 0v14m6-12v14",
 });
 export const DEFAULT_GLANCE_ICON = "extension";
+/**
+ * The event a glance sends on its own button when it is selected, before select(): { key, keyboard }, keyboard true
+ * for a click with no pointer (Enter or Space). The panel host (web/wow-extension-panel.mjs) moves focus into the panel
+ * on a keyboard selection and gives it back to this glance on Escape. It stays on the page; nothing is sent anywhere.
+ */
+export const GLANCE_OPENS_EVENT = "ue-glance-opens";
 const HOST_LINE_LIMIT = 40;
 
 /** The glance a record shows: its declaration's glance, or the host's (node label, "Extension"). */
@@ -123,6 +129,10 @@ export function renderGlanceList({ document: doc, mounted, viewer = null, limit 
       ]),
       state,
     ]);
+    button.addEventListener("click", (event) => {
+      const View = doc.defaultView;
+      if (View && typeof View.CustomEvent === "function") button.dispatchEvent(new View.CustomEvent(GLANCE_OPENS_EVENT, { bubbles: true, detail: { key: item.key, keyboard: event.detail === 0 } }));
+    });
     button.addEventListener("click", () => { void mounted.select(record); });
     return { button, state, action: glance.action };
   }
@@ -157,4 +167,4 @@ export function renderGlanceList({ document: doc, mounted, viewer = null, limit 
   };
 }
 
-export default { renderGlanceList, glancesOf, glanceOf, orderGlances, hoursLine, positionOf, MAX_GLANCES, GLANCE_ICONS };
+export default { renderGlanceList, glancesOf, glanceOf, orderGlances, hoursLine, positionOf, MAX_GLANCES, GLANCE_ICONS, GLANCE_OPENS_EVENT };

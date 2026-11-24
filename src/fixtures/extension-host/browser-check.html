@@ -9,10 +9,11 @@
 <script type="module">
 // Runs every case of cases.mjs in this page, with each extension in its own module Web Worker (sandbox: "web").
 // Each result is logged as it finishes ("extension-host-case {json}"), then all of them are set on
-// window.__extensionHostResults as [{ id, ok, detail }] and "extension-host-done" is logged.
+// window.__extensionHostResults as [{ id, ok, detail, ms }] and "extension-host-done" is logged.
 //
 // ?net=<origin> names the check's test server for the network cases (another port of this host). The page sets a
 // cookie for this host first, so a request that carried credentials to the test server would show it there.
+// window.__ueInput, when the driving check exposes it (page-input.mjs), gives the cases the browser's own input.
 import { loadExtension } from "../../../runtime/extension-host/extension-host.mjs";
 import { CASES, loadFixtures } from "./cases.mjs";
 
@@ -56,12 +57,13 @@ for (const item of cases) {
     continue;
   }
   let timer = null;
+  const started = performance.now();
   const limit = new Promise((resolve, reject) => { timer = setTimeout(() => reject(new Error(`the case did not finish within ${CASE_LIMIT_MS} ms`)), CASE_LIMIT_MS); });
   try {
-    await Promise.race([item.run({ loadExtension: web, fixtures, net }), limit]);
-    report({ id: item.id, ok: true, detail: "" });
+    await Promise.race([item.run({ loadExtension: web, fixtures, net, input: window.__ueInput || null }), limit]);
+    report({ id: item.id, ok: true, detail: "", ms: Math.round(performance.now() - started) });
   } catch (error) {
-    report({ id: item.id, ok: false, detail: oneLine(error) });
+    report({ id: item.id, ok: false, detail: oneLine(error), ms: Math.round(performance.now() - started) });
   } finally {
     clearTimeout(timer);
   }
