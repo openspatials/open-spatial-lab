@@ -714,7 +714,7 @@ export function createSceneRuntimeController({
       setPhase() {},
       setAvatar() {},
       resize() {},
-      evaluateFrame: (seconds) => { if (!stopped) built.airport_entity_runtime?.update(seconds, built.camera); },
+      evaluateFrame: (seconds) => { if (!stopped) { built.airport_entity_runtime?.update(seconds, built.camera); writeApplicationMovers(built.application_movers, seconds); } },
       renderFrame: renderOnce,
       dispose() {
         if (stopped) return;
@@ -777,6 +777,19 @@ export function createSceneRuntimeController({
   let visitorCount = 0;
 
   const completedPose = ({ rig, ...pose }) => pose;
+  /**
+   * The application's one mover pose writer (Scene contract sections 12 and 13): each completed pose of a layer the
+   * application owns goes into the Scene with scene.writePose, then the renderer syncs once, before the frame is drawn.
+   * The visitors (writeVisitorPoses) and the Web of Worlds viewer's movers (the airport crowd) both write through it.
+   */
+  function writeMoverPoses(scene, layerName, poses, adapter) {
+    for (const { id, pose } of poses) scene.writePose({ layer: layerName, id }, completedPose(pose));
+    adapter.syncScene();
+  }
+  /** The movers a built world hands its frame: [{ scene, layer, adapter, poses(seconds) -> [{ id, pose }] }]. */
+  function writeApplicationMovers(movers, seconds) {
+    for (const mover of movers || []) writeMoverPoses(mover.scene, mover.layer, mover.poses(seconds), mover.adapter);
+  }
   function visitorsLayer(shown) {
     return {
       kind: "content", source: { uri: null, format: "application" }, info: { title: "Visitors", notes: [] },
@@ -832,16 +845,17 @@ export function createSceneRuntimeController({
         scene.addLayer(layer, { name: VISITORS });
       }
       visitorsWritten.set(scene, { shown: shown.map(({ id, rig }) => ({ id, rig })), bodies: records.map(({ id, rig }) => ({ id, rig })), records: before.records });
-    } else for (const { id, pose } of shown) scene.writePose({ layer: VISITORS, id }, completedPose(pose));
+    }
+    const written = same ? shown.map(({ id, pose }) => ({ id, pose })) : [];
     const { records: placed } = visitorsWritten.get(scene) ?? before;
     const present = new Set(scene.layers().includes(VISITORS) ? scene.find({ layer: VISITORS }).map((ref) => ref.id) : []);
     for (const [id, record] of placed) if (!records.some((r) => r.id === id)) { if (present.has(id)) record.remove(scene, { layer: VISITORS, id }); placed.delete(id); }
     for (const { id, pose, record } of records) {
       if (!present.has(id)) record.place(scene, VISITORS);
       placed.set(id, record);
-      scene.writePose({ layer: VISITORS, id }, completedPose(pose));
+      written.push({ id, pose });
     }
-    if (!same || shown.length || records.length) adapter.syncScene();
+    if (!same || shown.length || records.length) writeMoverPoses(scene, VISITORS, written, adapter);
   }
   // document-route:end
 

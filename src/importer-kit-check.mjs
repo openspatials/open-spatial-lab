@@ -246,6 +246,21 @@ const GLOBAL_CHECKS = {
         }
         if (report.kept.some((k) => k.path.includes("EXT_texture_webp"))) throw new Error("webp-texture: EXT_texture_webp is reported as not read");
     },
+    // A claimed include (the application fills it itself; Scene contract section 14, ruling of the airport crowd): the
+    // admit rule answers { claimed: true }; nothing is read for it, its entities stay empty and the report lists them.
+    "claimed-includes": async (step = resolveIncludes) => {
+        const { layer } = await runImport(FIXTURE_LIST.find((f) => f.name === "denver-skyport"));
+        const hosts = layer.entities.filter((e) => e.components.include), claimed = hosts[0].components.include.uri;
+        const mine = hosts.filter((e) => e.components.include.uri === claimed), duck = new Uint8Array(read("web/assets/worlds/Duck.glb")), read_ = [];
+        const resolve = async (uri) => (uri === claimed ? { claimed: true } : { bytes: duck, mediaType: "model/gltf-binary" });
+        const importer = { ...gltfImporter, import: (source, options) => { read_.push(source.uri); return gltfImporter.import(source, options); } };
+        const { layer: made, report } = await step(layer, { resolve, importers: { "model/gltf-binary": importer }, mode: "report" });
+        if (read_.includes(claimed)) throw new Error(`denver-skyport: the claimed ${claimed} was read`);
+        if ((report.claimed ?? []).length !== mine.length) throw new Error(`denver-skyport: ${(report.claimed ?? []).length} claimed lines for ${mine.length} claimed includes`);
+        if (report.skipped.some((l) => l.reason.startsWith(claimed)) || report.refused.some((l) => l.reason.startsWith(claimed))) throw new Error("denver-skyport: a claimed include is listed as not fetched or refused");
+        if (mine.some((host) => made.entities.some((e) => e.parent === host.id))) throw new Error("denver-skyport: a claimed include has children");
+        if (hosts.length === mine.length || made.entities.filter((e) => e.extras?.included).length !== hosts.length - mine.length) throw new Error("denver-skyport: the other includes were not resolved");
+    },
     "rejections": async (list = REJECTIONS) => {
         for (const item of list) {
             const outcome = await item.importer.import(item.source, { mode: item.mode, options: { name: "world" } }).then((value) => ({ value }), (error) => ({ error }));
@@ -290,6 +305,8 @@ const FAULTS = [
     { check: "no-renderer-imports", name: "an importer file that imports three", run: () => GLOBAL_CHECKS["no-renderer-imports"]({ [join(IMPORT_DIR, "gltf", "planted.mjs")]: 'import * as THREE from "three";\n' }) },
     { check: "webp-textures", name: "an importer that takes a texture's PNG fallback over its WebP image", run: () => GLOBAL_CHECKS["webp-textures"]((r) => ({ ...r, layer: { ...r.layer, assets: { ...r.layer.assets,
         textures: Object.fromEntries(Object.entries(r.layer.assets.textures).map(([k, t]) => [k, t.extras.gltf?.fallbackImage ? { ...t, image: t.extras.gltf.fallbackImage } : t])) } } })) },
+    { check: "claimed-includes", name: "an included-source step that fetches a claimed include", run: () => GLOBAL_CHECKS["claimed-includes"]((layer, options) => resolveIncludes(layer, { ...options,
+        resolve: async (uri, o) => { const answer = await options.resolve(uri, o); return answer?.claimed ? { bytes: new Uint8Array(read("web/assets/worlds/Duck.glb")), mediaType: "model/gltf-binary" } : answer; } })) },
     { check: "rejections", name: "an importer that swallows a refusal", run: () => GLOBAL_CHECKS.rejections([{ ...REJECTIONS[3], importer: { import: async (s, o) => gltfImporter.import(s, o).catch(() => ({ layer: null, report: null })) } }]) },
 ];
 const faults = [];

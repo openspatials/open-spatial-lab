@@ -5,7 +5,9 @@
 // included file's ids with the including entity's id in front, and the same assets, whose keys are the address and the
 // included file's own key. An include that cannot be fetched, has no importer or fails to import leaves its entity in
 // place, empty, and is listed in the load report. An included file's own includes are resolved the same way, to a
-// depth limit, and an address that would include itself is refused.
+// depth limit, and an address that would include itself is refused. The application may claim an include, to fill it
+// itself: its admit rule answers { claimed: true } for that address. A claimed include is fetched by no one here, its
+// entity stays in place, empty, and the load report lists it under `claimed`, apart from the includes not fetched.
 import { freezeDeep } from "./check.mjs";
 
 const ASSET_KINDS = ["geometries", "materials", "textures", "images", "bodies"];
@@ -73,7 +75,7 @@ export async function resolveIncludes(layer, { resolve, importers = {}, signal, 
     signal?.throwIfAborted();
     const hosts = layer.entities.filter((entity) => entity.components?.include);
     const report = { ...layer.report, translated: { ...layer.report?.translated }, kept: [...(layer.report?.kept ?? [])], skipped: [...(layer.report?.skipped ?? [])],
-        refused: [...(layer.report?.refused ?? [])], diagnostics: [...(layer.report?.diagnostics ?? [])] };
+        refused: [...(layer.report?.refused ?? [])], claimed: [...(layer.report?.claimed ?? [])], diagnostics: [...(layer.report?.diagnostics ?? [])] };
     if (!hosts.length) return freezeDeep({ layer: { ...layer, report }, report });
     const base = layer.source?.uri ?? null;
     // One fetch and one import per address, shared by every entity that includes it.
@@ -84,8 +86,11 @@ export async function resolveIncludes(layer, { resolve, importers = {}, signal, 
             if (chain.length >= maxDepth) throw Object.assign(new Error(`more than ${maxDepth} levels of included sources`), { kind: "refused" });
             if (typeof resolve !== "function") throw Object.assign(new Error("no admit rule was given; nothing is fetched"), { kind: "skipped" });
             let answer;
-            try { answer = asAnswer(await resolve(address, { signal }), address); }
+            try { answer = await resolve(address, { signal }); }
             catch (error) { if (error?.name === "AbortError") throw error; throw Object.assign(new Error(`not fetched: ${error?.message ?? error}`), { kind: "skipped" }); }
+            if (answer?.claimed === true) throw Object.assign(new Error("claimed by the application, which fills it itself"), { kind: "claimed" });
+            try { answer = asAnswer(answer, address); }
+            catch (error) { throw Object.assign(new Error(`not fetched: ${error?.message ?? error}`), { kind: "skipped" }); }
             signal?.throwIfAborted();
             const mediaType = answer.mediaType ?? include.mediaType ?? null;
             const importer = mediaType ? importers[mediaType] : null;
@@ -121,7 +126,7 @@ export async function resolveIncludes(layer, { resolve, importers = {}, signal, 
         const { address, made, error } = outcome;
         if (error) {
             const line = { path: entity.source?.path ?? entity.id, type: "include", reason: `${address}: ${error.message}; the entity stays, empty` };
-            (error.kind === "skipped" ? report.skipped : report.refused).push(line);
+            (error.kind === "claimed" ? report.claimed : error.kind === "skipped" ? report.skipped : report.refused).push(line);
             entities.push(entity);
             continue;
         }

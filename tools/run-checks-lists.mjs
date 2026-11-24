@@ -119,6 +119,7 @@ const MORE = [
   { file: "src/engine-boundary-check.mjs" },
   { file: "src/scene-view-kit-check.mjs" },
   { file: "src/item-face-arm-check.mjs" },
+  { file: "src/airport-crowd-idle-check.mjs" },
   { file: "tools/check-request-target.js", ports: one("OSL_REQUEST_TARGET_PORT") },
   { file: "tools/wow-conformance/run.js", ports: one("OSL_WOW_CONFORMANCE_PORT") },
   { file: "wow-spec/conformance-fixtures/run.mjs" },

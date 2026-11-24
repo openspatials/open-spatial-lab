@@ -11,6 +11,7 @@ import { createGrantStore, renderExtensionsPanel } from "./wow-extension-consent
 import { attachExtensionPointer } from "./wow-extension-pointer.mjs";
 import { renderGlanceList } from "./wow-extension-glance.mjs";
 import { renderPanelHost } from "./wow-extension-panel.mjs";
+import { createFetchOnce, crowdCharacters, loadCrowdRecords, startAirportCrowd } from "./airport-crowd-controller.mjs";
 
 // The extension host, loaded only when a world carries extensions. The Lab frontend serves runtime/extension-host/ at
 // /vendor/extension-host/, beside /vendor/scene-core/.
@@ -18,9 +19,18 @@ const EXTENSION_HOST_URL = new URL("./vendor/extension-host/extension-host.mjs",
 
 // The engine parts the viewer loads a world through: the Scene Manager's host, the Web of Worlds and glTF importers, the
 // Scene and the Three.js module's revision 3 renderer. They are found beside #scene-manager (index.html's import map in
-// the browser, package.json's "imports" in Node), as the X3D document route finds them, and loaded once.
+// the browser, package.json's "imports" in Node), as the X3D document route finds them, and loaded once. The airport
+// crowd's parts (the assembly function, the humanoid motion driver and movement model) load only for a world that has one.
 const ENGINE_FILES = Object.freeze({ wow: "../import/wow/to-scene.mjs", gltf: "../import/gltf/to-scene.mjs", scene: "./scene.mjs", renderer: "../x3d/own-x3d-render-adapter.mjs" });
+const CROWD_FILES = Object.freeze({ assembly: "../assembly/avatar-record.mjs", driver: "../animation/drivers/humanoid/driver.mjs", movement: "../navigation/humanoid/locomotion.mjs" });
 let engineLoading = null, engine = null;
+let crowdLoading = null;
+function loadCrowdParts() {
+  crowdLoading ??= import(new URL(CROWD_FILES.assembly, import.meta.resolve("#scene-manager")).href)
+    .then(({ assembleAvatar, placeAvatar, removeAvatar }) => Object.freeze({ assembleAvatar, placeAvatar, removeAvatar }))
+    .catch((error) => { crowdLoading = null; throw error; });
+  return crowdLoading;
+}
 function loadEngine() {
   engineLoading ??= (async () => {
     const manager = await import("#scene-manager");
@@ -33,6 +43,46 @@ function loadEngine() {
   return engineLoading;
 }
 const LAYER = "world";
+
+/**
+ * The airport crowd's model reader and motion binding (application code; the crowd controller builds no Three.js object).
+ * loadBody is the assembly's step 3, as the document route's record reader (app.js) does it: the avatar runtime's library
+ * from the checked files, a fresh instance at rest and its avatar-render/1 bind description. bind gives one character its
+ * own instance of that library and binds the Animator's humanoid motion driver to it, stepped with the movement model's
+ * state of a mover that stands still (no movement); the pose reader reads the finished pose.
+ */
+export async function crowdAnimator(fetchOnce, base) {
+  const at = (path) => import(new URL(path, import.meta.resolve("#scene-manager")).href);
+  const [{ loadAvatarLibrary, createAvatarInstance }, { readAvatarBindDescription, readEvaluatedAvatarPose }, driver, movement] = await Promise.all([
+    import("./avatar/runtime/clip-library.mjs"), import("./evaluated-avatar-pose.mjs"), at(CROWD_FILES.driver), at(CROWD_FILES.movement),
+    import("./gltf-webp-support.mjs").catch(() => null)]);
+  return {
+    async loadBody({ model, bodyRecord, clipSet, tuning }) {
+      if (!tuning) throw new Error("the record's prepared file was refused");
+      const prepared = new URL(tuning.uri, base).href;
+      const files = new Map([model, bodyRecord, clipSet, tuning].filter(Boolean).map((file) => [new URL(file.uri, base).href, file.bytes]));
+      const readBytes = async (address) => {
+        const href = new URL(address, prepared).href;
+        if (files.has(href)) return files.get(href).slice(0);
+        const response = await fetchOnce(href);
+        if (!response.ok) throw new Error(`${href} answered ${response.status}`);
+        return response.arrayBuffer();
+      };
+      const library = await loadAvatarLibrary({ readBytes, readJson: async (address) => JSON.parse(new TextDecoder().decode(await readBytes(address))), url: prepared });
+      const instance = createAvatarInstance(library);
+      instance.holder.updateWorldMatrix(true, true);
+      return { description: readAvatarBindDescription(instance, { production: [], templates: new Map() }), library,
+        model: { template: library.template, data: library.data, sourceBody: library.sourceBody, clips: library.clips, packClip: library.packClip } };
+    },
+    bind(library, { catalogKey = null } = {}) {
+      const instance = createAvatarInstance(library);
+      const tuning = movement.createTuning(library.data);
+      const standing = new movement.Locomotion(tuning).motionState();
+      const bound = driver.bind(instance, library, tuning, null, { readPose: (body) => readEvaluatedAvatarPose({ instance: body, catalogKey }) });
+      return { idleDuration: library.clips.idle.duration, step: (dt) => bound.step(dt, standing), capabilities: () => bound.capabilities(), dispose: () => bound.dispose() };
+    },
+  };
+}
 const MODEL_TYPES = Object.freeze(["model/gltf-binary", "model/gltf+json"]);
 
 // The viewer's own debug drawing (not world content, never in the Scene): a small marker at a transform-only node.
@@ -66,7 +116,7 @@ function avatarRuntimeAddresses(graph, baseUrl) {
  * draws at a node: the models it loads itself (`ownsModel(entity)`: the avatar runtime's characters, and every model of
  * included content shown bare), extensions, inclusions and portals. The result has the fields the Lab's parts read.
  */
-function drawLayer({ THREE, scene, viewRoot, width = 1100, height = 660, bare = false, source = "unknown", lights = [], ownsModel = () => false }) {
+function drawLayer({ THREE, scene, viewRoot, width = 1100, height = 660, bare = false, source = "unknown", lights = [], ownsModel = () => false, claims = () => false }) {
   const stage = new THREE.Scene();
   stage.background = new THREE.Color(0x0b1020);
   const root = new THREE.Group();
@@ -93,7 +143,7 @@ function drawLayer({ THREE, scene, viewRoot, width = 1100, height = 660, bare = 
 
   const counts = { graph_nodes: entities.length, rendered_nodes: 0, asset_placeholders: 0, group_gizmos: 0, scene_drawn: 0, scene_includes: 0,
     include_failures: 0, fabric_placeholders: 0, fabric_contract_refused: 0, osl_primitives: 0, osl_lights: 0, grids: 0 };
-  const anchors = new Map(), nodeGroups = new Map(), assetNodes = [];
+  const anchors = new Map(), nodeGroups = new Map(), assetNodes = [], crowdNodes = new Map();
   for (const entity of entities) {
     const nodeId = Number(entity.source.id), isRoot = entity.parent === null;
     const label = entity.name ?? String(entity.source.id);
@@ -136,7 +186,13 @@ function drawLayer({ THREE, scene, viewRoot, width = 1100, height = 660, bare = 
     } else if (include) {
       counts.scene_includes += 1;
       if (entity.extras?.included) counts.scene_drawn += 1;
-      else if (ownsModel(entity)) {
+      else if (claims(entity)) {
+        // Claimed by the airport crowd: its character is drawn from the crowd layer; a placeholder stands until then.
+        const placeholder = createAssetPlaceholder(THREE, label, isRoot);
+        anchor.add(placeholder);
+        counts.crowd_claimed = (counts.crowd_claimed ?? 0) + 1;
+        crowdNodes.set(entity.id, { id: nodeId, label, group: anchor, placeholder });
+      } else if (ownsModel(entity)) {
         const placeholder = createAssetPlaceholder(THREE, label, isRoot);
         anchor.add(placeholder);
         counts.asset_placeholders += 1;
@@ -204,12 +260,12 @@ function drawLayer({ THREE, scene, viewRoot, width = 1100, height = 660, bare = 
   camera.updateMatrixWorld(true);
   const report = header.report ?? null;
   return {
-    scene: stage, camera, root, asset_nodes: assetNodes, node_groups: nodeGroups, extension_nodes: [],
+    scene: stage, camera, root, asset_nodes: assetNodes, node_groups: nodeGroups, extension_nodes: [], crowd_nodes: crowdNodes,
     render_summary: {
       shape: "wow-composition-graph", spatial_id: header.source?.header?.spatialID ?? null, source, graph_node_count: entities.length,
       root_id: header.source?.header?.root ?? null, rendered: counts, placements,
       engine: { drawn_from: "the Scene (Web of Worlds importer, Scene Manager host, Scene view)", layer: LAYER, entities: scene.find({ layer: LAYER }).length,
-        translated: report?.translated ?? null, kept: report?.kept?.length ?? 0, skipped: report?.skipped ?? [], refused: report?.refused ?? [],
+        translated: report?.translated ?? null, kept: report?.kept?.length ?? 0, skipped: report?.skipped ?? [], refused: report?.refused ?? [], claimed: report?.claimed ?? [],
         not_drawn: viewRoot?.userData?.notDrawn ?? [] },
       camera_seed: { centroid: [round4(cx), round4(cy), round4(cz)], framed_distance: round4(dist) },
       walkable_extent: { min_x: round4(walkable.minX), max_x: round4(walkable.maxX), min_z: round4(walkable.minZ), max_z: round4(walkable.maxZ),
@@ -293,6 +349,7 @@ export function createWowScenePresentation({
     portals = null,
     extensions = null,
     extensionUi = null,
+    crowd = null,
     disposed = false;
   const removers = [];
   const loading = new AbortController();
@@ -327,16 +384,23 @@ export function createWowScenePresentation({
     shouldMount: active,
   });
   // The world into the Scene: the Scene Manager's host hands the world file to the Web of Worlds importer and resolves its
-  // included models through the page's admit rule, with the glTF importer. The avatar runtime's characters are not
-  // admitted: the viewer loads them itself, as before (the Scene has no skinned movers for them yet).
+  // included models through the page's admit rule, with the glTF importer. The avatar runtime's characters are claimed for
+  // the airport crowd (web/airport-crowd-controller.mjs), which draws them from its own layer, `crowd`: the host fetches
+  // nothing for them and its load report lists them as claimed. A character whose model has no crowd record is not
+  // admitted, and the viewer loads it itself, as before.
+  const admitOwnOrigin = (url) => { try { return new URL(url, view.location.href).origin === view.location.origin; } catch { return false; } };
+  const fetchOnce = createFetchOnce((url, init) => view.fetch(url, init));
   async function loadScene() {
-    const parts = await loadEngine();
+    const actors = avatarRuntimeAddresses(resolved.graph, baseUrl);
+    const [parts, records] = await Promise.all([loadEngine(),
+      actors.size ? loadCrowdRecords({ fetch: fetchOnce, admit: admitOwnOrigin, base: view.location.href }) : new Map()]);
     if (!active()) throw Object.assign(new Error("scene presentation disposed"), { name: "AbortError" });
     sceneRenderer = new parts.SceneRenderer(THREE, { createCanvas: document?.createElement ? () => document.createElement("canvas") : undefined });
     host = parts.createSceneHost({ renderer: sceneRenderer, layer: LAYER });
-    const actors = avatarRuntimeAddresses(resolved.graph, baseUrl);
+    const claimed = new Set([...actors].filter((address) => records.has(address)));
     const resolve = async (uri, { signal } = {}) => {
       const address = new URL(uri, baseUrl).href;
+      if (claimed.has(address)) return { claimed: true };
       if (actors.has(address)) throw new Error("the avatar runtime draws this character; the viewer loads it");
       const response = await view.fetch(address, { signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -348,13 +412,41 @@ export function createWowScenePresentation({
     });
     const images = sceneRenderer.sceneRoot?.userData?.imagesReady;
     if (images) await images;
-    return { state, actors };
+    return { state, actors, claimed, records };
+  }
+  // The airport crowd: its layer, one skinned entity per claimed character, idling; its poses go through the application's
+  // mover pose writer each frame (built.application_movers, read by the scene runtime's frame).
+  async function startCrowd(loaded) {
+    const scene = loaded.state.scene;
+    const characters = crowdCharacters(scene, LAYER, loaded.records, baseUrl).filter((c) => loaded.claimed.has(c.address));
+    if (!characters.length || !active()) return;
+    try {
+      const [parts, animator] = await Promise.all([loadCrowdParts(), crowdAnimator(fetchOnce, view.location.href)]);
+      if (!active()) return;
+      const started = await startAirportCrowd({ scene, characters, assembly: parts, animator, admit: admitOwnOrigin, base: view.location.href, fetch: fetchOnce,
+        reducedMotion: () => !!motionPreference?.isReduced?.(), onPlaced: (character) => {
+          const node = built?.crowd_nodes?.get(character.ref.id);
+          if (node?.placeholder?.parent) node.placeholder.parent.remove(node.placeholder);
+        } });
+      if (!active()) { started.dispose(); return; }
+      crowd = started;
+      built.application_movers = [{ scene, layer: started.layer, adapter: sceneRenderer, poses: (seconds) => started.poses(seconds) }];
+      built.render_summary.crowd = started.report;
+      view.__wowCrowd = { report: started.report, movers: started.movers, fetched: () => fetchOnce.addresses(),
+        pose: (id) => scene.get({ layer: started.layer, id })?.components?.skin?.pose ?? null };
+      document.body.setAttribute("data-wow-crowd", String(started.report.placed));
+      logLine(`wow crowd: ${started.report.placed} of ${characters.length} characters idle from ${started.report.models} models in the layer "${started.layer}"${started.report.refused.length ? `; refused: ${started.report.refused.map((r) => r.reason).join("; ")}` : ""}`);
+    } catch (error) {
+      if (active()) logLine(`wow crowd ERROR: ${error?.message || error}`);
+    }
   }
   function build(renderAdapter, loaded) {
     const description = sceneDescription(resolved.graph);
     built = drawLayer({ THREE, scene: loaded.state.scene, viewRoot: sceneRenderer.sceneRoot, width, height, source: resolved.source,
       lights: description?.lighting?.lights ?? [], ownsModel: (entity) => {
         try { return loaded.actors.has(new URL(entity.components.include.uri, baseUrl).href); } catch { return false; }
+      }, claims: (entity) => {
+        try { return loaded.claimed.has(new URL(entity.components.include.uri, baseUrl).href); } catch { return false; }
       } });
     const scene = loaded.state.scene;
     const layer = { ...scene.layer(LAYER), entities: scene.find({ layer: LAYER }).map((ref) => scene.get(ref)).filter((entity) => built.node_groups.has(Number(entity.source?.id)) && !entity.id.includes("/")) };
@@ -667,6 +759,7 @@ export function createWowScenePresentation({
         );
       }
       bindControls();
+      void startCrowd(loaded);
       void loadModels()
         .then(loadExtensions)
         .catch((error) => {
@@ -710,6 +803,9 @@ export function createWowScenePresentation({
       view.__wowExtensions = null;
     }
     for (const remove of removers.splice(0).reverse()) remove();
+    try { crowd?.dispose(); } catch {}
+    if (crowd) view.__wowCrowd = null;
+    crowd = null;
     releaseScene();
   }
   return { start, dispose, runtime: () => runtime };

@@ -76,6 +76,8 @@ const FORMAT_NAME = /x3d|gltf|\bglb\b|\busdz?\b|collada|\bfbx\b/i;
 const MANAGER = "scene/manager.mjs";
 // The Web of Worlds viewer route's presentation: it draws a world only from the Scene (rule 35).
 const WOW_VIEWER = "web/three-wow-presentation.mjs";
+// The airport crowd: application code that builds no Three.js object (rule 37); its engine parts are handed in.
+const CROWD = "web/airport-crowd-controller.mjs";
 // The document route's application files: the route's own module whole, and the controller's marked pose writer.
 const ROUTE_FILE = "web/own-x3d-document.mjs";
 const CONTROLLER = "web/scene-runtime-controller.mjs";
@@ -378,6 +380,12 @@ const RULES = {
     "36 scene/manager.mjs fetches nothing: an included source reaches it only through scene/includes.mjs and the caller's admit rule": (read) => lines(read(MANAGER))
         .filter(({ line }) => /\bfetch\s*\(|XMLHttpRequest|\bWebSocket\b/.test(line))
         .map(({ n, line }) => `${MANAGER}:${n}: ${line.trim().slice(0, 100)}`),
+    "37 the airport crowd builds no Three.js object: web/airport-crowd-controller.mjs imports nothing (no three.js, no renderer file, no engine file) and names no THREE": (read) => {
+        if (!existsSync(join(CODE, CROWD))) return [`${CROWD}: missing`];
+        const text = read(CROWD);
+        return [...specifiersOf(text).map((s) => `${CROWD}: imports ${s}`),
+            ...lines(text).filter(({ line }) => /\bTHREE\b/.test(line)).map(({ n, line }) => `${CROWD}:${n}: ${line.trim().slice(0, 100)}`)];
+    },
 };
 
 const RULE_10 = Object.keys(RULES).find((r) => r.startsWith("10 ")), RULE_11 = Object.keys(RULES).find((r) => r.startsWith("11 ")), RULE_12 = Object.keys(RULES).find((r) => r.startsWith("12 "));
@@ -388,7 +396,7 @@ const RULE_26 = Object.keys(RULES).find((r) => r.startsWith("26 "));
 const RULE_5 = Object.keys(RULES).find((r) => r.startsWith("5 ")), RULE_31 = Object.keys(RULES).find((r) => r.startsWith("31 "));
 const RULE_32 = Object.keys(RULES).find((r) => r.startsWith("32 "));
 const [RULE_33, RULE_34] = ["33 ", "34 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
-const [RULE_35, RULE_36] = ["35 ", "36 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
+const [RULE_35, RULE_36, RULE_37] = ["35 ", "36 ", "37 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const [RULE_27, RULE_28, RULE_29, RULE_30] = ["27 ", "28 ", "29 ", "30 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const run = (overrides = {}) => Object.entries(RULES).map(([rule, check]) => ({ rule, crossings: check(reader(overrides)) }));
 const results = run();
@@ -482,6 +490,8 @@ const FAULTS = rootAt > 0 ? [] : [
     { rule: RULE_34, edit: append("physics/bullet/soft-body.mjs", "export const under = (renderer, ray) => renderer?.pick ( ray );") },
     { rule: RULE_35, edit: { [WOW_VIEWER]: `${readFileSync(join(CODE, WOW_VIEWER), "utf8")}\nconst graphBuilt = (graph, THREE) => buildWowScene(graph, THREE, { bare: true });` } },
     { rule: RULE_36, edit: append(MANAGER, 'const fetched = async (uri) => (await fetch(uri)).arrayBuffer();') },
+    { rule: RULE_37, edit: { [CROWD]: `import * as THREE from "three";\n${readFileSync(join(CODE, CROWD), "utf8")}` } },
+    { rule: RULE_37, edit: { [CROWD]: `${readFileSync(join(CODE, CROWD), "utf8")}\nconst view = await import("../runtime/scene-core/public/render/three/scene-view.mjs");` } },
 ];
 const faults = FAULTS.map(({ rule, edit }) => {
     const found = run(edit).find((r) => r.rule === rule).crossings;

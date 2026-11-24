@@ -38,8 +38,12 @@
 //       world        the world's side ({ requiredHeight_m }), or null
 //       base         the address relative file addresses are read against (default: the page's)
 //       fetch        the fetch function (default: the global one)
-//   placeAvatar(scene, layerName, assembled)   puts the entity into the layer, after taking out an earlier entity of the
-//                                      same id; the layer must already hold the body under the entity's body key.
+//   placeAvatar(scene, layerName, assembled, { id, pose } = {})
+//                                      puts the entity into the layer, after taking out an earlier entity of the same id;
+//                                      the layer must already hold the body under the entity's body key. The caller
+//                                      names the layer, and may name the entity's id and its starting pose (a completed
+//                                      pose): one assembled body then serves several entities, each placed by its own
+//                                      pose's rootMatrix (the airport crowd: one body per model, one entity per traveller).
 //                                      -> the Scene's revision
 //   removeAvatar(scene, ref)           takes the entity out when it is there. -> the Scene's revision
 //
@@ -279,9 +283,11 @@ export async function assembleAvatar({ record, admit, loadBody, preferences = nu
 }
 
 /** Step 5: the entity into the layer (an earlier entity of the same id goes first). The layer must hold its body. */
-export function placeAvatar(scene, layerName, assembled) {
-    const { entity } = assembled ?? {};
-    if (!entity) throw new TypeError("placeAvatar: nothing assembled");
+export function placeAvatar(scene, layerName, assembled, { id = null, pose = null } = {}) {
+    const made = assembled?.entity;
+    if (!made) throw new TypeError("placeAvatar: nothing assembled");
+    const entity = id === null && pose === null ? made
+        : { ...made, id: id ?? made.id, components: { ...made.components, skin: { ...made.components.skin, pose: pose ?? made.components.skin.pose } } };
     if (scene.find({ layer: layerName }).some((ref) => ref.id === entity.id)) scene.removeEntity({ layer: layerName, id: entity.id });
     return scene.addEntity(layerName, entity);
 }

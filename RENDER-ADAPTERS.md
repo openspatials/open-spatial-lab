@@ -711,6 +711,19 @@ Scene Manager fetches nothing).
   Checks: `node src/scene-view-kit-check.mjs` (pick-primitive, skin-world-matrix, application-layer-in-place).
 - The viewer hands its included-graph builder to the inclusion and portal mounts as `drawGraph`.
 
+## The airport crowd drawn from the Scene
+
+- `scene/includes.mjs`: an include may be claimed. The application's admit rule answers `{ claimed: true }`; the
+  include is fetched by no one, its entity stays in place, empty, and the load report lists it under `claimed`.
+- `assembly/avatar-record.mjs`: `placeAvatar(scene, layerName, assembled, { id, pose })`: the caller may name the
+  entity's id and its starting pose, so one assembled body serves several entities.
+- `web/airport-crowd-controller.mjs` (application code, no import): the viewer claims the airport characters' model
+  includes; the crowd finds each character's record by its model address (web/assets/avatar-records/airport-crowd-*.json),
+  assembles one body per model into the layer `crowd`, binds the humanoid motion driver to each character and starts it
+  at idle.duration x phase_offset; each frame its poses, placed at the claimed entities' world matrices, go through the
+  scene runtime's one mover pose writer (writeMoverPoses), which the visitors use too.
+Checks: `node src/airport-crowd-idle-check.mjs`; rule 37 of the boundary check; the importer kit's claimed-includes.
+
 ## Evaluator distribution and verification
 
 `web/vendor/avatar-evaluator-v1` is the active versioned evaluator distribution.
