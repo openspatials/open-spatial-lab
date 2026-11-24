@@ -39,6 +39,7 @@ const FIXTURE_LIST = [
     glb("Duck.glb"), glb("BoomBox.glb"), glb("Lantern.glb"), glb("ToyCar.glb"),
     gltfText("reserved.gltf"),
     gltfText("linked.gltf", { linked: true }),
+    gltfText("webp-texture.gltf"),
     wow("denver-skyport", "web/worlds/denver-skyport.json", "/worlds/denver-skyport.json"),
     wow("extension-world", "src/fixtures/importer-kit/extension-world.json", "extension-world.json"),
     wow("place-world", "src/fixtures/importer-kit/place-world.json", "place-world.json"),
@@ -58,6 +59,7 @@ const REJECTIONS = [
     { name: "wow-no-nodes", importer: wowImporter, source: { text: "{}" }, mode: "strict", expect: /has no nodes/ },
     { name: "wow-strict-missing-child", importer: wowImporter, source: { text: JSON.stringify({ root: 0, nodes: [{ id: 0, children: [7] }] }) }, mode: "strict", expect: /names a missing node 7/ },
     { name: "gltf-strict-stops-at-extension", importer: gltfImporter, source: { bytes: new Uint8Array(read("web/assets/worlds/ToyCar.glb")) }, mode: "strict", expect: /extensions\/KHR_materials_clearcoat/ },
+    { name: "gltf-required-extension-not-read", importer: gltfImporter, source: { text: readFileSync(join(FIXTURES, "webp-texture.gltf"), "utf8").replaceAll("EXT_texture_webp", "EXT_texture_avif") }, mode: "report", expect: /refused: extensionsRequired\/EXT_texture_avif: .*does not read/, refused: true },
 ];
 
 /**
@@ -233,6 +235,17 @@ const GLOBAL_CHECKS = {
         const crossings = rendererImports(extraFiles);
         if (crossings.length) throw new Error(`importer files import Three.js or renderer files: ${crossings.join("; ")}`);
     },
+    // A file that requires EXT_texture_webp: every texture's image is the WebP one, even where a PNG fallback is named.
+    "webp-textures": async (mutate = (r) => r) => {
+        const { layer, report } = mutate(await runImport(FIXTURE_LIST.find((f) => f.name === "webp-texture")));
+        const textures = Object.entries(layer.assets.textures), webp = (b) => b && new TextDecoder().decode(b.subarray(0, 4)) === "RIFF" && new TextDecoder().decode(b.subarray(8, 12)) === "WEBP";
+        if (textures.length !== 2) throw new Error(`webp-texture: ${textures.length} textures, expected 2`);
+        for (const [key, texture] of textures) {
+            const image = layer.assets.images[texture.image];
+            if (!image || image.mimeType !== "image/webp" || !webp(image.bytes)) throw new Error(`webp-texture: ${key} draws ${texture.image} (${image?.mimeType}), not the WebP image`);
+        }
+        if (report.kept.some((k) => k.path.includes("EXT_texture_webp"))) throw new Error("webp-texture: EXT_texture_webp is reported as not read");
+    },
     "rejections": async (list = REJECTIONS) => {
         for (const item of list) {
             const outcome = await item.importer.import(item.source, { mode: item.mode, options: { name: "world" } }).then((value) => ({ value }), (error) => ({ error }));
@@ -275,6 +288,8 @@ const FAULTS = [
     { check: "no-fetch", name: "an importer that fetches", run: () => CHECKS["no-fetch"](wrap(duck, async (s, o) => { await fetch("https://example.invalid/Duck.glb"); return gltfImporter.import(s, o); })) },
     { check: "cancel", name: "an importer that ignores its signal", run: () => CHECKS.cancel(wrap(duck, (s, o) => gltfImporter.import(s, { ...o, signal: undefined }))) },
     { check: "no-renderer-imports", name: "an importer file that imports three", run: () => GLOBAL_CHECKS["no-renderer-imports"]({ [join(IMPORT_DIR, "gltf", "planted.mjs")]: 'import * as THREE from "three";\n' }) },
+    { check: "webp-textures", name: "an importer that takes a texture's PNG fallback over its WebP image", run: () => GLOBAL_CHECKS["webp-textures"]((r) => ({ ...r, layer: { ...r.layer, assets: { ...r.layer.assets,
+        textures: Object.fromEntries(Object.entries(r.layer.assets.textures).map(([k, t]) => [k, t.extras.gltf?.fallbackImage ? { ...t, image: t.extras.gltf.fallbackImage } : t])) } } })) },
     { check: "rejections", name: "an importer that swallows a refusal", run: () => GLOBAL_CHECKS.rejections([{ ...REJECTIONS[3], importer: { import: async (s, o) => gltfImporter.import(s, o).catch(() => ({ layer: null, report: null })) } }]) },
 ];
 const faults = [];

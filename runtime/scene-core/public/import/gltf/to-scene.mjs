@@ -3,14 +3,15 @@
 // primitives, materials, textures and images become assets under their own paths. It fetches nothing, draws nothing
 // and imports no drawing code. Mode "strict" stops at the first thing the Scene has no place for; mode "report" keeps
 // it in extras.gltf and lists it in the report. A file that needs a compressed-mesh or compressed-texture decoder is
-// refused with that reason.
+// refused with that reason. A texture with EXT_texture_webp takes the WebP image as its own; the image stays bytes with
+// its type (image/webp), and the renderer decodes it as it decodes PNG and JPEG.
 import { freezeDeep } from "../../scene/check.mjs";
 import { decomposeMatrix } from "../../core/matrix.mjs";
 import { accessorArray, accessorFloats, accessorIndices, bufferViewBytes, linkedBytes, readContainer } from "./read.mjs";
 
 export const GLTF_FORMAT = "gltf";
 /** Extensions this importer reads. Every other extension is kept and reported, or refused when it needs a decoder. */
-export const READ_EXTENSIONS = Object.freeze(["KHR_lights_punctual"]);
+export const READ_EXTENSIONS = Object.freeze(["KHR_lights_punctual", "EXT_texture_webp"]);
 const DECODERS = Object.freeze({
     KHR_draco_mesh_compression: "a compressed-mesh decoder (Draco)",
     EXT_meshopt_compression: "a compressed-mesh decoder (meshopt)",
@@ -24,6 +25,7 @@ const REPEAT = 10497;
 const sniff = (bytes) => {
     if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
     if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+    if (bytes.length >= 12 && String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF" && String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP") return "image/webp";
     return null;
 };
 
@@ -96,18 +98,24 @@ export async function gltfToLayer(source, { resolve, signal, mode = "strict", na
     }
     signal?.throwIfAborted();
 
-    // Textures, with their sampler copied in (glTF's own filter and wrap numbers).
+    // Textures, with their sampler copied in (glTF's own filter and wrap numbers). EXT_texture_webp names the image to
+    // use; the texture's own source, when there is one too, is the fallback for readers without WebP and is kept in extras.
     const textures = {};
     for (const [i, texture] of (json.textures ?? []).entries()) {
         const path = `textures/${i}`, sampler = texture.sampler === undefined ? {} : json.samplers?.[texture.sampler];
         if (!sampler) throw new TypeError(`${path}: missing sampler ${texture.sampler}`);
-        if (texture.source === undefined) keep(path, "texture", "its image comes from an extension this importer does not read");
-        else if (!images[`images/${texture.source}`]) throw new TypeError(`${path}: missing image ${texture.source}`);
+        const webp = texture.extensions?.EXT_texture_webp;
+        if (webp !== undefined && !Number.isInteger(webp.source)) throw new TypeError(`${path}/extensions/EXT_texture_webp: no source image`);
+        const source = webp?.source ?? texture.source;
+        if (source === undefined) keep(path, "texture", "its image comes from an extension this importer does not read");
+        else if (!images[`images/${source}`]) throw new TypeError(`${path}: missing image ${source}`);
         textures[path] = {
-            image: texture.source === undefined ? null : `images/${texture.source}`,
+            image: source === undefined ? null : `images/${source}`,
             sampler: { magFilter: sampler.magFilter ?? null, minFilter: sampler.minFilter ?? null, wrapS: sampler.wrapS ?? REPEAT, wrapT: sampler.wrapT ?? REPEAT },
             source: { path, sampler: texture.sampler === undefined ? null : `samplers/${texture.sampler}` },
-            extras: leftovers({ name: texture.name, extras: clone(texture.extras), extensions: otherExtensions(texture, path),
+            extras: leftovers({ name: texture.name, extras: clone(texture.extras), extensions: otherExtensions(texture, path, ["EXT_texture_webp"]),
+                fallbackImage: webp && texture.source !== undefined ? `images/${texture.source}` : undefined,
+                webp: webp ? leftovers({ extras: clone(webp.extras), extensions: clone(webp.extensions) }).gltf : undefined,
                 sampler: texture.sampler === undefined ? undefined : leftovers({ name: sampler.name, extras: clone(sampler.extras), extensions: otherExtensions(sampler, `samplers/${texture.sampler}`) }).gltf }),
         };
         counted("texture");
@@ -337,7 +345,7 @@ export async function gltfToLayer(source, { resolve, signal, mode = "strict", na
 export const gltfImporter = Object.freeze({
     format: GLTF_FORMAT,
     capabilities() {
-        return { gltf: { status: "limited", level: "glTF 2.0 (.glb and .gltf): scenes, nodes, meshes (POSITION, NORMAL, TEXCOORD_0, COLOR_0, indices, modes), metallic-roughness materials with five texture slots, textures, samplers, images, perspective cameras, KHR_lights_punctual",
+        return { gltf: { status: "limited", level: "glTF 2.0 (.glb and .gltf): scenes, nodes, meshes (POSITION, NORMAL, TEXCOORD_0, COLOR_0, indices, modes), metallic-roughness materials with five texture slots, textures, samplers, images (PNG, JPEG, WebP through EXT_texture_webp), perspective cameras, KHR_lights_punctual",
             reason: "Skins, animations, morph targets, other attributes and every other extension are kept and reported in report mode, not drawn; a file that needs a compressed-mesh or compressed-texture decoder is refused." } };
     },
     async import(source, { resolve, signal, mode = "strict", options = {} } = {}) {

@@ -303,7 +303,7 @@ the same renderer through the Scene.
   keys `meshes/<i>/primitives/<j>`), metallic-roughness materials with their
   five texture slots (`materials/<i>`), textures with their sampler
   (`textures/<i>`), images as their bytes and type (`images/<i>`), perspective
-  cameras and `KHR_lights_punctual` lights.
+  cameras and `KHR_lights_punctual` lights. `EXT_texture_webp` is read: a texture with it takes the extension's image as its own (a `source` beside it, the fallback for readers without WebP, is kept as `extras.gltf.fallbackImage`). The image keeps its bytes and type `image/webp`; the Scene view decodes it as it decodes PNG and JPEG.
   - Mode `"report"` keeps everything else in `extras.gltf` and lists it in the
     load report: skins, animations, morph targets, other attributes (for
     example `TANGENT`), other scenes, and every extension it does not read.
