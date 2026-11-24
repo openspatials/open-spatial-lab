@@ -76,9 +76,9 @@
     "itemId": "glasses",
     "asset": {
      "uri": "/assets/actionforge/items/airport/glasses.glb",
-     "digestSRI": "sha384-H1mr8r9Xl8JH7G6cK4HsrCksGhdwHuHqWTmRs8HS0kE8JXX/mzgKhreqXD5SgBZi",
+     "digestSRI": "sha384-IuX1drjv+1NguoPjWxdL12G1EfAMtHpf0zDD9gOSbnch+gLG+sMyxvZm3ThRCGlK",
      "mediaType": "model/gltf-binary",
-     "bytes": 513156
+     "bytes": 513528
     },
     "mode": "worn",
     "attachmentPoint": "head",
@@ -90,7 +90,7 @@
      "scale": 1,
      "scale_m_per_unit": 1,
      "size_m": [
-      0.14,
+      0.1849,
       0.0464,
       0.155
      ],
@@ -212,7 +212,7 @@
         ]
        ],
        "arm": {
-        "inner_half_m": 0.0608,
+        "inner_half_m": 0.0828,
         "y": [
          0.006,
          0.017

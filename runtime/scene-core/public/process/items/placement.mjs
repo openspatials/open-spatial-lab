@@ -174,8 +174,8 @@ function restTriangles(library) {
 // max_scale_x }. The origin goes to body.face.eye_y_m; it moves forward until every band's rear surface is clearance_m ahead
 // of the most forward skin behind it (any mesh); the item is scaled across (x) until its temple arms' inner faces are
 // clearance_m outside the head's sides all along the arms' path (scale_x at least 1). Both depend on each other, so they are
-// found together. The sides are every mesh's; when that needs more than max_scale_x, only the face's own mesh's (the mesh in
-// front at the lens centres): a separate hair mesh (Elizabeth's) then lies over the arms, and under_meshes names it.
+// found together. The sides are the face's own mesh's only (the mesh in front at the lens centres): the arms lie against the
+// head, and every other mesh (a separate hair mesh) lies over them and is named in under_meshes. max_scale_x only refuses.
 export function faceFit(library, item) {
   const { body } = library, face = item.placement.face, eye = body.face?.eye_y_m;
   if (!Number.isFinite(eye)) return { eye_y_m: null, origin_z_m: null, scale_x: null, eye_source: null };
@@ -203,12 +203,9 @@ export function faceFit(library, item) {
     }
     return { sx, origin, half };
   };
-  let got = solve(tris), under = [];
-  if (got.sx > (face.max_scale_x ?? Infinity)) {
-    const own = new Set([0.033, -0.033].map((x) => library._restMeshTris.reduce((a, m) => (frontOf(m.tris, x, eye) > frontOf(a.tris, x, eye) ? m : a))));
-    got = solve([...own].flatMap((m) => m.tris));
-    under = library._restMeshTris.filter((m) => !own.has(m)).map((m) => m.name);
-  }
+  const own = new Set([0.033, -0.033].map((x) => library._restMeshTris.reduce((a, m) => (frontOf(m.tris, x, eye) > frontOf(a.tris, x, eye) ? m : a))));
+  const got = solve([...own].flatMap((m) => m.tris));
+  const under = library._restMeshTris.filter((m) => !own.has(m)).map((m) => m.name);
   const r4 = (v) => Math.round(v * 1e4) / 1e4;
   return { eye_y_m: eye, eye_source: body.face.eye_source, origin_z_m: r4(got.origin), scale_x: r4(got.sx), arm_half_m: r4(got.half), under_meshes: under };
 }

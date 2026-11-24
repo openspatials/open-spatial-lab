@@ -1,6 +1,6 @@
 {
  "schema": "osl-avatars-items/1",
- "note": "Airport items: glasses on the face slot (placement.rule face; frame: the GLB's rear surface in 5 mm bands across half its width, [x_from, x_to, y_low, y_high, rear_z]; arm: the temple arms' inner face, height band and length) and a backpack on the back slot (placement.anchor back). Not in the Lab's item menu yet: catalog-attachments.json has no entries, so there are no production keys.",
+ "note": "Airport items: glasses on the face slot (placement.rule face; frame: the GLB's rear surface in 5 mm bands across half its width, [x_from, x_to, y_low, y_high, rear_z]; arm: the temple arms, where inner_half_m is the least half-width between the arms' inner faces behind the hinge's bend, over the back half of the tested length z, y the arms' height band and z [front, back] the length the fit rule tests; size_m: the model's box, arms included. src/item-face-arm-check.mjs compares these with the GLB) and a backpack on the back slot (placement.anchor back). Not in the Lab's item menu yet: catalog-attachments.json has no entries, so there are no production keys.",
  "keys": [],
  "items": [
   {
@@ -14,7 +14,7 @@
    "scale": 1,
    "scale_m_per_unit": 1,
    "size_m": [
-    0.14,
+    0.1849,
     0.0464,
     0.155
    ],
@@ -136,7 +136,7 @@
       ]
      ],
      "arm": {
-      "inner_half_m": 0.0608,
+      "inner_half_m": 0.0828,
       "y": [
        0.006,
        0.017
