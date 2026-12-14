@@ -1180,7 +1180,18 @@ export class FilamentRenderAdapter extends RenderAdapter {
         const jointIds = rig.jointIds || [];
         const parentJointIds = rig.parentJointIds || jointIds.map(() => null);
         const bindLocalMatrices = rig.bindLocalMatrices || jointIds.map(() => [...IDENTITY_MAT4]);
-        const inverseBindMatrices = rig.inverseBindMatrices || jointIds.map(() => [...IDENTITY_MAT4]);
+        let inverseBindMatrices = rig.inverseBindMatrices;
+        if (!inverseBindMatrices) {
+            const ibmByJoint = new Map();
+            for (const skinEntry of descriptor.skins || []) {
+                (skinEntry.jointIds || []).forEach((jId, idx) => {
+                    if (!ibmByJoint.has(jId) && skinEntry.inverseBindMatrices?.[idx]) {
+                        ibmByJoint.set(jId, [...skinEntry.inverseBindMatrices[idx]]);
+                    }
+                });
+            }
+            inverseBindMatrices = jointIds.map((jId) => ibmByJoint.get(jId) ?? [...IDENTITY_MAT4]);
+        }
 
         const holderEnt = em.create();
         tcm.create(holderEnt);
@@ -1192,18 +1203,11 @@ export class FilamentRenderAdapter extends RenderAdapter {
         const vbs = [];
         const ibs = [];
         const mis = [];
-        const meshes = descriptor.meshes || [];
+        const itemRootEntities = [];
+        const itemsMap = new Map();
 
-        for (const m of meshes) {
-            const pos = Float32Array.from(m.positions || m.attributes?.POSITION || [0, 0, 0, 0.1, 0, 0, 0, 0.1, 0]);
+        const buildMeshHandle = ({ pos, norm, idx, joints0, weights0, baseColor, metallic, roughness, skinned, parentEnt, localMatrix, addToScene }) => {
             const vCount = Math.floor(pos.length / 3);
-            const norm = m.normals || m.attributes?.NORMAL
-                ? Float32Array.from(m.normals || m.attributes.NORMAL)
-                : new Float32Array(pos.length).fill(0.577);
-            const idx = m.indices ? Uint32Array.from(m.indices) : Uint32Array.from({ length: vCount }, (_, i) => i);
-            const joints0 = m.joints || m.attributes?.JOINTS_0 ? Uint16Array.from(m.joints || m.attributes.JOINTS_0) : null;
-            const weights0 = m.weights || m.attributes?.WEIGHTS_0 ? Float32Array.from(m.weights || m.attributes.WEIGHTS_0) : null;
-
             const orient = new Filament.SurfaceOrientation$Builder().vertexCount(vCount).positions(pos).normals(norm).build();
             const quats = orient.getQuats();
             orient.delete();
@@ -1224,30 +1228,128 @@ export class FilamentRenderAdapter extends RenderAdapter {
                 .build(this._engine);
             const iw = Filament.Buffer(idx); ib.setBuffer(this._engine, iw); iw.delete();
 
-            const mi = this._getBaseMaterial("skinnedPbr").createInstance();
-            mi.setFloat4Parameter("baseColor", m.baseColorFactor ?? [0.75, 0.78, 0.84, 1]);
-            mi.setFloatParameter("metallic", m.metallicFactor ?? 0.1);
-            mi.setFloatParameter("roughness", m.roughnessFactor ?? 0.65);
+            const mi = this._getBaseMaterial(skinned ? "skinnedPbr" : "physicallyBased").createInstance();
+            mi.setFloat4Parameter("baseColor", baseColor);
+            mi.setFloatParameter("metallic", metallic);
+            mi.setFloatParameter("roughness", roughness);
 
             const rEnt = em.create();
             const rTcm = tcm.create(rEnt);
-            tcm.setParent(rTcm, tcm.getInstance(holderEnt));
+            tcm.setParent(rTcm, tcm.getInstance(parentEnt));
+            if (localMatrix) tcm.setTransform(rTcm, localMatrix);
 
-            new Filament.RenderableManager.Builder(1)
+            const builder = new Filament.RenderableManager.Builder(1)
                 .boundingBox(computeBounds(pos))
                 .geometry(0, Filament.RenderableManager$PrimitiveType.TRIANGLES, vb, ib, 0, idx.length)
                 .material(0, mi)
-                .skinning(sb, Math.max(1, jointIds.length))
-                .culling(false)
-                .build(this._engine, rEnt);
+                .culling(false);
+            if (skinned) builder.skinning(sb, Math.max(1, jointIds.length));
+            builder.build(this._engine, rEnt);
 
             rm.setDeformMetadata(rm.getInstance(rEnt), { baseNormals: norm, joints0, weights0 });
-            this._filamentScene.addEntity(rEnt);
+            if (addToScene) this._filamentScene.addEntity(rEnt);
 
             vbs.push(vb);
             ibs.push(ib);
             mis.push(mi);
-            renderEntities.push(rEnt);
+            return rEnt;
+        };
+
+        const meshSpecsFromResourceSet = (resSet) => {
+            if (!resSet?.meshes?.length) return [];
+            const geomById = new Map((resSet.geometries || []).map((g) => [g.id, g]));
+            const matById = new Map((resSet.materials || []).map((m) => [m.id, m]));
+            return resSet.meshes.map((m) => {
+                const g = geomById.get(m.geometry);
+                const mat = matById.get(m.materials?.[0]);
+                const pos = Float32Array.from(g?.attributes?.position?.data || [0, 0, 0, 0.1, 0, 0, 0, 0.1, 0]);
+                const vCount = Math.floor(pos.length / 3);
+                const norm = g?.attributes?.normal?.data
+                    ? Float32Array.from(g.attributes.normal.data)
+                    : new Float32Array(pos.length).fill(0.577);
+                const idx = g?.index?.data
+                    ? Uint32Array.from(g.index.data)
+                    : Uint32Array.from({ length: vCount }, (_, i) => i);
+                const joints0 = g?.attributes?.skinIndex?.data ? Uint16Array.from(g.attributes.skinIndex.data) : null;
+                const weights0 = g?.attributes?.skinWeight?.data ? Float32Array.from(g.attributes.skinWeight.data) : null;
+                const color = Array.isArray(mat?.color) ? mat.color : [0.75, 0.78, 0.84];
+                return {
+                    pos,
+                    norm,
+                    idx,
+                    joints0,
+                    weights0,
+                    baseColor: [color[0], color[1], color[2], Number.isFinite(mat?.opacity) ? mat.opacity : 1],
+                    metallic: Number.isFinite(mat?.metalness) ? mat.metalness : 0.1,
+                    roughness: Number.isFinite(mat?.roughness) ? mat.roughness : 0.65,
+                    skinned: Boolean(m.skin),
+                    localMatrix: Array.isArray(m.localMatrix) && m.localMatrix.length === 16 ? m.localMatrix : null,
+                    visible: m.visible !== false,
+                };
+            });
+        };
+
+        if (Array.isArray(descriptor.meshes) && descriptor.meshes.length > 0) {
+            for (const m of descriptor.meshes) {
+                const pos = Float32Array.from(m.positions || m.attributes?.POSITION || [0, 0, 0, 0.1, 0, 0, 0, 0.1, 0]);
+                const vCount = Math.floor(pos.length / 3);
+                const norm = m.normals || m.attributes?.NORMAL
+                    ? Float32Array.from(m.normals || m.attributes.NORMAL)
+                    : new Float32Array(pos.length).fill(0.577);
+                const idx = m.indices ? Uint32Array.from(m.indices) : Uint32Array.from({ length: vCount }, (_, i) => i);
+                const joints0 = m.joints || m.attributes?.JOINTS_0 ? Uint16Array.from(m.joints || m.attributes.JOINTS_0) : null;
+                const weights0 = m.weights || m.attributes?.WEIGHTS_0 ? Float32Array.from(m.weights || m.attributes.WEIGHTS_0) : null;
+                renderEntities.push(buildMeshHandle({
+                    pos,
+                    norm,
+                    idx,
+                    joints0,
+                    weights0,
+                    baseColor: m.baseColorFactor ?? [0.75, 0.78, 0.84, 1],
+                    metallic: m.metallicFactor ?? 0.1,
+                    roughness: m.roughnessFactor ?? 0.65,
+                    skinned: true,
+                    parentEnt: holderEnt,
+                    localMatrix: null,
+                    addToScene: true,
+                }));
+            }
+        } else if (descriptor.resources?.meshes?.length) {
+            for (const spec of meshSpecsFromResourceSet(descriptor.resources)) {
+                renderEntities.push(buildMeshHandle({
+                    ...spec,
+                    parentEnt: holderEnt,
+                    addToScene: spec.visible,
+                }));
+            }
+        }
+
+        for (const [itemId, itemResources] of Object.entries(descriptor.resources?.items || {})) {
+            const itemRootEnt = em.create();
+            const itemTcm = tcm.create(itemRootEnt);
+            tcm.setParent(itemTcm, tcm.getInstance(holderEnt));
+            tcm.setTransform(itemTcm, IDENTITY_MAT4);
+            itemRootEntities.push(itemRootEnt);
+            const itemRenderEnts = [];
+            for (const spec of meshSpecsFromResourceSet(itemResources)) {
+                itemRenderEnts.push(buildMeshHandle({
+                    ...spec,
+                    skinned: false,
+                    parentEnt: itemRootEnt,
+                    addToScene: false,
+                }));
+            }
+            itemsMap.set(itemId, {
+                itemId,
+                rootEnt: itemRootEnt,
+                renderEntities: itemRenderEnts,
+                localMatrix: [...IDENTITY_MAT4],
+                worldMatrix: [...IDENTITY_MAT4],
+                visible: false,
+                role: null,
+                bone: null,
+                hanimSite: null,
+            });
         }
 
         const skelState = { jointIds, parentJointIds, bindLocalMatrices, inverseBindMatrices, roleMap: rig.roleMap || {} };
@@ -1258,22 +1360,47 @@ export class FilamentRenderAdapter extends RenderAdapter {
             supported: true,
             explicit: true,
             root: rootHandle,
+            items: itemsMap,
             _holderEnt: holderEnt,
             _sb: sb,
             _renderEntities: renderEntities,
+            _itemRootEntities: itemRootEntities,
+            _items: itemsMap,
             _vbs: vbs,
             _ibs: ibs,
             _mis: mis,
             _skelState: skelState,
             _jointWorldByRole: jointWorldByRole,
+            getItemWorldMatrix: (itemId) => {
+                const rec = itemsMap.get(itemId);
+                return rec && rec.visible ? [...rec.worldMatrix] : null;
+            },
+            visibleItemIds: () => [...itemsMap.values()].filter((rec) => rec.visible).map((rec) => rec.itemId).sort(),
             _setVisible: (vis) => {
                 rootHandle.visible = vis;
                 for (const rEnt of renderEntities) {
                     if (vis) this._filamentScene.addEntity(rEnt);
                     else this._filamentScene.remove(rEnt);
                 }
+                for (const rec of itemsMap.values()) {
+                    for (const rEnt of rec.renderEntities) {
+                        if (vis && rec.visible) this._filamentScene.addEntity(rEnt);
+                        else this._filamentScene.remove(rEnt);
+                    }
+                }
             },
             dispose: () => {
+                for (const rec of itemsMap.values()) {
+                    for (const rEnt of rec.renderEntities) {
+                        this._filamentScene.remove(rEnt);
+                        this._engine.destroyEntity(rEnt);
+                        em.destroy(rEnt);
+                    }
+                    this._filamentScene.remove(rec.rootEnt);
+                    this._engine.destroyEntity(rec.rootEnt);
+                    em.destroy(rec.rootEnt);
+                }
+                itemsMap.clear();
                 for (const rEnt of renderEntities) {
                     this._filamentScene.remove(rEnt);
                     this._engine.destroyEntity(rEnt);
@@ -1296,6 +1423,26 @@ export class FilamentRenderAdapter extends RenderAdapter {
     setSkinPose(binding, pose) {
         if (this._disposed) throw new Error("FilamentRenderAdapter is disposed");
         if (!this._skins.has(binding)) throw new Error("Skin binding is retired or belongs to another adapter");
+        const attachments = Array.isArray(pose?.attachments) ? pose.attachments : [];
+        if (attachments.length > 0) {
+            const seen = new Set();
+            for (const spec of attachments) {
+                if (!spec || typeof spec.itemId !== "string" || seen.has(spec.itemId)) {
+                    throw new TypeError("Invalid or duplicate attachment itemId in skin pose");
+                }
+                seen.add(spec.itemId);
+                if (binding._items.size > 0 && !binding._items.has(spec.itemId)) {
+                    throw new TypeError(`Unknown attachment itemId ${spec.itemId} for bound avatar`);
+                }
+                if (spec.frame !== "avatar-holder" || spec.units !== "metres" || spec.matrixOrder !== "column-major") {
+                    throw new TypeError(`Invalid attachment convention for ${spec.itemId}`);
+                }
+                if (!Array.isArray(spec.itemMatrix) || spec.itemMatrix.length !== 16 || !spec.itemMatrix.every(Number.isFinite)
+                    || !Array.isArray(spec.parentMatrix) || spec.parentMatrix.length !== 16 || !spec.parentMatrix.every(Number.isFinite)) {
+                    throw new RangeError(`Attachment ${spec.itemId} contains non-finite matrix values`);
+                }
+            }
+        }
         const { rootMatrix, holderGlobals, paletteF32 } = evaluateSkinningPalette(binding._skelState, pose);
         if (!paletteF32.every(Number.isFinite) || !rootMatrix.every(Number.isFinite)) {
             throw new RangeError("Skin pose contains non-finite matrix values");
@@ -1309,6 +1456,24 @@ export class FilamentRenderAdapter extends RenderAdapter {
             const jIdx = idxById.get(jId);
             if (jIdx !== undefined && holderGlobals[jIdx]) {
                 binding._jointWorldByRole.set(role, multiplyMat4(rootMatrix, holderGlobals[jIdx]));
+            }
+        }
+        for (const rec of binding._items.values()) {
+            rec.visible = false;
+            for (const rEnt of rec.renderEntities) this._filamentScene.remove(rEnt);
+        }
+        for (const spec of attachments) {
+            const rec = binding._items.get(spec.itemId);
+            if (!rec) continue;
+            rec.localMatrix = [...spec.itemMatrix];
+            rec.worldMatrix = multiplyMat4(rootMatrix, spec.itemMatrix);
+            rec.visible = true;
+            rec.role = spec.role ?? null;
+            rec.bone = spec.bone ?? null;
+            rec.hanimSite = spec.hanimSite ? { ...spec.hanimSite } : null;
+            tcm.setTransform(tcm.getInstance(rec.rootEnt), spec.itemMatrix);
+            if (binding.root.visible) {
+                for (const rEnt of rec.renderEntities) this._filamentScene.addEntity(rEnt);
             }
         }
         return true;

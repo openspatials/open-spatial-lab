@@ -17,14 +17,18 @@
 //                                                metres in the avatar's axes
 //   fitWorn(body, reference, item)               Matrix4 of a worn item in the anchor bone's local units; the item
 //                                                scales with the body's head width over the reference body's. A face item
-//                                                (placement.rule 'face') and a back item (placement.anchor 'back') use
-//                                                fitFace and fitBack
-//   WORN_SLOTS, wornSlot(item)                   the worn slots ('head', 'face', 'back') and the one an item takes; items in
-//                                                different slots are worn together
+//                                                (placement.rule 'face'), a back item (placement.anchor 'back') and a
+//                                                chest item (placement.anchor 'chest') use fitFace, fitBack and fitChest
+//   WORN_SLOTS, wornSlot(item)                   the worn slots ('head', 'face', 'back', 'chest') and the one an item takes;
+//                                                items in different slots are worn together
 //   backAnchor(body), backPlane(body, parts)     the back item's anchor role (upperChest, or its parent on a rig without it),
 //                                                and the rearmost face of the named torso parts' boxes in its frame (z, metres)
 //   fitBack(body, item)                          Matrix4 of a back item: its attach point back.clearance_m behind the back's
 //                                                skin (body.measures.back_surface_z_m; the torso boxes' back when unmeasured)
+//   chestAnchor(body), chestPlane(body, parts)   the chest item's anchor role (upperChest, or its parent on a rig without it),
+//                                                and the frontmost face of the named torso parts' boxes in its frame (z, metres)
+//   fitChest(body, item)                         Matrix4 of a chest item (e.g. name badge): placed on the front chest surface
+//                                                from item.chest_fit (placement.mjs chestFit) or chestPlane + clearance_m
 //   fitFace(body, item)                          Matrix4 of a face item from item.face_fit (placement.mjs resolveItem): its
 //                                                origin at the eye height, its rear plane clearance ahead of the face, x scaled
 //   carryAnchor(body, item), carryScale(body, item)  the anchor role a rig has, and the item's scale on this body
@@ -107,10 +111,16 @@ export function bodyOffset(body, offset = {}) {
   return new THREE.Vector3(-part(offset.right), part(offset.up), part(offset.forward));
 }
 
-// Worn slots: a head item (the existing hats, helmets, crowns), a face item (placement.rule 'face': glasses) and a back
-// item (placement.anchor 'back': a backpack). One item per slot; equipment.mjs keeps the head slot as Equipment.worn.
-export const WORN_SLOTS = ['head', 'face', 'back'];
-export const wornSlot = (item) => (item.placement?.anchor === 'back' ? 'back' : item.placement?.rule === 'face' ? 'face' : 'head');
+// Worn slots: a head item (the existing hats, helmets, crowns), a face item (placement.rule 'face': glasses), a back
+// item (placement.anchor 'back': a backpack) and a chest item (placement.anchor 'chest': a name badge). One item per
+// slot; equipment.mjs keeps the head slot as Equipment.worn.
+export const WORN_SLOTS = ['head', 'face', 'back', 'chest'];
+export const wornSlot = (item) => (
+  item.placement?.anchor === 'back' ? 'back'
+    : item.placement?.anchor === 'chest' ? 'chest'
+      : item.placement?.rule === 'face' ? 'face'
+        : 'head'
+);
 
 // A back item (rule B of the airport items review, 2026-11-17). Anchor: upperChest, or its parent on a rig without it. The
 // back plane is the most rearward skin over the item's back panel, measured on the rest mesh in the anchor's rest-aligned
@@ -142,6 +152,35 @@ export function fitBack(body, item) {
   return boneUnits(body, role).multiply(new THREE.Matrix4().compose(p, q, new THREE.Vector3(s, s, s)));
 }
 
+// A chest item (e.g. name badge, worn on the front upper chest). Anchor: upperChest, or its parent on a rig without it.
+// item.chest_fit { x_m, y_m, origin_z_m } comes from placement.mjs chestFit (front rays on the avatar's rest mesh over
+// the badge footprint in the anchor's rest-aligned frame); when absent, falls back to bodyOffset + chestPlane so the
+// item's rearmost plane (placement.chest.rear_z_m, default 0) clears the front chest by placement.chest.clearance_m.
+export function chestAnchor(body) { return carryAnchor(body, { placement: { anchor: 'upperChest' } }); }
+export function chestPlane(body, parts = ['upperChest', 'chest']) {
+  const anchor = body.rest_pose[body.roles[chestAnchor(body)]];
+  const vols = parts.map((r) => body.volumes.torso_parts[r]).filter((v) => v?.max_m && body.roles[v.origin_role]);
+  return Math.max(...vols.map((v) => body.rest_pose[body.roles[v.origin_role]].position_m[2] + v.max_m[2])) - anchor.position_m[2];
+}
+export function fitChest(body, item) {
+  const place = item.placement, chest = place.chest || {}, fit = item.chest_fit;
+  const role = chestAnchor(body);
+  const restQ = new THREE.Quaternion().fromArray(body.rest_pose[body.roles[role]].rotation);
+  const s = item.scale_m_per_unit ?? item.scale ?? 1;
+  const itemQ = new THREE.Quaternion().fromArray(place.rotation || [0, 0, 0, 1]);
+  const off = bodyOffset(body, place.offset);
+  const x = Number.isFinite(fit?.x_m) ? fit.x_m : off.x;
+  const y = Number.isFinite(fit?.y_m) ? fit.y_m : off.y;
+  const z = Number.isFinite(fit?.origin_z_m)
+    ? fit.origin_z_m
+    : (body.measures.chest_surface_z_m ?? chestPlane(body, chest.parts)) + (chest.clearance_m ?? 0.002) - (chest.rear_z_m ?? 0) * s;
+  const at = new THREE.Vector3(x, y, z);
+  const origin = at.sub(V(place.attach_point || [0, 0, 0]).multiplyScalar(s).applyQuaternion(itemQ));
+  const p = origin.applyQuaternion(restQ.clone().invert());
+  const q = restQ.clone().invert().multiply(itemQ);
+  return boneUnits(body, role).multiply(new THREE.Matrix4().compose(p, q, new THREE.Vector3(s, s, s)));
+}
+
 // A face item (rule "face" of the airport items review): real size in y and z, scaled across (x) so its temple arms clear the
 // head. item.face_fit { eye_y_m, origin_z_m, scale_x } comes from placement.mjs faceFit (rays on the avatar's rest mesh, head
 // joint frame with the avatar's axes): the origin at the eye height and that far forward, which puts the frame's rear surface
@@ -162,6 +201,7 @@ export function fitFace(body, item) {
 export function fitWorn(body, reference, item) {
   const place = item.placement;
   if (place.anchor === 'back') return fitBack(body, item);
+  if (place.anchor === 'chest') return fitChest(body, item);
   if (place.rule === 'face') return fitFace(body, item);
   const node = body.rest_pose[body.roles[place.anchor]];
   const restQ = new THREE.Quaternion().fromArray(node.rotation);

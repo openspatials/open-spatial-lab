@@ -18,6 +18,7 @@ import { HumanoidProvider } from "./humanoid-provider.mjs";
 // THREE/VRM-specific code into the X3DOM path for three constants.
 const ATTACHMENT_ANCHOR_PRESETS = Object.freeze({
     head: [0, 1.55, 0.12],
+    upperChest: [0, 1.22, 0.18],
     leftHand: [-0.42, 0.82, 0.18],
     rightHand: [0.42, 0.82, 0.18],
 });
@@ -78,7 +79,10 @@ export class X3domGltfHumanoidProvider extends HumanoidProvider {
         // removing it from the DOM — see disposeNode's own comment), so introducing a second
         // Transform node here to hold this scale would leak an orphaned, never-disposed node on
         // every re-equip cycle.
-        this._adapter.multiplyScale(node, EQUIPMENT_ASSET_SCALE);
+        // Only legacy equip-*.glb assets are authored 5x oversized; 1:1 metre catalog items
+        // (such as airport glasses, backpack, tablet, and name badge) keep unit scale.
+        if (/\/equip-[^/]+\.glb(?:[?#]|$)/i.test(String(url || "")))
+            this._adapter.multiplyScale(node, EQUIPMENT_ASSET_SCALE);
         this._adapter.add(anchor, node);
         return { itemHandle: node, ready: ready.then(() => node) };
     }

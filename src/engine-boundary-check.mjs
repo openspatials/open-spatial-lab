@@ -172,7 +172,7 @@ const CLIPS = "process/clips";
 // files (fitting/holds.mjs and mannequin/web/avatar/equipment.mjs); it is allowed by name only, as in rule 11.
 const ITEMS = "process/items";
 const ITEM_FILES = ["process/items/holds.mjs", "process/items/placement.mjs"];
-const ITEM_NAMES = ["fitHold", "fitWorn", "fitFace", "fitBack", "heldPlacement", "itemRecord"];
+const ITEM_NAMES = ["fitHold", "fitWorn", "fitFace", "fitBack", "fitChest", "heldPlacement", "itemRecord"];
 const ITEM_FROZEN = ["web/vendor/avatar-evaluator-v1/fitting/holds.mjs", "web/vendor/avatar-evaluator-v1/mannequin/web/avatar/equipment.mjs"];
 // A definition: a function declaration, or a const/let/var bound to that one name (not a destructured forward or re-export).
 const definesOf = (text) => new Set([
@@ -421,7 +421,7 @@ const RULES = {
         return [...importsOf(text), ...requiresOf(text), ...resolvesOf(text)].filter((s) => LOADER.test(s) || LOADER.test(target(f, s)))
             .map((s) => `${f}: imports ${s}`);
     }),
-    "14 item placement exists once: no other file defines fitHold, fitWorn, fitFace, fitBack, heldPlacement or itemRecord": (read) => {
+    "14 item placement exists once: no other file defines fitHold, fitWorn, fitFace, fitBack, fitChest, heldPlacement or itemRecord": (read) => {
         const present = ITEM_FILES.filter((f) => existsSync(join(ENGINE, f)));
         if (present.length < ITEM_FILES.length) return ITEM_FILES.filter((f) => !present.includes(f)).map((f) => `${f}: missing`);
         const others = [...engineFiles().filter((f) => !ITEM_FILES.includes(f)), ...codeFiles().filter((f) => !ITEM_FROZEN.includes(f) && f !== "src/engine-boundary-check.mjs")];
@@ -1136,6 +1136,7 @@ const FAULTS = rootAt > 0 ? [] : [
     { rule: RULE_14, edit: { "web/avatar/runtime/fitting/holds.mjs": readFileSync(join(ENGINE, "process/items/holds.mjs"), "utf8") } },
     { rule: RULE_14, edit: { "web/avatar/runtime/equipment.mjs": `${readFileSync(join(CODE, "web/avatar/runtime/equipment.mjs"), "utf8")}\nfunction itemRecord() {}` } },
     { rule: RULE_14, edit: { "scene/check.mjs": `${readFileSync(join(ENGINE, "scene/check.mjs"), "utf8")}\nexport const fitFace = () => null;` } },
+    { rule: RULE_14, edit: { "scene/check.mjs": `${readFileSync(join(ENGINE, "scene/check.mjs"), "utf8")}\nexport const fitChest = () => null;` } },
     { rule: RULE_15, edit: append("process/items/placement.mjs", "import { SolverStack } from '../../../../../web/avatar/runtime/fitting/solvers.mjs';") },
     { rule: RULE_16, edit: append("process/rig/rig.mjs", "import { backAnchor } from '../items/holds.mjs';") },
     { rule: RULE_17, edit: append("process/body/body-details.mjs", "import { itemRecord } from '../items/placement.mjs';") },

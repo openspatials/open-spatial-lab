@@ -20,14 +20,17 @@
 //   attachmentDefinition(item)        the item's catalog attachment (osl-equipment-attachment/1), from its measured fit
 //   gripPose(library, grip)           { bone: Quaternion } of the holding hand's finger keys at grip.time in grip.clip
 //   resolveItem(library, item)        the item as this body wears it: a face item (placement.rule 'face') gets face_fit
-//                                     from faceFit; any other item is returned as it is
+//                                     from faceFit and a chest item (placement.anchor 'chest') gets chest_fit from chestFit;
+//                                     any other item is returned as it is
 //   faceFit(library, item)            a face item on this body: { eye_y_m, eye_source, origin_z_m, scale_x, arm_half_m,
 //                                     under_meshes } from body.face and rays on the rest mesh (head joint frame, the
 //                                     avatar's axes); eye_y_m null when the body has no eye height
+//   chestFit(library, item)           a chest item on this body: { x_m, y_m, surface_z_m, origin_z_m, clearance_m, hits }
+//                                     from rays on the rest mesh over the badge footprint (upperChest rest-aligned frame)
 //   heldPlacement(library, item)      { matrix (item root local to the hand bone, or to the anchor bone for a carried
 //                                     item), centre (the hollow in the hand bone's units; null when carried), axes, pose }
 //   SLOTS, slotOf(item)               'held', and one slot per worn place: 'worn' (head; the name the checks and the page
-//                                     read), 'face', 'back' (holds.mjs wornSlot)
+//                                     read), 'face', 'back', 'chest' (holds.mjs wornSlot)
 //   itemRecord(library, items, item)  the portal record: { itemId, assetUri, mode, attachmentPoint, localTransform }; a face
 //                                     item must be resolved first (resolveItem)
 //   headVolume(library)               box around the head's mesh vertices, in the head bone's frame (proof check E5)
@@ -44,7 +47,7 @@
 // No DOM use: browser and Node.
 
 import * as THREE from 'three';
-import { fitHold, fitWorn, fitCarried, fitContacts, carryFrame, carryAnchor, bodyOffset, hollowInBone, gripKey, reachRefusal, backAnchor, wornSlot } from './holds.mjs';
+import { fitHold, fitWorn, fitCarried, fitContacts, carryFrame, carryAnchor, bodyOffset, hollowInBone, gripKey, reachRefusal, backAnchor, chestAnchor, chestPlane, wornSlot } from './holds.mjs';
 import { ROLE_TABLES, SIDES, sideName, fingerRoles, EQUIPMENT_SITES } from '../rig/roles.mjs';
 import { trianglesOf, rayHits } from '../mesh/mesh-math.mjs';
 
@@ -100,10 +103,21 @@ export function refusalOf(library, item) {
 // One attachment definition, derived from the existing measured fit. The catalog merge tool and loader use this
 // same function; generated catalog data cannot silently replace the evaluator's grip or body-relative placement.
 export function attachmentDefinition(item) {
-  const role = item.mode === 'worn' ? item.placement?.anchor : `${sideName(item.hand)}Hand`;
+  let role;
+  if (item.mode === 'worn') {
+    const anchor = item.placement?.anchor;
+    role = anchor === 'back' || anchor === 'chest' ? 'upperChest' : anchor;
+  } else if (item.hands === 2) {
+    role = item.placement?.anchor;
+  } else {
+    role = `${sideName(item.hand)}Hand`;
+  }
   const site = EQUIPMENT_SITES[role];
-  if (!site || !item.placement || (item.mode === 'held' &&
-    (!['l', 'r'].includes(item.hand) || item.hands !== 1 || !item.contacts?.[item.hand] || !item.grip?.clip || !item.stance))) {
+  const badOneHand = item.mode === 'held' && item.hands !== 2 &&
+    (!['l', 'r'].includes(item.hand) || item.hands !== 1 || !item.contacts?.[item.hand] || !item.grip?.clip || !item.stance);
+  const badTwoHand = item.mode === 'held' && item.hands === 2 &&
+    (!item.contacts?.l || !item.contacts?.r || !item.grip?.clip || !item.stance);
+  if (!site || !item.placement || badOneHand || badTwoHand) {
     throw new Error(`item ${item.id}: missing or incompatible attachment`);
   }
   const fields = ['mode', 'hands', 'hand', 'stance', 'grip', 'contacts', 'placement', 'scale', 'scale_m_per_unit'];
@@ -142,14 +156,20 @@ export function gripPose(library, grip) {
   return out;
 }
 
-// A face item (placement.rule 'face') as this body wears it: the item with face_fit from faceFit, once per library. Every
-// other item is returned as it is.
+// A face item (placement.rule 'face') or chest item (placement.anchor 'chest') as this body wears it: resolved once per
+// library with face_fit / chest_fit from rest-mesh rays. Every other item is returned as it is.
 const resolved = new WeakMap();
 export function resolveItem(library, item) {
   if (item?.placement?.rule === 'face' && !item.face_fit) {
     if (!resolved.has(library)) resolved.set(library, new Map());
     const cache = resolved.get(library);
     if (!cache.has(item)) cache.set(item, { ...item, face_fit: faceFit(library, item) });
+    return cache.get(item);
+  }
+  if (item?.placement?.anchor === 'chest' && !item.chest_fit) {
+    if (!resolved.has(library)) resolved.set(library, new Map());
+    const cache = resolved.get(library);
+    if (!cache.has(item)) cache.set(item, { ...item, chest_fit: chestFit(library, item) });
     return cache.get(item);
   }
   return item;
@@ -208,6 +228,46 @@ export function faceFit(library, item) {
   const under = library._restMeshTris.filter((m) => !own.has(m)).map((m) => m.name);
   const r4 = (v) => Math.round(v * 1e4) / 1e4;
   return { eye_y_m: eye, eye_source: body.face.eye_source, origin_z_m: r4(got.origin), scale_x: r4(got.sx), arm_half_m: r4(got.half), under_meshes: under };
+}
+
+// Chest item placement on the rest mesh in the upperChest joint's frame (avatar axes): casts front-to-back rays over
+// the item's footprint around bodyOffset(body, placement.offset) so its rearmost plane sits clearance_m ahead of the
+// front-most torso skin under the item. Falls back to chestPlane when no ray hits.
+export function chestFit(library, item) {
+  const { body } = library, place = item.placement, chest = place.chest || {};
+  const role = chestAnchor(body);
+  const anchorPos = body.rest_pose[body.roles[role]].position_m;
+  const s = item.scale_m_per_unit ?? item.scale ?? 1;
+  const off = bodyOffset(body, place.offset);
+  const halfW = (item.size_m?.[0] ?? 0.09) / 2;
+  const halfH = (item.size_m?.[1] ?? 0.062) / 2;
+  const clearance = chest.clearance_m ?? 0.002;
+  const rearZ = (chest.rear_z_m ?? 0) * s;
+  const tris = library.template ? restTriangles(library) : null;
+  let surfaceZ = -Infinity, hits = 0;
+  if (tris && tris.length) {
+    const STEP = 0.005;
+    for (let dx = -halfW; dx <= halfW + 1e-9; dx += STEP) {
+      for (let dy = -halfH; dy <= halfH + 1e-9; dy += STEP) {
+        const h = rayHits([anchorPos[0] + off.x + dx, anchorPos[1] + off.y + dy, anchorPos[2] + 2], [0, 0, -1], tris);
+        if (Number.isFinite(h.nearest)) {
+          surfaceZ = Math.max(surfaceZ, 2 - h.nearest);
+          hits += 1;
+        }
+      }
+    }
+  }
+  if (!Number.isFinite(surfaceZ)) surfaceZ = body.measures.chest_surface_z_m ?? chestPlane(body, chest.parts);
+  const r4 = (v) => Math.round(v * 1e4) / 1e4;
+  return {
+    role,
+    x_m: r4(off.x),
+    y_m: r4(off.y),
+    surface_z_m: r4(surfaceZ),
+    origin_z_m: r4(surfaceZ + clearance - rearZ),
+    clearance_m: clearance,
+    hits,
+  };
 }
 
 const placements = new WeakMap();
@@ -278,12 +338,17 @@ const decompose = (m) => {
 };
 
 // The role an item hangs from: the lab's attachment point names are the same VRM names.
-const attachRole = (library, item) => (item.mode === 'worn' ? (item.placement.anchor === 'back' ? backAnchor(library.body) : item.placement.anchor)
-  : item.hands === 2 ? carryAnchor(library.body, item) : `${sideName(item.hand)}Hand`);
+const attachRole = (library, item) => (
+  item.mode === 'worn'
+    ? (item.placement.anchor === 'back' ? backAnchor(library.body)
+      : item.placement.anchor === 'chest' ? chestAnchor(library.body)
+        : item.placement.anchor)
+    : item.hands === 2 ? carryAnchor(library.body, item) : `${sideName(item.hand)}Hand`
+);
 
 // Slots: one held item, and one worn item per worn place (the head slot keeps its old name 'worn').
-export const SLOTS = ['held', 'worn', 'face', 'back'];
-export const slotOf = (item) => (item.mode !== 'worn' ? 'held' : { head: 'worn', face: 'face', back: 'back' }[wornSlot(item)]);
+export const SLOTS = ['held', 'worn', 'face', 'back', 'chest'];
+export const slotOf = (item) => (item.mode !== 'worn' ? 'held' : { head: 'worn', face: 'face', back: 'back', chest: 'chest' }[wornSlot(item)]);
 export function itemRecord(library, items, item) {
   const m = item.mode === 'worn' ? fitWorn(library.body, library.sourceBody || library.body, item) : heldPlacement(library, item).matrix;
   return { itemId: item.id, assetUri: items.assetUri(item), mode: item.mode, attachmentPoint: attachRole(library, item), localTransform: decompose(m),

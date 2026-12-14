@@ -358,6 +358,41 @@
           }
         }
       }
+    },
+    {
+      "id": "hat",
+      "kind": "hat",
+      "label": "Wide-brim explorer hat",
+      "file": "../../equip-hat.glb",
+      "mode": "worn",
+      "bone": "Head",
+      "size_m": [
+        1.72,
+        0.8,
+        1.7
+      ],
+      "hands": 0,
+      "placement": {
+        "anchor": "head",
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "attach_point": [
+          0,
+          0.5,
+          0
+        ],
+        "head_surface": {
+          "crown_span": [
+            0.84,
+            0.84
+          ],
+          "clearance_m": 0.003
+        }
+      }
     }
   ]
 }

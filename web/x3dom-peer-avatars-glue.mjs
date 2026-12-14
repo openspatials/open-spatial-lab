@@ -75,13 +75,14 @@ export function createX3domPeerAvatarsGlue({ adapter, liveAdapter, avatarUrl, lo
     }
 
     async function equipPeerItem(entry, item) {
-        const previous = entry.equippedHandles[item.attachmentPoint];
+        const slotKey = item.slot || item.attachmentPoint;
+        const previous = entry.equippedHandles[slotKey];
         if (previous) {
             try {
                 provider.detachItem(previous);
             }
             catch { /* best-effort */ }
-            delete entry.equippedHandles[item.attachmentPoint];
+            delete entry.equippedHandles[slotKey];
         }
         let attached;
         try {
@@ -95,8 +96,8 @@ export function createX3domPeerAvatarsGlue({ adapter, liveAdapter, avatarUrl, lo
             log(`[x3dom-peer-avatars] attachItem failed (pool likely exhausted): ${err && err.message}`);
             return;
         }
-        entry.equippedHandles[item.attachmentPoint] = attached.itemHandle;
-        entry.equippedIds[item.attachmentPoint] = item.itemId;
+        entry.equippedHandles[slotKey] = attached.itemHandle;
+        entry.equippedIds[slotKey] = item.itemId;
         try {
             await attached.ready;
         }
@@ -111,7 +112,8 @@ export function createX3domPeerAvatarsGlue({ adapter, liveAdapter, avatarUrl, lo
         for (const item of equippedItems) {
             if (!item || !item.attachmentPoint || !item.itemId || !item.assetUri)
                 continue;
-            if (entry.equippedIds[item.attachmentPoint] === item.itemId)
+            const slotKey = item.slot || item.attachmentPoint;
+            if (entry.equippedIds[slotKey] === item.itemId)
                 continue;
             void equipPeerItem(entry, item);
         }

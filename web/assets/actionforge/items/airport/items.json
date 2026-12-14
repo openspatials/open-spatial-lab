@@ -1,6 +1,6 @@
 {
  "schema": "osl-avatars-items/1",
- "note": "Airport items: glasses on the face slot (placement.rule face; frame: the GLB's rear surface in 5 mm bands across half its width, [x_from, x_to, y_low, y_high, rear_z]; arm: the temple arms, where inner_half_m is the least half-width between the arms' inner faces behind the hinge's bend, over the back half of the tested length z, y the arms' height band and z [front, back] the length the fit rule tests; size_m: the model's box, arms included. src/item-face-arm-check.mjs compares these with the GLB) and a backpack on the back slot (placement.anchor back). Not in the Lab's item menu yet: catalog-attachments.json has no entries, so there are no production keys.",
+ "note": "Airport items promoted into the shared lab catalog: glasses on the face slot (placement.rule face; frame: the GLB's rear surface in 5 mm bands across half its width, [x_from, x_to, y_low, y_high, rear_z]; arm: the temple arms, where inner_half_m is the least half-width between the arms' inner faces behind the hinge's bend, over the back half of the tested length z, y the arms' height band and z [front, back] the length the fit rule tests; size_m: the model's box, arms included. src/item-face-arm-check.mjs compares these with the GLB), backpack on the back slot (placement.anchor back), two-handed tablet carried on upperChest (hands 2, placement.contact_on_hand palm), and name_badge worn on the chest anchor (placement.anchor chest, rear clearance >= 2 mm). Production keys live in catalog-attachments.json, generated from assets.json.",
  "keys": [],
  "items": [
   {
@@ -184,6 +184,144 @@
      ],
      "clearance_m": 0.01
     }
+   }
+  },
+  {
+   "id": "tablet",
+   "kind": "tablet",
+   "label": "Tablet",
+   "file": "tablet.glb",
+   "mode": "held",
+   "hand": "r",
+   "stance": "walk_carry_loop",
+   "grip": {
+    "clip": "walk_carry_loop",
+    "time": 0
+   },
+   "scale": 1,
+   "size_m": [
+    0.26,
+    0.1734,
+    0.0159
+   ],
+   "hands": 2,
+   "contacts": {
+    "l": {
+     "point": [
+      -0.13,
+      0,
+      0
+     ],
+     "grip_axis": [
+      0,
+      1,
+      0
+     ],
+     "forward_axis": [
+      0,
+      0,
+      -1
+     ]
+    },
+    "r": {
+     "point": [
+      0.13,
+      0,
+      0
+     ],
+     "grip_axis": [
+      0,
+      1,
+      0
+     ],
+     "forward_axis": [
+      0,
+      0,
+      -1
+     ]
+    }
+   },
+   "placement": {
+    "anchor": "upperChest",
+    "contact_on_hand": "palm",
+    "rotation": [
+     0,
+     0.887011,
+     0.461749,
+     0
+    ],
+    "clear_of_torso_m": 0.17,
+    "offset": {
+     "up": {
+      "measure": "torso_height_m",
+      "factor": -0.10484
+     }
+    }
+   }
+  },
+  {
+   "id": "name_badge",
+   "kind": "badge",
+   "label": "Name badge",
+   "file": "badge.glb",
+   "mode": "worn",
+   "bone": "spine_03",
+   "hands": 0,
+   "scale": 1,
+   "scale_m_per_unit": 1,
+   "size_m": [
+    0.09,
+    0.062,
+    0.004
+   ],
+   "placement": {
+    "anchor": "chest",
+    "side": "l",
+    "rotation": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "attach_point": [
+     0,
+     0,
+     0
+    ],
+    "offset": {
+     "right": {
+      "measure": "torso_width_m",
+      "factor": -0.22
+     },
+     "up": {
+      "measure": "torso_height_m",
+      "factor": 0.04
+     }
+    },
+    "chest": {
+     "parts": [
+      "upperChest",
+      "chest"
+     ],
+     "clearance_m": 0.002,
+     "rear_z_m": -0.0025
+    }
+   },
+   "identity": {
+    "face_material": "badge_face",
+    "face_texture": "badge-face.png",
+    "name_area_uv": [
+     0.06,
+     0.6,
+     0.94,
+     0.74
+    ],
+    "second_line_uv": [
+     0.06,
+     0.12,
+     0.94,
+     0.55
+    ]
    }
   }
  ]

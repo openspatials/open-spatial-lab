@@ -8,7 +8,7 @@
 //
 // Public API
 //   GROUPS, groupOf, subClip, splitClip, canEquip, canHold, refusalOf, attachmentDefinition, gripPose, resolveItem, faceFit,
-//   heldPlacement, SLOTS, slotOf, itemRecord, headVolume
+//   chestFit, heldPlacement, SLOTS, slotOf, itemRecord, headVolume
 //                                     item placement, re-exported from process/items/placement.mjs (its header says what
 //                                     each does)
 //   STANCE_FADE_S                     re-exported from fitting/solvers.mjs
@@ -35,7 +35,7 @@ import { sideName, fingerRoles, EQUIPMENT_SITES } from './fitting/roles.mjs';
 import { STANCE_FADE_S } from './fitting/solvers.mjs';
 
 const placementFile = "../process/items/placement.mjs";
-export const { GROUPS, groupOf, subClip, splitClip, canEquip, canHold, refusalOf, attachmentDefinition, gripPose, resolveItem, faceFit, heldPlacement, SLOTS, slotOf, itemRecord, headVolume } = await import(new URL(placementFile, import.meta.resolve("#scene-manager")).href);
+export const { GROUPS, groupOf, subClip, splitClip, canEquip, canHold, refusalOf, attachmentDefinition, gripPose, resolveItem, faceFit, chestFit, heldPlacement, SLOTS, slotOf, itemRecord, headVolume } = await import(new URL(placementFile, import.meta.resolve("#scene-manager")).href);
 const WORN_KEYS = SLOTS.slice(1);
 
 export { STANCE_FADE_S };

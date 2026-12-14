@@ -14,16 +14,18 @@
 //                             finds them)
 //   attach_point (head item)  the model's bottom centre (holds.mjs fitWorn: "the item's attach point (its bottom centre)")
 // Not taken from a model, and said so in the output: a face item's arm.z[0] (where the tested length starts is a choice),
-// held items' grip and contact points (chosen on the model, not marked in it), a back item's attach_point, and the Lab menu's
-// equip-catalog.json (it states only localTransform). Each measure kind has one planted fault.
+// held items' grip and contact points (chosen on the model, not marked in it), and a back item's attach_point.
+// Standalone hand-maintained web/assets/equip-catalog.json is retired (replaced by SHARED_CATALOG_ITEMS from assets.json).
+// Each measure kind has one planted fault.
 //   node src/item-face-arm-check.mjs [--list]      --list: print every measure, stated and taken from the model
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { nodeChecks } from "../tools/behavior/node-checks.mjs";
 import { readGlb, readAccessor, pieces, isLens } from "../tools/items/glasses-lenses.mjs";
+import { SHARED_CATALOG_ITEMS } from "../web/shared-catalog-items.mjs";
 
 const WEB = new URL("../web/", import.meta.url);
 const CATALOGS = ["assets/actionforge/items/items.json", "assets/actionforge/items/airport/items.json"];
-const MENU = "assets/equip-catalog.json";
+const RETIRED_MENU = "assets/equip-catalog.json";
 const TOLERANCE_M = 0.002;
 const LIST = process.argv.includes("--list");
 
@@ -102,6 +104,9 @@ for (const item of items) {
       add(item, "lens-centre", "attach_point x (middle of the lenses)", at[0] * u, ((centres[0][0] + centres[1][0]) / 2) * u);
       add(item, "lens-centre", "attach_point y (middle of the lenses)", at[1] * u, ((centres[0][1] + centres[1][1]) / 2) * u);
     }
+  } else if (place.anchor === "chest") {
+    if (Number.isFinite(place.chest?.rear_z_m)) add(item, "chest-rear", "placement.chest.rear_z_m (model back z)", place.chest.rear_z_m * u, all.min[2] * u);
+    else cannot(item, "chest-rear", "placement.chest.rear_z_m", "no rear_z_m stated on chest item");
   } else if (item.mode === "worn" && place.anchor !== "back" && place.attach_point) {
     const at = place.attach_point;
     add(item, "attach-point", "attach_point x (bottom centre)", at[0] * u, ((all.min[0] + all.max[0]) / 2) * u);
@@ -110,7 +115,7 @@ for (const item of items) {
   } else if (place.anchor === "back") cannot(item, "attach-point", "attach_point", "a back item's attach point is its back panel's chosen point; no rule fixes it on the model");
   if (item.mode === "held") cannot(item, "grip", "grip_point, contacts", "a grip or contact point is chosen on the model, not marked in it");
 }
-for (const entry of readJson(MENU).items ?? []) measures.push({ item: entry.itemId, kind: "menu", name: "localTransform", why: "the Lab menu states only where the item sits (localTransform), not a measure of its model" });
+const retiredMenuExists = existsSync(new URL(RETIRED_MENU, WEB));
 
 const off = (m) => Math.abs(m.stated - m.model);
 if (LIST) for (const m of measures) console.log(m.why ? `  ${m.item}  ${m.name}: not from the model: ${m.why}` : `  ${m.item}  ${m.name}: stated ${m.stated} m, model ${m.model} m, ${(off(m) * 1000).toFixed(1)} mm${off(m) > TOLERANCE_M ? "  OVER" : ""}`);
@@ -124,6 +129,7 @@ const KINDS = {
   frame: "A face item's frame bands (face.frame) are its frame's height and rear surface within 2 mm",
   "lens-centre": "A face item's eye point (attach_point) is the middle of its two lenses within 2 mm",
   "attach-point": "A head item's attach point is its model's bottom centre within 2 mm",
+  "chest-rear": "A chest item's rear plane (placement.chest.rear_z_m) matches its model's rearmost z within 2 mm",
 };
 for (const [kind, says] of Object.entries(KINDS)) {
   await check(kind, says, () => {
@@ -133,6 +139,12 @@ for (const [kind, says] of Object.entries(KINDS)) {
     if (wrong.length) throw new Error(wrong.map((m) => `${m.item} ${m.name}: stated ${m.stated} m, the model gives ${m.model} m (${(off(m) * 1000).toFixed(1)} mm apart)`).join("; "));
   });
 }
+await check("retired-menu", "Standalone hand-maintained equip-catalog.json is retired and SHARED_CATALOG_ITEMS covers all catalog models", () => {
+  if (retiredMenuExists) throw new Error(`retired file still exists: web/${RETIRED_MENU}`);
+  if (SHARED_CATALOG_ITEMS.length < items.length) {
+    throw new Error(`SHARED_CATALOG_ITEMS has ${SHARED_CATALOG_ITEMS.length} entries, fewer than ${items.length} catalog items`);
+  }
+});
 console.log(`${measures.filter((m) => !m.why).length} measures taken from ${new Set(measures.filter((m) => !m.why).map((m) => m.item)).size} models; ${measures.filter((m) => m.why).length} stated values not taken from a model (--list names them)`);
 
 const plant = (statement, name, wrong) => ({ statement, name, expect: new RegExp(wrong.expect), edits: [{ file: "src/item-face-arm-check.mjs", find: "  return items; // the catalogs as read", replace: `  ${wrong.code}\n  return items;` }] });
@@ -147,5 +159,7 @@ await finish({
     plant("frame", "one frame band's rear surface 4 mm too far back", { code: `${glasses}.placement.face.frame[3][4] -= 0.004;`, expect: "glasses face.frame\\[3\\] rear_z" }),
     plant("lens-centre", "the glasses' eye point 4 mm above the lenses", { code: `${glasses}.placement.attach_point = [0, 0.004, 0];`, expect: "glasses attach_point y" }),
     plant("attach-point", "the crown's attach point 0.1 units off its bottom centre", { code: "items.find((i) => i.id === \"crown\").placement.attach_point = [0.1, 0.6, 0];", expect: "crown attach_point x" }),
+    plant("chest-rear", "the name badge's rear_z_m 4 mm too far forward", { code: "items.find((i) => i.id === \"name_badge\").placement.chest.rear_z_m += 0.004;", expect: "name_badge placement.chest.rear_z_m" }),
+    { statement: "retired-menu", name: "retired equip-catalog.json treated as still present", expect: /retired file still exists/, edits: [{ file: "src/item-face-arm-check.mjs", find: "const retiredMenuExists = existsSync(new URL(RETIRED_MENU, WEB));", replace: "const retiredMenuExists = true;" }] },
   ],
 });
