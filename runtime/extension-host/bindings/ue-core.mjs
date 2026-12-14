@@ -1,4 +1,4 @@
-// The ue-core/0 binding of ue:host@0.3.0 (which also serves ue:host@0.1.0 and 0.2.0 guests): the single import
+// The ue-core/0 binding of ue:host@0.4.0 (which also serves ue:host@0.1.0, 0.2.0 and 0.3.0 guests): the single import
 // ue.call (i32 offset, i32 size) -> i64.
 //
 // Every call is a packet in the extension's own memory: an 8-byte little-endian header (subsystem u16, method u16,
@@ -34,9 +34,9 @@ import { fetchToken, placementKey } from "../capabilities.mjs";
 import { readPath, splitPath } from "./rp1-sneeze-call.mjs";
 
 export const NAME = "ue-core/0";
-export const INTERFACE = "ue:host@0.3.0";
+export const INTERFACE = "ue:host@0.4.0";
 /** Every interface version this binding serves: each only adds to the one before. */
-export const INTERFACES = Object.freeze(["ue:host@0.1.0", "ue:host@0.2.0", "ue:host@0.3.0"]);
+export const INTERFACES = Object.freeze(["ue:host@0.1.0", "ue:host@0.2.0", "ue:host@0.3.0", "ue:host@0.4.0"]);
 /** The imports this binding defines: module name -> field names. */
 export const IMPORTS = Object.freeze({ ue: Object.freeze(["call"]) });
 
@@ -51,6 +51,10 @@ export const STORAGE_PREFIX = "ue-storage:";
 export const PANEL_SIZES = Object.freeze(["card", "full"]);
 /** At most this many ui.panel-set calls per second per attachment; more return -5. */
 export const PANEL_SETS_PER_SECOND = 4;
+/** At most this many ui.widget-push calls per second per attachment; more return -5. */
+export const WIDGET_PUSHES_PER_SECOND = 30;
+/** Largest UTF-8 JSON payload for one ui.widget-push call. */
+export const WIDGET_PUSH_MAX_BYTES = 64 * 1024;
 export const FETCH_METHODS = Object.freeze(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
 /** The response headers a fetch result passes on; every other header is dropped. */
 export const SAFE_RESPONSE_HEADERS = Object.freeze(["content-type", "content-length", "etag", "last-modified", "cache-control"]);
@@ -268,6 +272,22 @@ export function createImports(host) {
       const attachment = current();
       host.emit({ kind: "panel-close", attachment, size: panelSize(args) });
     },
+    "ui.widget-push": (args, entry) => {
+      const attachment = current();
+      const topic = text(args, "topic");
+      if (!topic || topic.length > 128) throw new BadPayload("topic must be a non-empty string up to 128 characters");
+      const raw = text(args, "payload");
+      if (utf8Bytes(raw) > WIDGET_PUSH_MAX_BYTES) throw new BadPayload(`payload exceeds ${WIDGET_PUSH_MAX_BYTES} bytes`);
+      let payload;
+      try { payload = JSON.parse(raw); } catch { throw new BadPayload("payload must be valid JSON text"); }
+      const now = globalThis.performance.now();
+      const times = state.attachments.get(attachment).widgetPushTimes.filter((at) => now - at < 1000);
+      state.attachments.get(attachment).widgetPushTimes = times;
+      if (times.length >= WIDGET_PUSHES_PER_SECOND) return host.refuse(entry.token, entry.wit, UE_ERRORS.BUDGET);
+      times.push(now);
+      host.emit({ kind: "widget-push", attachment, topic, payload });
+      return 0n;
+    },
   };
   const panelSize = (args) => {
     const size = text(args, "size");
@@ -371,7 +391,7 @@ export const lifecycle = Object.freeze({
   open(context, { index, declaration, attachment, storage }) {
     const { exports, host, record } = context;
     const state = stateOf(host);
-    state.attachments.set(index, { pose: poseOf(attachment), storage: storageEntries(storage), panelTimes: [] });
+    state.attachments.set(index, { pose: poseOf(attachment), storage: storageEntries(storage), panelTimes: [], widgetPushTimes: [] });
     const open = required(exports, "Open");
     record(`Open ${index}`);
     try {
@@ -597,7 +617,7 @@ export function createHostServices({ declaration, fetch: doFetch = (...args) => 
         }
       } else if (event.kind === "storage-set") writePartition(event.attachment, (entries) => { entries[event.key] = event.value; });
       else if (event.kind === "storage-delete") writePartition(event.attachment, (entries) => { delete entries[event.key]; });
-      else if (event.kind === "panel-set" || event.kind === "panel-close") {
+      else if (event.kind === "panel-set" || event.kind === "panel-close" || event.kind === "widget-push") {
         if (typeof panel === "function") panel({ ...event });
       } else return false;
       return true;

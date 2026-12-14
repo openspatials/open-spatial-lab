@@ -1,0 +1,37 @@
+// room-poll.declare: one Universal Extension widget written in Declare.
+// A small live poll for a meeting room in a world. It fills whatever box the host gives it
+// (the card is 320 x 200, the full panel 640 x 480), keeps its own state, and tells the host
+// about each vote with postToHost, which the host may pass on to the extension's attachment.
+App [ fill = #0E121C, textColor = #E9EEF6, scrolls = none,
+    theme = SanFranciscoDark,
+    yes: number = 3,
+    later: number = 1,
+    notify: boolean = false,
+    note: string = "",
+    total: number = { yes + later },
+    vote(choice: string) {
+        if (choice == "yes") { yes = yes + 1 } else { later = later + 1 }
+        app.postToHost("vote", { choice: choice, yes: yes, later: later })
+        },
+
+    col: View [ x = 16, y = 14, width = { app.width - 32 },
+        layout: SimpleLayout [ axis = y, spacing = 10 ],
+        Text [ fontSize = 18, fontWeight = bold, textColor = #FFD089, text = "Room poll" ],
+        Text [ fontSize = 13, textColor = #C4CCD8, width = 100%, wrap = true,
+            text = "Should panels be written in Declare?" ],
+        ProgressBar [ accessibilityLabel = "Share of yes votes", width = 100%, min = 0, max = 1, value = { total == 0 ? 0 : yes / total } ],
+        Text [ fontSize = 12, textColor = #9AA6B8,
+            text = { `${yes} yes, ${later} later (${total} votes)` } ],
+        row: View [ layout: SimpleLayout [ axis = x, spacing = 10 ],
+            Button [ label = "Yes", primary = true, onClick() { app.vote("yes") } ],
+            Button [ label = "Later", onClick() { app.vote("later") } ],
+            Switch [ label = "Notify me", checked = { app.notify },
+                commit(v: boolean) { app.notify = v
+                    app.postToHost("notify", { on: v }) } ]
+            ]
+        ],
+    // A note typed on the page panel or on the card in the world; Return sends it.
+    TextInput [ x = 16, y = 168, width = { app.width - 32 }, height = 26, placeholder = "Add a note",
+        accessibilityLabel = "Note", value <-> app.note,
+        onEnter() { app.postToHost("note", { text: app.note }) } ]
+    ]

@@ -1,0 +1,44 @@
+// schedule-card.declare: Rubber-canvas themed Harbor Schedule Card widget (DW-12 + DW-14 shared runtime).
+App [ fill = #121723, textColor = #F2F5FA, scrolls = none,
+    theme = SanFranciscoDark,
+    slotIndex: number = 0,
+    reminded: boolean = false,
+    isDetail: boolean = { app.height >= 300 || app.width >= 480 },
+    btnW: number = { Math.floor((app.width - 44) / 2) },
+    currentEvent: string = { slotIndex == 0 ? "19:30 · Lantern launch (North Pier)" : (slotIndex == 1 ? "20:15 · Brass quartet (Quay Stage)" : "21:00 · Harbor finale (Breakwater)") },
+    progressVal: number = { slotIndex == 0 ? 0.35 : (slotIndex == 1 ? 0.68 : 0.95) },
+    nextSlot() {
+        slotIndex = slotIndex == 2 ? 0 : slotIndex + 1
+        app.postToHost("select", { slot: slotIndex, title: currentEvent })
+    },
+    toggleRemind() {
+        reminded = !reminded
+        app.postToHost("remind", { on: reminded, slot: slotIndex })
+    },
+    col: View [ x = 16, y = 14, width = { app.width - 32 },
+        layout: SimpleLayout [ axis = y, spacing = 10 ],
+        Text [ fontSize = 18, fontWeight = bold, textColor = #A4CBF5, text = "Schedule card" ],
+        Text [ fontSize = 14, textColor = #F2F5FA, width = 100%, wrap = true,
+            text = { currentEvent } ],
+        ProgressBar [ accessibilityLabel = "Evening schedule progress", width = 100%, min = 0, max = 1, value = { progressVal } ],
+        Text [ fontSize = 12, textColor = #C4CEDE,
+            text = { reminded ? "Reminder set · 3 evening sessions tonight" : "Tonight at Lamplight Harbor · 3 sessions" } ],
+        row: View [ width = 100%, layout: SimpleLayout [ axis = x, spacing = 12 ],
+            Button [ width = { app.btnW }, label = { reminded ? "Reminder on" : "Remind me" }, primary = true, onClick() { app.toggleRemind() } ],
+            Button [ width = { app.btnW }, label = "Next", onClick() { app.nextSlot() } ]
+        ],
+        detailBox: View [ visible = { app.isDetail }, width = 100%,
+            layout: SimpleLayout [ axis = y, spacing = 10 ],
+            Text [ fontSize = 13, fontWeight = bold, textColor = #A4CBF5, text = "Full Evening Timetable" ],
+            Text [ fontSize = 13, textColor = #D7E0EE, width = 100%, wrap = true,
+                text = "19:30  Lantern launch — North Pier (all ages, step-free)" ],
+            Text [ fontSize = 13, textColor = #D7E0EE, width = 100%, wrap = true,
+                text = "20:15  Brass quartet — Quay Stage (covered seating)" ],
+            Text [ fontSize = 13, textColor = #D7E0EE, width = 100%, wrap = true,
+                text = "21:00  Harbor finale — Breakwater Promenade (15 min)" ],
+            Switch [ label = "Send calm 5-minute start alert", checked = { app.reminded },
+                commit(v: boolean) { app.reminded = v
+                    app.postToHost("remind", { on: v, slot: app.slotIndex }) } ]
+        ]
+    ]
+]

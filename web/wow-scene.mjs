@@ -49,7 +49,7 @@ const MAX_NODES = 20000; // safety cap against a pathological/cyclic graph
 // #scene-description as the avatar runtime's forwards find theirs; every name is re-exported here unchanged.
 const declarationsFile = "./import/wow/declarations.mjs";
 const declarations = await import(new URL(declarationsFile, import.meta.resolve("#scene-description")).href);
-export const { FABRIC_UP_AXES, FABRIC_PLACEMENTS, FABRIC_SUBTREE_MEMBERS, FABRIC_SUBTREE_REFUSAL, validateFabricSubtreeContract, EXTENSION_DECLARATION_MEMBERS, EXTENSION_GLANCE_MEMBERS, EXTENSION_GLANCE_LIMITS, EXTENSION_BINDINGS, EXTENSION_LIMITS, EXTENSION_HOST_GRANTED_TOKENS, EXTENSION_CONSENT_NOTE, EXTENSION_DECLARATION_REFUSAL, checkGlance, validateExtensionDeclaration, carrierReferencesOf, extensionTokensNeedingConsent } = declarations;
+export const { FABRIC_UP_AXES, FABRIC_PLACEMENTS, FABRIC_SUBTREE_MEMBERS, FABRIC_SUBTREE_REFUSAL, validateFabricSubtreeContract, EXTENSION_DECLARATION_MEMBERS, EXTENSION_MODULE_MEMBERS, EXTENSION_UI_MEMBERS, EXTENSION_RUBBER_CANVAS_MEMBERS, EXTENSION_GLANCE_MEMBERS, EXTENSION_GLANCE_LIMITS, EXTENSION_BINDINGS, EXTENSION_LIMITS, EXTENSION_HOST_GRANTED_TOKENS, EXTENSION_CONSENT_NOTE, EXTENSION_DECLARATION_REFUSAL, checkGlance, checkPairedUi, validateExtensionDeclaration, carrierReferencesOf, extensionTokensNeedingConsent } = declarations;
 const { refuseDeclaration } = declarations;
 
 /**

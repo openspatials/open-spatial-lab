@@ -1,0 +1,46 @@
+// menu-board.declare: Rubber-canvas themed Harbor Menu Board widget (DW-12 + DW-14 shared runtime).
+App [ fill = #121723, textColor = #F2F5FA, scrolls = none,
+    theme = SanFranciscoDark,
+    orders: number = 2,
+    selectedItem: string = "Espresso · 2.40",
+    cupName: string = "",
+    isDetail: boolean = { app.height >= 300 || app.width >= 480 },
+    btnW: number = { Math.floor((app.width - 44) / 2) },
+    pick(item: string) {
+        selectedItem = item
+        orders = orders + 1
+        app.postToHost("order", { item: item, orders: orders })
+    },
+    clearOrder() {
+        orders = 0
+        app.postToHost("clear", { orders: 0 })
+    },
+    col: View [ x = 16, y = 14, width = { app.width - 32 },
+        layout: SimpleLayout [ axis = y, spacing = 10 ],
+        Text [ fontSize = 18, fontWeight = bold, textColor = #F0C58C, text = "Menu board" ],
+        Text [ fontSize = 13, textColor = #F2F5FA, width = 100%, wrap = true,
+            text = { `${orders} cups in queue · Selected: ${selectedItem}` } ],
+        ProgressBar [ accessibilityLabel = "Counter queue load", width = 100%, min = 0, max = 10, value = { orders } ],
+        Text [ fontSize = 12, textColor = #C4CEDE,
+            text = "Espresso 2.40 · Flat white 3.10 · Mint tea 2.20" ],
+        row: View [ width = 100%, layout: SimpleLayout [ axis = x, spacing = 12 ],
+            Button [ width = { app.btnW }, label = "Espresso", primary = true, onClick() { app.pick("Espresso · 2.40") } ],
+            Button [ width = { app.btnW }, label = "Mint tea", onClick() { app.pick("Mint tea · 2.20") } ]
+        ],
+        detailBox: View [ visible = { app.isDetail }, width = 100%,
+            layout: SimpleLayout [ axis = y, spacing = 12 ],
+            Text [ fontSize = 13, fontWeight = bold, textColor = #F0C58C, text = "Harbor Counter · Full Menu (open until 21:00)" ],
+            Text [ fontSize = 13, textColor = #D7E0EE, width = 100%, wrap = true,
+                text = "Hot drinks: Espresso 2.40 · Flat white 3.10 · Oat cortado 3.30 · Mint tea 2.20" ],
+            Text [ fontSize = 13, textColor = #D7E0EE, width = 100%, wrap = true,
+                text = "Pastries: Cardamom bun 3.40 · Sea-salt croissant 3.60 · Almond tart 3.80" ],
+            row2: View [ width = 100%, layout: SimpleLayout [ axis = x, spacing = 12 ],
+                Button [ width = { app.btnW }, label = "Add bun", onClick() { app.pick("Cardamom bun · 3.40") } ],
+                Button [ width = { app.btnW }, label = "Reset queue", onClick() { app.clearOrder() } ]
+            ],
+            TextInput [ width = 100%, height = 30, placeholder = "Name on cup (East Counter pickup)",
+                accessibilityLabel = "Name on cup", value <-> app.cupName,
+                onEnter() { app.postToHost("cupName", { name: app.cupName }) } ]
+        ]
+    ]
+]

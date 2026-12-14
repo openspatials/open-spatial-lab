@@ -71,5 +71,5 @@ await finish({ checkFile: "src/extension-host-panel-browser-check.mjs", faults: 
   { statement: "web-world-card-paints", name: "the picture is a Blob URL", expect: /no card surface after the panel-set|the red point/,
     edits: [{ file: WORLD_PANEL, find: "    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;", replace: "    image.src = View.URL.createObjectURL(new View.Blob([svg], { type: \"image/svg+xml\" }));" }] },
   { statement: "web-world-card-click", name: "the uv is read with its origin at the bottom left", expect: /no click event reached the owning attachment/,
-    edits: [{ file: WORLD_PANEL, find: "  const x = uv[0] * WORLD_CARD.width, y = uv[1] * PICTURE_HEIGHT;", replace: "  const x = uv[0] * WORLD_CARD.width, y = (1 - uv[1]) * PICTURE_HEIGHT;" }] },
+    edits: [{ file: WORLD_PANEL, find: "  const x = uv[0] * layout.width, y = uv[1] * pictureHeight;", replace: "  const x = uv[0] * layout.width, y = (1 - uv[1]) * pictureHeight;" }] },
 ] });

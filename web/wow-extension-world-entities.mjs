@@ -28,6 +28,8 @@ export const METRES_PER_PIXEL = 0.002;
 const IDENTITY = Object.freeze({ translation: Object.freeze([0, 0, 0]), rotation: Object.freeze([0, 0, 0, 1]), scale: Object.freeze([1, 1, 1]) });
 const MEDIA_TYPES = Object.freeze({ glb: "model/gltf-binary", gltf: "model/gltf+json" });
 const MARKER_SIZE = 0.3;
+/** The columns of a bent surface (addSurface's curve). */
+const CURVE_COLUMNS = 16;
 /** A node with no model, or whose model did not load, is drawn as a small box, so it is seen and can be selected. */
 const NODE_BOX = 0.2;
 const oneLine = (error) => String((error && error.message) || error).replace(/\s+/g, " ").trim();
@@ -120,27 +122,46 @@ export function createSceneDrawing({ scene, layer = EXTENSION_LAYER, include = n
   function removeTree(id) {
     for (const at of treeOf(id)) scene.removeEntity(ref(at));
   }
-  const quad = (widthPx, heightPx) => {
-    const key = `ue-quad:${widthPx}x${heightPx}`;
-    const w = (widthPx * METRES_PER_PIXEL) / 2, h = (heightPx * METRES_PER_PIXEL) / 2;
-    addAsset("geometries", key, { type: "mesh", mode: 4, dynamic: false, indices: Uint16Array.from([0, 2, 1, 1, 2, 3]),
-      attributes: { POSITION: Float32Array.from([-w, h, 0, w, h, 0, -w, -h, 0, w, -h, 0]), NORMAL: Float32Array.from([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),
-        // glTF's texture coordinates: [0, 0] is the top left of the picture (sections 15.5).
-        TEXCOORD_0: Float32Array.from([0, 0, 1, 0, 0, 1, 1, 1]) } });
+  /**
+   * The mesh of a picture of widthPx by heightPx at `metresPerPixel`: a flat quad, or, with `curve` (a radius in metres),
+   * a panel bent round a vertical axis on its viewer's side (+Z), in CURVE_COLUMNS columns, whose edges come forward.
+   * glTF's texture coordinates either way: [0, 0] is the top left of the picture (section 15.5).
+   */
+  const quad = (widthPx, heightPx, metresPerPixel = METRES_PER_PIXEL, curve = null) => {
+    const key = metresPerPixel === METRES_PER_PIXEL && !curve ? `ue-quad:${widthPx}x${heightPx}` : `ue-quad:${widthPx}x${heightPx}@${metresPerPixel}${curve ? `~${curve}` : ""}`;
+    const w = (widthPx * metresPerPixel) / 2, h = (heightPx * metresPerPixel) / 2;
+    if (!curve) {
+      addAsset("geometries", key, { type: "mesh", mode: 4, dynamic: false, indices: Uint16Array.from([0, 2, 1, 1, 2, 3]),
+        attributes: { POSITION: Float32Array.from([-w, h, 0, w, h, 0, -w, -h, 0, w, -h, 0]), NORMAL: Float32Array.from([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),
+          TEXCOORD_0: Float32Array.from([0, 0, 1, 0, 0, 1, 1, 1]) } });
+      return key;
+    }
+    // Column i has a top vertex (2i) and a bottom one (2i + 1), at angle a round the axis at [0, *, curve].
+    const span = (2 * w) / curve, position = [], normal = [], uv = [], indices = [];
+    for (let i = 0; i <= CURVE_COLUMNS; i += 1) {
+      const u = i / CURVE_COLUMNS, a = (u - 0.5) * span, x = curve * Math.sin(a), z = curve * (1 - Math.cos(a));
+      position.push(x, h, z, x, -h, z);
+      normal.push(-Math.sin(a), 0, Math.cos(a), -Math.sin(a), 0, Math.cos(a));
+      uv.push(u, 0, u, 1);
+      if (i < CURVE_COLUMNS) indices.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3);
+    }
+    addAsset("geometries", key, { type: "mesh", mode: 4, dynamic: false, indices: Uint16Array.from(indices),
+      attributes: { POSITION: Float32Array.from(position), NORMAL: Float32Array.from(normal), TEXCOORD_0: Float32Array.from(uv) } });
     return key;
   };
 
   /**
-   * A flat picture in the world: an unlit surface whose picture is a dynamic image of widthPx by heightPx (2 mm a pixel),
-   * attached to `attach`, turned to the viewer by `billboard`, selectable. -> { id, image, write(pixels), remove() }
+   * A picture in the world: an unlit surface whose picture is a dynamic image of widthPx by heightPx (`metresPerPixel`,
+   * 2 mm a pixel by default; flat, or bent with `curve`), attached to `attach`, turned to the viewer by `billboard`,
+   * selectable. -> { id, image, write(pixels), remove() }
    */
-  function addSurface(id, { attach, translation = [0, 0, 0], widthPx, heightPx, billboard, pixels, ue }) {
+  function addSurface(id, { attach, translation = [0, 0, 0], widthPx, heightPx, billboard, pixels, ue, metresPerPixel = METRES_PER_PIXEL, curve = null }) {
     open();
     addAsset("images", id, { dynamic: true, width: widthPx, height: heightPx, ...(pixels ? { pixels } : {}) });
     addAsset("textures", id, { image: id });
     addAsset("materials", id, { model: "unlit", baseColorFactor: [1, 1, 1, 1], baseColorTexture: { texture: id, texCoord: 0 }, doubleSided: true, alphaMode: "BLEND" });
     addEntity(id, { attach, transform: { ...IDENTITY, translation }, ue,
-      components: { mesh: { primitives: [{ geometry: quad(widthPx, heightPx), material: id }] }, billboard, sensor: { type: "select", enabled: true } } });
+      components: { mesh: { primitives: [{ geometry: quad(widthPx, heightPx, metresPerPixel, curve), material: id }] }, ...(billboard ? { billboard } : {}), sensor: { type: "select", enabled: true } } });
     return {
       id, image: id,
       write(next) { return scene.writeImage(layer, id, { width: widthPx, height: heightPx, pixels: next }); },
@@ -150,6 +171,27 @@ export function createSceneDrawing({ scene, layer = EXTENSION_LAYER, include = n
         dropAsset("textures", id);
         dropAsset("images", id);
       },
+    };
+  }
+
+  /**
+   * An anchor the application places (DW-09): an entity with nothing to draw and no parent, whose transform the
+   * application hands in (the viewer's pose, for a surface kept in front of the viewer); surfaces attach to it.
+   * -> { id, ref, place(transform), remove() }. place writes only a transform that changed.
+   */
+  function addAnchor(id, transform = IDENTITY) {
+    let last = JSON.stringify(transform);
+    if (!has(id)) addEntity(id, { transform, components: {}, ue: { role: "anchor" } });
+    return {
+      id, ref: ref(id),
+      place(next) {
+        const said = JSON.stringify(next);
+        if (said === last || !has(id)) return false;
+        last = said;
+        scene.write(ref(id), "transform", next);
+        return true;
+      },
+      remove() { if (has(id)) removeTree(id); },
     };
   }
 
@@ -240,6 +282,7 @@ export function createSceneDrawing({ scene, layer = EXTENSION_LAYER, include = n
     layer,
     open,
     addSurface,
+    addAnchor,
     addMarker,
     removeTree,
     has,

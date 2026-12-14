@@ -151,11 +151,11 @@ export function isActuatorCapability(capability) {
 /**
  * Turn a capability token into plain English with zero addresses, origins, or raw token syntax.
  */
-export function describeCapability(capability) {
+export function describeCapability(capability, { isWidget = false } = {}) {
   const cap = String(capability || "");
-  if (cap.startsWith("ue.code.maker") || cap === "maker-code") return "Load code from its maker";
-  if (cap.startsWith("ue.network.fetch:")) return "Fetch live data";
-  if (cap === "ue.storage.local") return "Save data on this device";
+  if (cap.startsWith("ue.code.maker") || cap === "maker-code") return isWidget ? "Load this interactive widget's code from its maker" : "Load code from its maker";
+  if (cap.startsWith("ue.network.fetch:")) return isWidget ? "Fetch live data through the host for this interactive widget" : "Fetch live data";
+  if (cap === "ue.storage.local") return isWidget ? "Save this interactive widget's data locally through the host" : "Save data on this device";
   if (cap === "ue.input.pointer") return "React to clicks on its object";
   if (isActuatorCapability(cap)) return "Use a device action (asked every time)";
   if (cap.startsWith("sensor.")) return "Read sensor data";
@@ -213,33 +213,47 @@ export { STYLE as PANEL_STYLE, el as panelElement };
  * characters of the SHA-256 of its SPKI DER bytes in groups of four) and result resolves { allowed: [...tokens], remember } when the user
  * answers. Deny, the close button and Escape all answer with nothing allowed.
  */
-export function buildConsentDialog(doc, { extension, label, moduleUrl, integrity, tokens, purposes = {}, carrier = null }) {
+export function buildConsentDialog(doc, { extension, label, moduleUrl, integrity, tokens, purposes = {}, carrier = null, isWidget = false }) {
   let answer;
   const result = new Promise((resolve) => { answer = resolve; });
   const element = el(doc, "section", {
     style: `position:fixed;z-index:60;top:72px;left:50%;transform:translateX(-50%);width:min(520px,calc(100vw - 32px));padding:16px 18px;${STYLE.surface}`,
-    attrs: { role: "dialog", "aria-modal": "true", "aria-label": "Extension permission", "data-testid": "ue-consent-dialog", "data-ue-extension": extension },
+    attrs: {
+      role: "dialog", "aria-modal": "true",
+      "aria-label": isWidget ? "Interactive widget permission" : "Extension permission",
+      "data-testid": "ue-consent-dialog", "data-ue-extension": extension,
+      ...(isWidget ? { "data-ue-widget": "true" } : {}),
+    },
   });
   const close = el(doc, "button", { style: `position:absolute;top:8px;right:8px;${STYLE.button}padding:2px 8px;`, text: "×", attrs: { type: "button", "aria-label": "Close (deny)", "data-ue-action": "close" } });
-  const heading = el(doc, "h2", { style: "margin:0 0 6px;font-size:15px;", text: "An extension in this world asks for permission" });
+  const heading = el(doc, "h2", { style: "margin:0 0 6px;font-size:15px;", text: isWidget ? "An interactive widget in this world asks for host-proxied permission" : "An extension in this world asks for permission" });
   const where = el(doc, "div", { style: STYLE.dim }, [
     el(doc, "div", {}, [doc.createTextNode("World node: "), el(doc, "strong", { text: sanitizePromptLabel(label), attrs: { "data-ue-field": "label" } })]),
     el(doc, "div", {}, [doc.createTextNode("Module: "), el(doc, "span", { style: STYLE.mono, text: sanitizePromptLabel(moduleFileName(moduleUrl), "Extension module"), attrs: { "data-ue-field": "module" } }),
       doc.createTextNode(" "), el(doc, "span", { style: STYLE.mono, text: hashPrefix(integrity), attrs: { "data-ue-field": "hash" } })]),
+    isWidget ? el(doc, "div", { style: "margin-top:4px;font-size:12px;", text: "Interactive widget (offline isolated frame; allowed storage or origin requests go only through the host).", attrs: { "data-ue-widget-note": "true" } }) : null,
     carrier ? el(doc, "div", {}, [doc.createTextNode("Signed by: "), el(doc, "span", { style: STYLE.mono, text: sanitizePromptLabel(carrier.subject, "Verified signer"), attrs: { "data-ue-field": "carrier-subject" } }),
       doc.createTextNode(" key "), el(doc, "span", { style: STYLE.mono, text: carrier.fingerprint, attrs: { "data-ue-field": "carrier-key" } })]) : null,
   ]);
+  const widgetHint = (token) => {
+    if (!isWidget) return "";
+    if (token === "ue.storage.local") return "Host-managed local storage for this widget (isolated per placement, 256 KiB max).";
+    if (token.startsWith("ue.network.fetch:")) return "Host-proxied fetch to one allowed origin (widget frame stays offline).";
+    return "";
+  };
   const list = el(doc, "ul", { style: "list-style:none;margin:12px 0;padding:0;display:grid;gap:8px;" });
   for (const token of tokens) {
     const choice = el(doc, "input", { attrs: { type: "checkbox", "data-ue-token-choice": token } });
     choice.checked = true;
     const purpose = typeof purposes[token] === "string" && purposes[token] ? purposes[token] : "";
+    const hint = widgetHint(token);
     const row = el(doc, "li", { attrs: { "data-ue-token": token } }, [
       el(doc, "label", { style: "display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:start;cursor:pointer;" }, [
         choice,
         el(doc, "span", { style: STYLE.mono, text: describeCapability(token), attrs: { class: "ue-consent-token" } }),
         el(doc, "span", {}),
         el(doc, "span", { style: purpose ? "" : STYLE.dim, text: sanitizePromptLabel(purpose, "No purpose given."), attrs: { class: "ue-consent-purpose" } }),
+        ...(hint ? [el(doc, "span", {}), el(doc, "span", { style: `font-size:12px;${STYLE.dim}`, text: hint, attrs: { "data-ue-widget-token-hint": token } })] : []),
       ]),
     ]);
     list.append(row);

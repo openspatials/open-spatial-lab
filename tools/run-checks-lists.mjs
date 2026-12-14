@@ -100,7 +100,8 @@ const CLIENT_PORTS = {
 
 // Client proofs that carry planted faults behind a --faults flag.
 const WITH_FAULTS = new Set(["src/self-identity-push-departure-check.mjs", "src/extension-host-check.mjs", "src/extension-host-browser-check.mjs",
-  "src/extension-host-panel-browser-check.mjs", "src/wow-extension-discovery-check.mjs", "src/wow-extension-mount-browser-check.mjs", "src/wow-extension-page-browser-check.mjs"]);
+  "src/extension-host-panel-browser-check.mjs", "src/wow-extension-discovery-check.mjs", "src/wow-extension-mount-browser-check.mjs", "src/wow-extension-page-browser-check.mjs",
+  "src/wow-extension-declare-browser-check.mjs", "src/wow-extension-rubber-canvas-browser-check.mjs", "src/ue-declare-kit-check.mjs", "src/wow-extension-dw12-widgets-browser-check.mjs"]);
 const NODE_ARGS = {
   "src/live-adapter-movement-check.mjs": ["--experimental-vm-modules"], "src/live-adapter-lifecycle-check.mjs": ["--experimental-vm-modules"], "src/live-adapter-navigation-check.mjs": ["--experimental-vm-modules"], "src/live-adapter-crossing-manifest-check.mjs": ["--experimental-vm-modules"], "src/avatar-resources-check.mjs": ["--loader", "./tools/renderer/node-fixture-loader.mjs"] };
 // Group steps that need longer than the default step timeout: the extension host check runs its 37 planted faults
@@ -170,6 +171,10 @@ export const STEPS = [
   { file: "src/extension-host-panel-browser-check.mjs", groups: ["browser"], browser: true, ports: one("OSL_EXTENSION_HOST_PANEL_BROWSER_PORT"), timeoutS: 900, faultsFlag: WITH_FAULTS.has("src/extension-host-panel-browser-check.mjs") },
   { file: "src/wow-extension-mount-browser-check.mjs", groups: ["browser"], browser: true, ports: one("OSL_UE_MOUNT_BROWSER_PORT"), timeoutS: 2700, faultsFlag: WITH_FAULTS.has("src/wow-extension-mount-browser-check.mjs") },
   { file: "src/wow-extension-page-browser-check.mjs", groups: ["browser"], browser: true, ports: one("OSL_UE_PAGE_BROWSER_PORT"), timeoutS: 1200, faultsFlag: WITH_FAULTS.has("src/wow-extension-page-browser-check.mjs") },
+  { file: "src/wow-extension-declare-browser-check.mjs", groups: ["browser"], browser: true, ports: one("OSL_UE_DECLARE_BROWSER_PORT"), timeoutS: 1200, faultsFlag: WITH_FAULTS.has("src/wow-extension-declare-browser-check.mjs") },
+  { file: "src/wow-extension-rubber-canvas-browser-check.mjs", groups: ["browser"], browser: true, ports: one("OSL_UE_RC_BROWSER_PORT"), timeoutS: 600, faultsFlag: WITH_FAULTS.has("src/wow-extension-rubber-canvas-browser-check.mjs") },
+  { file: "src/ue-declare-kit-check.mjs", groups: ["browser"], browser: true, ports: one("OSL_UE_DECLARE_KIT_PORT"), timeoutS: 600, faultsFlag: WITH_FAULTS.has("src/ue-declare-kit-check.mjs") },
+  { file: "src/wow-extension-dw12-widgets-browser-check.mjs", groups: ["browser"], browser: true, ports: one("OSL_UE_DW12_BROWSER_PORT"), timeoutS: 600, faultsFlag: WITH_FAULTS.has("src/wow-extension-dw12-widgets-browser-check.mjs") },
   { file: "tools/extension-leak-check.mjs", groups: ["browser"], browser: true, ports: one("OSL_UE_LEAK_BROWSER_PORT"), timeoutS: 600, faultsFlag: true },
   ...MORE,
 ];

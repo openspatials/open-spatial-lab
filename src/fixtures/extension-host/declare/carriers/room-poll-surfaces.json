@@ -1,0 +1,79 @@
+{
+  "@context": "https://universalmanifest.net/ns/v0.6",
+  "@id": "urn:uuid:7b1e4c0a-declare-room-poll-surfaces-test",
+  "@type": "um:Manifest",
+  "manifestVersion": "0.6",
+  "subject": "urn:osl:declare-test:world-node:room-poll-surfaces",
+  "issuedAt": "2026-12-01T00:00:00.000Z",
+  "expiresAt": "2027-12-01T00:00:00.000Z",
+  "facets": [
+    {
+      "@id": "urn:osl:declare-test:facet:room-poll-surfaces",
+      "@type": [
+        "um:Facet",
+        "osl:ExtensionFacet"
+      ],
+      "name": "checkExtension",
+      "entity": {
+        "@id": "urn:osl:declare-test:facet:room-poll-surfaces:entity",
+        "@type": [
+          "um:Entity",
+          "osl:Extension"
+        ],
+        "module": {
+          "url": "../room-poll.declare-ui.js",
+          "integrity": "sha256-2ZbsQe58ktSz9918jxxELQ35FRc9ozGXWHZQhjy8BrY=",
+          "binding": "declare-ui/0"
+        },
+        "interface": "ue:host@0.1.0",
+        "attach": {
+          "kind": "world-node"
+        },
+        "requests": [
+          {
+            "capability": "ue.ui.panel",
+            "purpose": "show the room poll"
+          }
+        ],
+        "glance": {
+          "line1": "Room poll",
+          "line2": "On three surfaces",
+          "icon": "info",
+          "action": "Vote"
+        },
+        "surfaces": [
+          {
+            "name": "wall",
+            "anchor": "node",
+            "offset": [
+              2.3,
+              1.5,
+              -0.6
+            ],
+            "width": 1.6,
+            "facing": "fixed",
+            "curve": 2.4
+          },
+          {
+            "name": "wrist",
+            "anchor": "viewer",
+            "offset": [
+              -0.26,
+              -0.12,
+              -0.7
+            ],
+            "width": 0.2
+          }
+        ]
+      }
+    }
+  ],
+  "signature": {
+    "algorithm": "Ed25519",
+    "canonicalization": "JCS-RFC8785",
+    "keyRef": "did:example:check-carrier#key-1",
+    "created": "2026-12-01T00:00:00.000Z",
+    "publicKeySpkiB64": "MCowBQYDK2VwAyEAiiJDmW7SvLgUaqNlL9LVySOY6qg7d7CypLilZLEJbBM=",
+    "value": "cI7LveTNAZYXTgRk1E8RlIKUk4pLgiJ954L1mv8WYZr8XwA0aZMM092Vjr1XkmEmxi4MITjIiMCvgNScip3lCg"
+  }
+}

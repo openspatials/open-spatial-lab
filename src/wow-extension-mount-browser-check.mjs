@@ -1172,7 +1172,7 @@ await finish({ checkFile: "src/wow-extension-mount-browser-check.mjs", faults: [
   { statement: "engage-never", name: "never is forgotten on reload", expect: /Never in this world was forgotten/,
     edits: [{ file: SHARING, find: "    if (decision === \"ask\") {", replace: "    if (decision === \"ask\" || decision === \"deny\") {" }] },
   { statement: "panel-card-shown", name: "the mount ignores panel-set", expect: /the card is not shown/,
-    edits: [{ file: MOUNT, find: "panel: (event) => panels.receive(key, event) }", replace: "panel: () => {} }" }] },
+    edits: [{ file: MOUNT, find: "hostLoad({ fetch: trackedFetch, ...args, panel: (event) => panels.receive(key, event) })", replace: "hostLoad({ fetch: trackedFetch, ...args, panel: () => {} })" }] },
   { statement: "world-glance-mark", name: "no entity is added for a glance", expect: /no glance mark entity for/,
     edits: [{ file: MOUNT, find: "    addMarks();\n", replace: "" }] },
   { statement: "world-glance-select", name: "any pick starts it", expect: /a pick that is not a select did something/,

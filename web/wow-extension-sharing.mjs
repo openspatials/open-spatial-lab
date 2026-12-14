@@ -28,6 +28,10 @@ export const WITHDRAW_RECALL_NOTICE =
   "Withdrawing stops future requests and cuts requests in flight; it cannot recall what was already sent.";
 export const MAKER_FETCH_NOTICE =
   "This extension isn't hosted by this world. Opening it tells the maker.";
+export const WIDGET_STORAGE_NOTICE =
+  "This interactive widget has no direct browser storage. The host stores its data isolated to this placement (up to 256 KiB).";
+export const WIDGET_FETCH_NOTICE =
+  "This interactive widget stays offline in an isolated frame. Only the host sends requests to the allowed origin on its behalf.";
 
 export { sanitizePromptLabel, isActuatorCapability, describeCapability };
 
@@ -63,6 +67,7 @@ export function normalizeWorldUrl(worldUrl) {
     return String(worldUrl || "").split("#")[0].split("?")[0];
   }
 }
+
 export function formatWhoKnowsBadge(activeCount) {
   const n = Number.isInteger(activeCount) && activeCount > 0 ? activeCount : 0;
   if (n === 0) return "Private";
@@ -91,14 +96,14 @@ function formatShortDate(ts) {
 /**
  * Build a stable placement descriptor string (reuses consent-store `[world, node, integrity, attach]` shape).
  */
-export function makeQdPlacementKey({ world = "", subject = "", carrierKeySpkiB64 = "", integrity = "", attach = null, node = "" } = {}) {
+export function makeQdPlacementKey({ world = "", subject = "", carrierKeySpkiB64 = "", integrity = "", uiIntegrity = "", attach = null, node = "" } = {}) {
   const principal = subject || node || carrierKeySpkiB64 || "inline";
   return JSON.stringify({
     world: normalizeWorldUrl(world),
     node: String(node),
     subject: principal,
     key: carrierKeySpkiB64 || "",
-    integrity: integrity || "",
+    integrity: uiIntegrity ? `${integrity || ""}+${uiIntegrity}` : (integrity || ""),
     attach: attach || null,
   });
 }
@@ -442,6 +447,7 @@ export function buildQdPromptCard(doc, {
   items = [],
   promptMode = "first-use",
   makerNotice = false,
+  isWidget = false,
   carrierSubject = "",
   signerFingerprint = "",
   onDecision,
@@ -451,11 +457,21 @@ export function buildQdPromptCard(doc, {
   const normalizedItems = items.length ? items : (capability ? [{ capability, purpose }] : []);
   const primaryCap = String(capability || (normalizedItems[0] && (normalizedItems[0].capability || normalizedItems[0])) || "");
   const purposeText = sanitizePromptLabel(purpose || (normalizedItems[0] && normalizedItems[0].purpose) || "", "");
-  const questionText = promptMode === "reprompt-code-changed"
-    ? `${cleanLabel} updated and asks before running here.`
-    : (promptMode === "asks-for-more"
-      ? `${cleanLabel} asks to know one more thing here.`
-      : `${cleanLabel} will know someone is here.`);
+  const questionText = isWidget
+    ? (promptMode === "reprompt-code-changed"
+      ? `${cleanLabel} widget updated and asks before running here.`
+      : (promptMode === "asks-for-more"
+        ? `${cleanLabel} widget asks for one more host permission here.`
+        : (primaryCap === "ue.storage.local"
+          ? `${cleanLabel} widget asks to save local data through the host.`
+          : (primaryCap.startsWith("ue.network.fetch:")
+            ? `${cleanLabel} widget asks the host to fetch live data from one origin.`
+            : `${cleanLabel} widget will know someone is here.`))))
+    : (promptMode === "reprompt-code-changed"
+      ? `${cleanLabel} updated and asks before running here.`
+      : (promptMode === "asks-for-more"
+        ? `${cleanLabel} asks to know one more thing here.`
+        : `${cleanLabel} will know someone is here.`));
 
   const root = el(doc, "div", {
     style: "position:fixed;inset:0;background:rgba(9,13,20,0.72);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10000;font:14px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;",
@@ -465,6 +481,7 @@ export function buildQdPromptCard(doc, {
       "aria-label": questionText,
       tabindex: "-1",
       "data-qd-prompt-card": "true",
+      ...(isWidget ? { "data-qd-widget": "true" } : {}),
       ...(extension ? { "data-ue-extension": extension } : {}),
       ...(primaryCap ? { "data-qd-capability": primaryCap } : {}),
     },
@@ -502,8 +519,15 @@ export function buildQdPromptCard(doc, {
   if (primaryCap) {
     detailBox.append(el(doc, "div", {
       style: "margin:0 0 6px 0;font-weight:600;color:#f8fafc;",
-      text: describeCapability(primaryCap),
+      text: describeCapability(primaryCap, { isWidget }),
       attrs: { "data-qd-item-summary": "true" },
+    }));
+  }
+  if (isWidget && (primaryCap === "ue.storage.local" || primaryCap.startsWith("ue.network.fetch:"))) {
+    detailBox.append(el(doc, "div", {
+      style: "margin:6px 0;font-size:12px;color:#cbd5e1;",
+      text: primaryCap === "ue.storage.local" ? WIDGET_STORAGE_NOTICE : WIDGET_FETCH_NOTICE,
+      attrs: { "data-qd-widget-note": "true" },
     }));
   }
   if (purposeText) detailBox.append(el(doc, "div", { style: "margin:6px 0;color:#e2e8f0;", text: purposeText, attrs: { "data-qd-purpose": "true" } }));
@@ -879,6 +903,8 @@ export default {
   DEFAULT_PROMPT_BUTTONS,
   WITHDRAW_RECALL_NOTICE,
   MAKER_FETCH_NOTICE,
+  WIDGET_STORAGE_NOTICE,
+  WIDGET_FETCH_NOTICE,
   ensureQdFocusStyles,
   normalizeWorldUrl,
   sanitizePromptLabel,

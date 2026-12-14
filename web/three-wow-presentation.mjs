@@ -8,7 +8,7 @@ import { mountViewerPortals } from "./main-demo-viewer-portals.mjs";
 import { mountWowExtensions, readExtensionNodes, summarizeExtensionNodes } from "./wow-extension-mount.mjs";
 import { createAssetPlaceholder, createUnavailableAssetPlaceholder, parseOslPrimitive, validateFabricSubtreeContract } from "./wow-scene.mjs";
 import { createGrantStore, describeCapability, renderExtensionsPanel, sanitizePromptLabel } from "./wow-extension-consent.mjs";
-import { attachExtensionPointer, attachExtensionSelect } from "./wow-extension-pointer.mjs";
+import { attachCardInput, attachExtensionPointer, attachExtensionSelect } from "./wow-extension-pointer.mjs";
 import { EXTENSION_LAYER, includeResolver, METRES_PER_PIXEL } from "./wow-extension-world-entities.mjs";
 import { renderGlanceList } from "./wow-extension-glance.mjs";
 import { renderPanelHost } from "./wow-extension-panel.mjs";
@@ -739,9 +739,17 @@ export function createWowScenePresentation({
       const root = sceneRenderer?.sceneRoot;
       if (root && typeof root.onBeforeRender === "function") root.onBeforeRender(...args);
     };
+    // An extension's surface kept in front of the viewer (DW-09) attaches to an anchor the mount places from the camera's
+    // pose handed in here, before the sync; the mount writes it only while such a surface shows and the pose changed.
+    const camera = built.camera, at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3();
     const step = () => {
       if (!active() || !sceneRenderer) return;
       try {
+        if (extensions && typeof extensions.placeViewer === "function") {
+          camera.updateMatrixWorld();
+          camera.matrixWorld.decompose(at, turn, size);
+          extensions.placeViewer({ translation: at.toArray(), rotation: turn.toArray(), scale: [1, 1, 1] });
+        }
         if (worldScene.revision !== synced) {
           sceneRenderer.syncScene();
           synced = worldScene.revision;
@@ -758,17 +766,30 @@ export function createWowScenePresentation({
     };
     sceneFrame = view.requestAnimationFrame(step);
   }
-  // Where a point (u, v) of a surface of the extensions' layer is on the screen, for the checks: [x, y] or null.
+  // Where a point (u, v) of a surface of the extensions' layer is on the screen, for the checks: [x, y] or null. The point
+  // is found on the surface's own mesh (the triangle whose texture coordinates hold [u, v]), flat or bent, at any size.
   function screenOf(id, u, v) {
     const canvas = runtime?._impl?.renderer?.domElement, camera = built?.camera;
     if (!canvas || !camera || !worldScene || !sceneRenderer?.sceneRoot) return null;
     let found = null;
     sceneRenderer.sceneRoot.traverse((object) => { if (!found && object.userData?.ref?.layer === EXTENSION_LAYER && object.userData.ref.id === id) found = object; });
     if (!found) return null;
-    const image = worldScene.asset(EXTENSION_LAYER, "images", id);
-    const w = image.width * METRES_PER_PIXEL, h = image.height * METRES_PER_PIXEL;
+    const entity = worldScene.get({ layer: EXTENSION_LAYER, id });
+    const shape = worldScene.asset(EXTENSION_LAYER, "geometries", entity.components.mesh.primitives[0].geometry);
+    const { POSITION: p, TEXCOORD_0: t } = shape.attributes, ix = shape.indices;
+    let local = null;
+    for (let i = 0; !local && i + 2 < ix.length; i += 3) {
+      const [a, b, c] = [ix[i], ix[i + 1], ix[i + 2]];
+      const d = (t[2 * b + 1] - t[2 * c + 1]) * (t[2 * a] - t[2 * c]) + (t[2 * c] - t[2 * b]) * (t[2 * a + 1] - t[2 * c + 1]);
+      if (!d) continue;
+      const wa = ((t[2 * b + 1] - t[2 * c + 1]) * (u - t[2 * c]) + (t[2 * c] - t[2 * b]) * (v - t[2 * c + 1])) / d;
+      const wb = ((t[2 * c + 1] - t[2 * a + 1]) * (u - t[2 * c]) + (t[2 * a] - t[2 * c]) * (v - t[2 * c + 1])) / d, wc = 1 - wa - wb;
+      if (wa < -1e-6 || wb < -1e-6 || wc < -1e-6) continue;
+      local = new THREE.Vector3(...[0, 1, 2].map((k) => wa * p[3 * a + k] + wb * p[3 * b + k] + wc * p[3 * c + k]));
+    }
+    if (!local) return null;
     found.updateWorldMatrix(true, false);
-    const point = new THREE.Vector3(u * w - w / 2, h / 2 - v * h, 0).applyMatrix4(found.matrixWorld).project(camera);
+    const point = local.applyMatrix4(found.matrixWorld).project(camera);
     const box = canvas.getBoundingClientRect();
     return [box.left + ((point.x + 1) / 2) * box.width, box.top + ((1 - point.y) / 2) * box.height];
   }
@@ -802,6 +823,11 @@ export function createWowScenePresentation({
       if (mounted.world && engine) {
         const select = attachExtensionSelect({ THREE, camera: built.camera, canvas, mounted, select: engine.createSelect(worldScene, sceneRenderer, { layer: mounted.world.layer }) });
         undo.push(() => select.dispose());
+        // A Declare widget's card takes real input (press, drag, hover, wheel, keys): the renderer's pick on that one surface.
+        const { layer, card } = mounted.world;
+        const cardInput = attachCardInput({ THREE, camera: built.camera, canvas, card,
+          pick: (ray, ids) => { const hit = sceneRenderer.pick({ origin: ray.origin, direction: ray.direction, allowed: [].concat(ids).map((id) => ({ layer, id })) }); return hit && hit.uv ? hit.uv : null; } });
+        undo.push(() => cardInput.dispose());
       }
     }
     const actions = document?.querySelector?.('[data-testid="header-actions"]');

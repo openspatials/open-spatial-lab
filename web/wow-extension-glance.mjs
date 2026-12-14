@@ -20,6 +20,7 @@
 // the mark is the same act as selecting the glance here: mounted.select(record), one select path, one start.
 import { PANEL_STYLE, panelElement as el } from "./wow-extension-consent.mjs";
 import { sanitizePromptLabel, buildWhoKnowsPanel, ensureQdFocusStyles } from "./wow-extension-sharing.mjs";
+import { buildMarkRingElement, ensureRubberCanvasStyles, getSurfaceMode, hueForIcon } from "./wow-extension-rubber-canvas.mjs";
 
 /** How many glances show at once. No number is fixed yet; fewer is better, and this one constant changes it. */
 export const MAX_GLANCES = Number.POSITIVE_INFINITY;
@@ -107,18 +108,15 @@ export function glancesOf(mounted, viewer = null, limit = MAX_GLANCES) {
   return orderGlances(items, viewer).slice(0, Math.max(0, limit));
 }
 
-const SVG = "http://www.w3.org/2000/svg";
 function iconElement(doc, name) {
   const known = Object.hasOwn(GLANCE_ICONS, name) ? name : DEFAULT_GLANCE_ICON;
-  const holder = el(doc, "span", { style: "flex:none;display:inline-flex;width:28px;height:28px;align-items:center;justify-content:center;border-radius:8px;background:rgba(126,224,168,0.14);color:#7ee0a8;", attrs: { class: "ue-glance-icon", "data-ue-icon": known, "aria-hidden": "true" } });
-  if (typeof doc.createElementNS !== "function") return holder;
-  const svg = doc.createElementNS(SVG, "svg");
-  for (const [name, value] of Object.entries({ viewBox: "0 0 24 24", width: "18", height: "18", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", focusable: "false" })) svg.setAttribute(name, value);
-  const path = doc.createElementNS(SVG, "path");
-  path.setAttribute("d", GLANCE_ICONS[known]);
-  svg.append(path);
-  holder.append(svg);
-  return holder;
+  const { surface } = getSurfaceMode(doc);
+  return buildMarkRingElement(doc, {
+    iconPath: GLANCE_ICONS[known],
+    iconName: known,
+    hue: hueForIcon(known, surface),
+    share: 0.82,
+  });
 }
 
 /**
@@ -130,12 +128,13 @@ function iconElement(doc, name) {
  */
 export function renderGlanceList({ document: doc, mounted, viewer = null, limit = MAX_GLANCES, refreshMs = 1000, now = () => new Date() }) {
   ensureQdFocusStyles(doc);
+  ensureRubberCanvasStyles(doc);
   const element = el(doc, "section", {
-    style: "position:fixed;z-index:58;left:16px;bottom:96px;display:grid;gap:8px;width:min(320px,calc(100vw - 32px));max-height:calc(100vh - 200px);overflow:auto;",
-    attrs: { "aria-label": "Nearby extensions", "data-testid": "ue-glances" },
+    style: "position:fixed;z-index:58;left:16px;bottom:96px;display:grid;gap:9px;width:min(336px,calc(100vw - 32px));max-height:calc(100vh - 200px);overflow:auto;padding:2px;",
+    attrs: { class: "rc-glances-dock", "aria-label": "Nearby extensions", "data-testid": "ue-glances", "data-rc-level": "glance" },
   });
   const hasWhoKnows = !!mounted && typeof mounted.whoKnowsBadge === "function";
-  const itemsBox = el(doc, "div", { style: "display:grid;gap:8px;" });
+  const itemsBox = el(doc, "div", { style: "display:grid;gap:9px;" });
   const saveAlert = el(doc, "div", { style: PANEL_STYLE.surface, attrs: { role: "alert" } });
   let whoKnowsBtn = null;
   let whoKnowsPanel = null;
@@ -194,18 +193,18 @@ export function renderGlanceList({ document: doc, mounted, viewer = null, limit 
 
   if (hasWhoKnows) {
     whoKnowsBtn = el(doc, "button", {
-      style: "border:1px solid rgba(126,224,168,0.4);border-radius:999px;padding:3px 10px;font:600 12px/1.3 system-ui,-apple-system,sans-serif;cursor:pointer;background:rgba(14,18,28,0.92);color:#9ef0c0;",
+      style: "border-radius:999px;padding:4px 12px;font:600 12px/1.3 -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif;cursor:pointer;color:#e4f7ec;",
       text: mounted.whoKnowsBadge(),
-      attrs: { type: "button", "data-testid": "ue-who-knows-count", "aria-expanded": "false", "aria-label": "Who knows about this visit" },
+      attrs: { class: "rc-host-btn", type: "button", "data-testid": "ue-who-knows-count", "aria-expanded": "false", "aria-label": "Who knows about this visit" },
     });
     whoKnowsBtn.addEventListener("click", () => {
       if (whoKnowsPanel) closeWhoKnows();
       else renderWhoKnows();
     });
     const topBar = el(doc, "div", {
-      style: "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 2px;",
+      attrs: { class: "rc-glances-topbar" },
     }, [
-      el(doc, "span", { style: "font:600 11.5px/1.2 system-ui,-apple-system,sans-serif;color:#aeb9cc;letter-spacing:0.02em;", text: "Nearby" }),
+      el(doc, "span", { text: "Nearby", attrs: { class: "rc-glances-heading" } }),
       whoKnowsBtn,
     ]);
     element.append(topBar, saveAlert, itemsBox);
@@ -218,29 +217,31 @@ export function renderGlanceList({ document: doc, mounted, viewer = null, limit 
   function buttonOf(item) {
     const { record, glance } = item;
     const hours = glance.hours ? hoursLine(glance.hours, now()) : "";
-    const state = el(doc, "span", { style: `${PANEL_STYLE.mono}flex:none;color:#7ee0a8;`, text: glance.action, attrs: { class: "ue-glance-action" } });
+    const state = el(doc, "span", { style: "flex:none;", text: glance.action, attrs: { class: "ue-glance-action" } });
     const makerMark = el(doc, "span", {
-      style: "font-size:11.5px;color:#fcd34d;margin-top:2px;",
+      style: "font-size:11.5px;color:#ffe08a;margin-top:2px;",
       text: "Tells maker on open",
       attrs: { "data-ue-tells-maker-mark": "true" },
     });
     const tellsMaker = Boolean(record && record.tellsMakerAtSelect);
     makerMark.hidden = !tellsMaker;
     const button = el(doc, "button", {
-      style: `${PANEL_STYLE.surface}display:flex;gap:10px;align-items:center;width:100%;padding:8px 10px;text-align:left;cursor:pointer;`,
+      style: "display:flex;gap:11px;align-items:center;width:100%;text-align:left;cursor:pointer;",
       attrs: {
+        class: "rc-glass-surface rc-glance-pill",
         type: "button",
         "data-testid": "ue-glance",
         "data-ue-glance": item.key,
         "data-ue-glance-state": "not started",
+        "data-rc-level": "glance",
         ...(tellsMaker ? { "data-ue-tells-maker": "true" } : {}),
       },
     }, [
       iconElement(doc, glance.icon),
-      el(doc, "span", { style: "display:grid;min-width:0;flex:1;" }, [
+      el(doc, "span", { style: "display:grid;min-width:0;flex:1;", attrs: { class: "rc-text-scrim" } }, [
         el(doc, "span", { style: "font-weight:600;overflow-wrap:anywhere;", text: glance.line1, attrs: { class: "ue-glance-line1" } }),
-        el(doc, "span", { style: `${PANEL_STYLE.dim}overflow-wrap:anywhere;`, text: glance.line2, attrs: { class: "ue-glance-line2" } }),
-        hours ? el(doc, "span", { style: `${PANEL_STYLE.dim}font-size:12px;`, text: hours, attrs: { class: "ue-glance-hours" } }) : null,
+        el(doc, "span", { style: "overflow-wrap:anywhere;", text: glance.line2, attrs: { class: "ue-glance-line2" } }),
+        hours ? el(doc, "span", { style: "font-size:12px;", text: hours, attrs: { class: "ue-glance-hours" } }) : null,
         makerMark,
       ]),
       state,
@@ -260,9 +261,10 @@ export function renderGlanceList({ document: doc, mounted, viewer = null, limit 
       const count = typeof mounted.whoKnowsCount === "function" ? mounted.whoKnowsCount() : 0;
       const badge = mounted.whoKnowsBadge();
       if (whoKnowsBtn.textContent !== badge) whoKnowsBtn.textContent = badge;
+      whoKnowsBtn.setAttribute("data-rc-who-knows-active", count > 0 ? "true" : "false");
       whoKnowsBtn.setAttribute("style", count > 0
-        ? "border:1px solid rgba(255,209,102,0.5);border-radius:999px;padding:3px 10px;font:600 12px/1.3 system-ui,-apple-system,sans-serif;cursor:pointer;background:rgba(44,34,12,0.92);color:#fde68a;"
-        : "border:1px solid rgba(126,224,168,0.4);border-radius:999px;padding:3px 10px;font:600 12px/1.3 system-ui,-apple-system,sans-serif;cursor:pointer;background:rgba(14,18,28,0.92);color:#9ef0c0;");
+        ? "border-radius:999px;padding:4px 12px;font:600 12px/1.3 -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif;cursor:pointer;color:#ffe699;box-shadow:inset 0 0 0 1px rgba(240,197,140,0.52),inset 0 1px 0 rgba(255,255,255,0.45);"
+        : "border-radius:999px;padding:4px 12px;font:600 12px/1.3 -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif;cursor:pointer;color:#ffffff;");
       if (whoKnowsPanel) renderWhoKnows();
     }
     const items = glancesOf(mounted, typeof viewer === "function" ? viewer() : null, limit);

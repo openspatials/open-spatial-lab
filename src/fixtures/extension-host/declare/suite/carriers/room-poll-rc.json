@@ -1,0 +1,121 @@
+{
+  "@context": "https://universalmanifest.net/ns/v0.6",
+  "@id": "urn:uuid:dw12-suite-room-poll-rc",
+  "@type": "um:Manifest",
+  "manifestVersion": "0.6",
+  "subject": "urn:osl:dw12-suite:world-node:room-poll-rc",
+  "issuedAt": "2026-12-01T00:00:00.000Z",
+  "expiresAt": "2027-12-01T00:00:00.000Z",
+  "facets": [
+    {
+      "@id": "urn:osl:dw12-suite:facet:room-poll-rc",
+      "@type": [
+        "um:Facet",
+        "osl:ExtensionFacet"
+      ],
+      "name": "checkExtension",
+      "entity": {
+        "@id": "urn:osl:dw12-suite:facet:room-poll-rc:entity",
+        "@type": [
+          "um:Entity",
+          "osl:Extension"
+        ],
+        "module": {
+          "url": "../room-poll-rc.shared.declare-ui.js",
+          "integrity": "sha256-2UEiVyUnqhXPv2BTq3W9Zw/F+Zqtv+n9JR3wZFFgRes=",
+          "binding": "declare-ui/0",
+          "runtime": "declare-host-runtime/0.7.1"
+        },
+        "interface": "ue:host@0.1.0",
+        "attach": {
+          "kind": "world-node"
+        },
+        "requests": [
+          {
+            "capability": "ue.ui.panel",
+            "purpose": "show the rubber-canvas room poll widget"
+          }
+        ],
+        "glance": {
+          "line1": "Room poll",
+          "line2": "Panels in Declare?",
+          "icon": "info",
+          "action": "Vote"
+        },
+        "rubberCanvas": {
+          "levels": {
+            "glasses": [
+              "mark",
+              "glance",
+              "detail"
+            ],
+            "headset": [
+              "mark",
+              "glance",
+              "step",
+              "detail"
+            ],
+            "page": [
+              "glance",
+              "step",
+              "detail"
+            ]
+          },
+          "parts": [
+            {
+              "id": "ring",
+              "carryOver": [
+                "mark",
+                "glance",
+                "step",
+                "detail"
+              ]
+            },
+            {
+              "id": "actions",
+              "carryOver": [
+                "step",
+                "detail"
+              ]
+            }
+          ],
+          "sentences": {
+            "glance": [
+              "Panels in Declare?"
+            ],
+            "detail": [
+              "Panels in Declare for the next release?"
+            ]
+          },
+          "bindings": [
+            {
+              "key": "yes",
+              "kind": "rolling-count"
+            },
+            {
+              "key": "later",
+              "kind": "rolling-count"
+            }
+          ],
+          "people": [],
+          "fillsView": {
+            "minClearancePx": 48,
+            "anchor": "bottom-left"
+          },
+          "gestures": {
+            "primary": "select",
+            "dismiss": "escape"
+          }
+        }
+      }
+    }
+  ],
+  "signature": {
+    "algorithm": "Ed25519",
+    "canonicalization": "JCS-RFC8785",
+    "keyRef": "did:example:check-carrier#key-1",
+    "created": "2026-12-01T00:00:00.000Z",
+    "publicKeySpkiB64": "MCowBQYDK2VwAyEAo5bjPr3DffP5RPIKflhYXI2n9EuK0aUCTwlgQUXVP2U=",
+    "value": "ICir6J6-3Ac2JAIr7X0vviQ01W3nwAxO_zdax_LHpSzazpLDpMz-3aBjJF1IzpmTtzge_VtjpDVyDc1oWD1rBw"
+  }
+}

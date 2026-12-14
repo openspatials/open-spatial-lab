@@ -1,0 +1,39 @@
+// harbor-ticket.declare: Rubber-canvas themed Harbor Ferry Ticket widget (DW-12 + DW-14 shared runtime).
+App [ fill = #121723, textColor = #F2F5FA, scrolls = none,
+    theme = SanFranciscoDark,
+    checkedIn: boolean = false,
+    guests: number = 1,
+    isDetail: boolean = { app.height >= 300 || app.width >= 480 },
+    btnW: number = { Math.floor((app.width - 44) / 2) },
+    toggleCheckIn() {
+        checkedIn = !checkedIn
+        app.postToHost("checkin", { checkedIn: checkedIn, guests: guests, pass: "LH-0482" })
+    },
+    addGuest() {
+        guests = guests >= 4 ? 1 : guests + 1
+        app.postToHost("guests", { guests: guests, pass: "LH-0482" })
+    },
+    col: View [ x = 16, y = 14, width = { app.width - 32 },
+        layout: SimpleLayout [ axis = y, spacing = 10 ],
+        Text [ fontSize = 18, fontWeight = bold, textColor = #F0C58C, text = "Harbor ticket" ],
+        Text [ fontSize = 14, textColor = #F2F5FA, width = 100%, wrap = true,
+            text = { checkedIn ? `Checked in · Pass LH-0482 (${guests} guest)` : `Lantern Ferry · Pier 4 (${guests} guest)` } ],
+        ProgressBar [ accessibilityLabel = "Boarding readiness", width = 100%, min = 0, max = 1, value = { checkedIn ? 1 : 0.45 } ],
+        Text [ fontSize = 12, textColor = #C4CEDE,
+            text = "Boards 20:00 – 20:25 · Gate B · Step-free ramp" ],
+        row: View [ width = 100%, layout: SimpleLayout [ axis = x, spacing = 12 ],
+            Button [ width = { app.btnW }, label = { checkedIn ? "Checked in" : "Check in" }, primary = true, onClick() { app.toggleCheckIn() } ],
+            Button [ width = { app.btnW }, label = { `Guests: ${guests}` }, onClick() { app.addGuest() } ]
+        ],
+        detailBox: View [ visible = { app.isDetail }, width = 100%,
+            layout: SimpleLayout [ axis = y, spacing = 10 ],
+            Text [ fontSize = 13, fontWeight = bold, textColor = #F0C58C, text = "Boarding Pass Details" ],
+            Text [ fontSize = 13, textColor = #D7E0EE, width = 100%, wrap = true,
+                text = { `Pass code: LH-0482 · Party size: ${guests} · Status: ${checkedIn ? "Verified at Gate B" : "Ready to board"}` } ],
+            Text [ fontSize = 13, textColor = #D7E0EE, width = 100%, wrap = true,
+                text = "Vessel: MV Lamplight · Departure: 20:30 · Return ferry every 20 minutes until 22:30." ],
+            Text [ fontSize = 12, textColor = #9FB0C7,
+                text = "Stored locally on this device only. No account or tracking token." ]
+        ]
+    ]
+]

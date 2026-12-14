@@ -1,0 +1,79 @@
+{
+  "id": "starter-widget",
+  "name": "starter-widget",
+  "title": "Starter widget",
+  "line1": "Starter widget",
+  "line2": "Interactive Declare widget",
+  "icon": "info",
+  "action": "Open",
+  "requests": [
+    "ue.ui.panel"
+  ],
+  "purposes": {
+    "ue.ui.panel": "show the starter widget panel"
+  },
+  "rubberCanvas": {
+    "levels": {
+      "glasses": {
+        "mark": "ring carrying current count",
+        "glance": "mark plus title (at most five words)",
+        "step": "glance plus primary action pill",
+        "detail": "step plus count and goal readout"
+      },
+      "headset": {
+        "mark": "glass disc with count ring",
+        "glance": "title and short summary",
+        "step": "summary with one lit press and one quiet press",
+        "detail": "full count progress and interactive controls"
+      },
+      "page": {
+        "mark": "glass disc with count ring",
+        "glance": "title and short summary",
+        "step": "summary with one lit press and one quiet press",
+        "detail": "full count progress and interactive controls"
+      }
+    },
+    "parts": [
+      {
+        "id": "count-ring",
+        "risesFrom": "glance-row",
+        "carries": [
+          "count"
+        ],
+        "growsInto": "detail-progress"
+      }
+    ],
+    "sentences": {
+      "summary": [
+        {
+          "key": "count",
+          "text": "0",
+          "punctuation": ""
+        },
+        {
+          "key": "unit",
+          "text": "taps",
+          "punctuation": "."
+        }
+      ]
+    },
+    "bindings": [
+      {
+        "part": "count-ring",
+        "field": "count",
+        "motion": "roll",
+        "coRollsWith": []
+      }
+    ],
+    "people": [],
+    "fillsView": {
+      "enabled": false
+    },
+    "gestures": {
+      "handle": true,
+      "swipeBack": true,
+      "needsAnswer": false
+    }
+  },
+  "surfaces": []
+}

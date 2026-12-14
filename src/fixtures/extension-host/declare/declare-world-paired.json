@@ -1,0 +1,110 @@
+{
+  "spatialID": "declare-widget-paired-test-world",
+  "title": "Declare paired and shared-runtime test world",
+  "_note": "Test world for paired Declare UI + WebAssembly logic (DW-05) and two real widgets sharing the host-pinned Declare v0.7.1 runtime (DW-14).",
+  "root": 0,
+  "nodes": [
+    {
+      "id": 0,
+      "label": "declare-widget-paired-test-world",
+      "children": [
+        1,
+        2
+      ],
+      "localTransform": [
+        1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        0, 0, 0, 1
+      ]
+    },
+    {
+      "id": 1,
+      "label": "coffee-stand",
+      "parent": 0,
+      "children": [],
+      "localTransform": [
+        1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        -1.5, 0, -2, 1
+      ],
+      "webofworlds_extension": {
+        "universal_extensions": [
+          {
+            "module": {
+              "url": "coffee-stand-logic.wasm",
+              "integrity": "sha256-O41zCRbMwUASTBwUWxXXm1nFHByD1ULZlXReVDI5lEg=",
+              "binding": "ue-core/0"
+            },
+            "ui": {
+              "url": "coffee-stand.shared.declare-ui.js",
+              "integrity": "sha256-vSczihBp0JfSGC7jMZDBTp4gk+3cRIh+vdCTedTd/LY=",
+              "binding": "declare-ui/0",
+              "runtime": "declare-host-runtime/0.7.1"
+            },
+            "interface": "ue:host@0.4.0",
+            "attach": {
+              "kind": "world-node"
+            },
+            "requests": [
+              "ue.console.log",
+              "ue.data.read",
+              "ue.ui.panel"
+            ],
+            "limits": {},
+            "data": {
+              "stand": {
+                "name": "East Counter"
+              }
+            },
+            "glance": {
+              "line1": "Coffee stand",
+              "line2": "Paired Declare + WASM",
+              "icon": "food",
+              "action": "Order"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "label": "room-poll-shared",
+      "parent": 0,
+      "children": [],
+      "localTransform": [
+        1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        1.5, 0, -2, 1
+      ],
+      "webofworlds_extension": {
+        "universal_extensions": [
+          {
+            "module": {
+              "url": "room-poll.shared.declare-ui.js",
+              "integrity": "sha256-MZbhGNZaSXFzqouul1gPfs/zrAPd5EviC1QLPSi497o=",
+              "binding": "declare-ui/0",
+              "runtime": "declare-host-runtime/0.7.1"
+            },
+            "interface": "ue:host@0.1.0",
+            "attach": {
+              "kind": "world-node"
+            },
+            "requests": [
+              "ue.ui.panel"
+            ],
+            "limits": {},
+            "glance": {
+              "line1": "Room poll shared",
+              "line2": "Shared runtime widget",
+              "icon": "info",
+              "action": "Vote"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

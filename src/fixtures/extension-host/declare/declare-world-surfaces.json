@@ -1,0 +1,64 @@
+{
+  "spatialID": "declare-widget-surfaces-world",
+  "title": "Declare widget surfaces world",
+  "_note": "Declare surfaces test world: the Declare test world whose one node carries a signed carrier (test key) that asks for two surfaces of its own beside the card: a wide bent panel fixed beside the node and a small panel kept in front of the viewer. Opened only by URL; it is not in the worlds list.",
+  "root": 0,
+  "nodes": [
+    {
+      "id": 0,
+      "label": "declare-widget-test-world",
+      "children": [
+        1
+      ],
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 1,
+      "label": "room-poll",
+      "parent": 0,
+      "children": [],
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -1.5,
+        0,
+        -2,
+        1
+      ],
+      "webofworlds_extension": {
+        "universal_extension_manifests": [
+          {
+            "url": "carriers/room-poll-surfaces.json"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+// room-poll-rc.declare: Rubber-canvas themed Room Poll widget (DW-12 + DW-14 shared runtime).
+// Adapts cleanly from 320x200 step card to 640x480 full detail panel with equal-width actions.
+App [ fill = #121723, textColor = #F2F5FA, scrolls = none,
+    theme = SanFranciscoDark,
+    yes: number = 7,
+    later: number = 1,
+    notify: boolean = false,
+    note: string = "",
+    total: number = { yes + later },
+    isDetail: boolean = { app.height >= 300 || app.width >= 480 },
+    btnW: number = { Math.floor((app.width - 44) / 2) },
+    vote(choice: string) {
+        if (choice == "yes") { yes = yes + 1 } else { later = later + 1 }
+        app.postToHost("vote", { choice: choice, yes: yes, later: later })
+    },
+    col: View [ x = 16, y = 14, width = { app.width - 32 },
+        layout: SimpleLayout [ axis = y, spacing = 10 ],
+        Text [ fontSize = 18, fontWeight = bold, textColor = #A4CBF5, text = "Room poll" ],
+        Text [ fontSize = 14, textColor = #F2F5FA, width = 100%, wrap = true,
+            text = "Panels in Declare for the next release?" ],
+        ProgressBar [ accessibilityLabel = "Share of yes votes", width = 100%, min = 0, max = 1, value = { total == 0 ? 0 : yes / total } ],
+        Text [ fontSize = 12, textColor = #C4CEDE,
+            text = { `${yes} of ${total} say yes · Closes at 9:40` } ],
+        row: View [ width = 100%, layout: SimpleLayout [ axis = x, spacing = 12 ],
+            Button [ width = { app.btnW }, label = "Yes", primary = true, onClick() { app.vote("yes") } ],
+            Button [ width = { app.btnW }, label = "Later", onClick() { app.vote("later") } ]
+        ],
+        detailBox: View [ visible = { app.isDetail }, width = 100%,
+            layout: SimpleLayout [ axis = y, spacing = 12 ],
+            Text [ fontSize = 13, fontWeight = bold, textColor = #A4CBF5, text = "Breakdown & alerts" ],
+            Text [ fontSize = 13, textColor = #D7E0EE, width = 100%, wrap = true,
+                text = { `Yes votes: ${yes} · Later votes: ${later} · Total participants: ${total}` } ],
+            Switch [ label = "Notify me when poll closes", checked = { app.notify },
+                commit(v: boolean) { app.notify = v
+                    app.postToHost("notify", { on: v }) } ],
+            TextInput [ width = 100%, height = 30, placeholder = "Add a short comment for the room",
+                accessibilityLabel = "Poll comment", value <-> app.note,
+                onEnter() { app.postToHost("note", { text: app.note }) } ]
+        ]
+    ]
+]

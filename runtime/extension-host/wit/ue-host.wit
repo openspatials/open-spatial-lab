@@ -1,10 +1,10 @@
-// Universal Extensions host interface, version 0.3.0: console, data, scene, clock and timer (0.1.0), network, storage
-// and input (0.2.0), and ui (0.3.0). Each version only adds: every earlier function keeps its number, and a host that
-// serves 0.3.0 also loads 0.1.0 and 0.2.0 guests.
+// Universal Extensions host interface, version 0.4.0: console, data, scene, clock and timer (0.1.0), network, storage
+// and input (0.2.0), ui panels (0.3.0), and ui widget-push (0.4.0). Each version only adds: every earlier function
+// keeps its number, and a host that serves 0.4.0 also loads 0.1.0, 0.2.0 and 0.3.0 guests.
 // This file is the source of truth for the interfaces. method-numbers.json gives every function a permanent
 // (subsystem, method) number for the ue-core/0 binding; method-numbers.lock.json is its frozen copy, and its rows
 // added after 0.1.0 carry "since" with their version.
-package ue:host@0.3.0;
+package ue:host@0.4.0;
 
 interface console {
   log: func(level: u8, text: string);
@@ -78,6 +78,9 @@ interface input {
 interface ui {
   panel-set: func(size: string, document: string) -> u32;
   panel-close: func(size: string);
+  // Pushes a JSON state message (topic, JSON payload text) to the attachment's paired widget frame, under ue.ui.panel.
+  // Returns 0 once accepted; -3 for a bad payload; -5 beyond 30 calls within one second of one attachment.
+  widget-push: func(topic: string, payload: string) -> u32;
 }
 
 world guest {

@@ -143,8 +143,16 @@ export function validateFabricSubtreeContract(subtree, opts = {}) {
 
 /** The members the strict `UniversalExtensionDeclaration` schema declares, the ones loadExtension takes. */
 export const EXTENSION_DECLARATION_MEMBERS = Object.freeze([
-  "module", "interface", "attach", "requests", "limits", "data", "purposes", "glance",
+  "module", "interface", "attach", "requests", "limits", "data", "purposes", "glance", "ui",
 ]);
+/** The members a declaration's `module` object may carry. */
+export const EXTENSION_MODULE_MEMBERS = Object.freeze(["url", "integrity", "binding", "runtime"]);
+/** The members an optional paired `ui` object (`declare-ui/0` screen paired with WebAssembly logic) may carry. */
+export const EXTENSION_UI_MEMBERS = Object.freeze(["url", "integrity", "binding", "runtime", "surfaces", "rubberCanvas"]);
+/** The members an optional `ui.rubberCanvas` contract object may carry. */
+export const EXTENSION_RUBBER_CANVAS_MEMBERS = Object.freeze(["levels", "parts", "sentences", "bindings", "people", "fillsView", "gestures"]);
+const RUBBER_CANVAS_OBJECT_MEMBERS = Object.freeze(["levels", "sentences", "fillsView", "gestures"]);
+const RUBBER_CANVAS_ARRAY_MEMBERS = Object.freeze(["parts", "bindings", "people"]);
 /**
  * The members a glance may carry: two short lines, an icon name, an action word, and opening hours the host words
  * itself. A glance has no rank, priority, bid or order member; the host orders glances, nearest first.
@@ -153,7 +161,8 @@ export const EXTENSION_GLANCE_MEMBERS = Object.freeze(["line1", "line2", "icon",
 /** The longest each glance text may be, in characters. */
 export const EXTENSION_GLANCE_LIMITS = Object.freeze({ line1: 40, line2: 40, action: 16 });
 /** The bindings a declaration may name (module.binding). */
-export const EXTENSION_BINDINGS = Object.freeze(["rp1-sneeze-call", "ue-core/0"]);
+// "declare-ui/0": a compiled Declare widget running in a locked UI frame (web/wow-extension-declare.mjs).
+export const EXTENSION_BINDINGS = Object.freeze(["rp1-sneeze-call", "ue-core/0", "declare-ui/0"]);
 /** The budgets a declaration may lower (limits). */
 export const EXTENSION_LIMITS = Object.freeze(["initMs", "eventMs", "memoryBytes", "startMs"]);
 /**
@@ -170,7 +179,8 @@ export const EXTENSION_DECLARATION_REFUSAL = Object.freeze({
   BAD_DECLARATION: "BAD_DECLARATION", // not an object
   UNKNOWN_MEMBER: "UNKNOWN_MEMBER",   // a member the schema does not declare
   MISSING_MEMBER: "MISSING_MEMBER",   // a required member is absent
-  BAD_MODULE: "BAD_MODULE",           // module is not { url, integrity, binding }
+  BAD_MODULE: "BAD_MODULE",           // module is not { url, integrity, binding, runtime? }
+  BAD_UI: "BAD_UI",                   // ui is not a valid paired declare-ui/0 descriptor
   MISSING_INTEGRITY: "MISSING_INTEGRITY",
   BAD_INTEGRITY: "BAD_INTEGRITY",     // not sha256-<base64 of 32 bytes>
   UNKNOWN_BINDING: "UNKNOWN_BINDING",
@@ -187,6 +197,73 @@ const isPlainObject = (value) => !!value && typeof value === "object" && !Array.
 const INTEGRITY = /^sha256-[A-Za-z0-9+/]{43}=$/;
 const GLANCE_ICON = /^[a-z][a-z0-9-]{0,31}$/;
 const CLOCK_TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+function checkIntegrity(value, label) {
+  const R = EXTENSION_DECLARATION_REFUSAL;
+  if (value === undefined) return refuseDeclaration(R.MISSING_INTEGRITY, `${label} is required: the SHA-256 that binds the module to the world file`);
+  if (typeof value !== "string" || !INTEGRITY.test(value)) {
+    // An algorithm the host does not implement is refused by name (the Lab implements sha256 only).
+    const algorithm = typeof value === "string" ? /^([A-Za-z0-9]+)-/.exec(value) : null;
+    if (algorithm && algorithm[1] !== "sha256") return refuseDeclaration(R.BAD_INTEGRITY, `${label} uses ${algorithm[1]}, which this host does not implement; it implements sha256 only`);
+    return refuseDeclaration(R.BAD_INTEGRITY, `${label} must be sha256-<base64 of the 32-byte SHA-256>`);
+  }
+  return null;
+}
+
+/**
+ * checkPairedUi(ui, moduleBinding) -> { ok: true, ui } | refusal: validates an optional paired `ui` object
+ * (`declare-ui/0` screen paired with WebAssembly logic). Refused on standalone `declare-ui/0` declarations.
+ */
+export function checkPairedUi(ui, moduleBinding) {
+  const R = EXTENSION_DECLARATION_REFUSAL;
+  if (moduleBinding === "declare-ui/0") {
+    return refuseDeclaration(R.BAD_UI, "ui may only pair with WebAssembly logic (non-declare module.binding), not standalone \"declare-ui/0\"");
+  }
+  if (!isPlainObject(ui)) {
+    return refuseDeclaration(R.BAD_UI, "ui must be an object { url, integrity, binding, runtime?, surfaces?, rubberCanvas? }");
+  }
+  const unknown = Object.keys(ui).filter((key) => !EXTENSION_UI_MEMBERS.includes(key));
+  if (unknown.length) return refuseDeclaration(R.UNKNOWN_MEMBER, `unknown ui member(s) [${unknown.join(", ")}]`);
+  if (typeof ui.url !== "string" || !ui.url) return refuseDeclaration(R.BAD_UI, "ui.url must be a non-empty string");
+  const badIntegrity = checkIntegrity(ui.integrity, "ui.integrity");
+  if (badIntegrity) return badIntegrity;
+  if (ui.binding !== "declare-ui/0") {
+    return refuseDeclaration(R.BAD_UI, `ui.binding must be "declare-ui/0"; got ${JSON.stringify(ui.binding)}`);
+  }
+  if (ui.runtime !== undefined && (typeof ui.runtime !== "string" || !ui.runtime.trim())) {
+    return refuseDeclaration(R.BAD_UI, "ui.runtime must be a non-empty string when present");
+  }
+  if (ui.surfaces !== undefined && (!Array.isArray(ui.surfaces) || !ui.surfaces.every(isPlainObject))) {
+    return refuseDeclaration(R.BAD_UI, "ui.surfaces must be an array of surface descriptor objects when present");
+  }
+  if (ui.rubberCanvas !== undefined) {
+    if (!isPlainObject(ui.rubberCanvas)) return refuseDeclaration(R.BAD_UI, "ui.rubberCanvas must be a plain object when present");
+    const unknownRc = Object.keys(ui.rubberCanvas).filter((key) => !EXTENSION_RUBBER_CANVAS_MEMBERS.includes(key));
+    if (unknownRc.length) return refuseDeclaration(R.UNKNOWN_MEMBER, `unknown ui.rubberCanvas member(s) [${unknownRc.join(", ")}]`);
+    for (const name of RUBBER_CANVAS_OBJECT_MEMBERS) {
+      if (ui.rubberCanvas[name] !== undefined && !isPlainObject(ui.rubberCanvas[name])) {
+        return refuseDeclaration(R.BAD_UI, `ui.rubberCanvas.${name} must be a plain object when present`);
+      }
+    }
+    for (const name of RUBBER_CANVAS_ARRAY_MEMBERS) {
+      const value = ui.rubberCanvas[name];
+      if (value !== undefined && (!Array.isArray(value) || !value.every(isPlainObject))) {
+        return refuseDeclaration(R.BAD_UI, `ui.rubberCanvas.${name} must be an array of objects when present`);
+      }
+    }
+  }
+  return {
+    ok: true,
+    ui: {
+      url: ui.url,
+      integrity: ui.integrity,
+      binding: ui.binding,
+      ...(ui.runtime === undefined ? {} : { runtime: ui.runtime }),
+      ...(ui.surfaces === undefined ? {} : { surfaces: structuredClone(ui.surfaces) }),
+      ...(ui.rubberCanvas === undefined ? {} : { rubberCanvas: structuredClone(ui.rubberCanvas) }),
+    },
+  };
+}
 
 /**
  * checkGlance(glance) -> { ok: true, glance } | { ok: false, reason, detail }: the optional glance of a declaration.
@@ -234,19 +311,24 @@ export function validateExtensionDeclaration(decl) {
   for (const name of ["module", "interface", "attach", "requests", "limits"]) {
     if (decl[name] === undefined) return refuseDeclaration(R.MISSING_MEMBER, `${name} is required`);
   }
-  const { module, interface: iface, attach, requests, limits, data, purposes, glance } = decl;
-  if (!isPlainObject(module)) return refuseDeclaration(R.BAD_MODULE, "module must be an object { url, integrity, binding }");
-  const moduleUnknown = Object.keys(module).filter((key) => !["url", "integrity", "binding"].includes(key));
+  const { module, ui, interface: iface, attach, requests, limits, data, purposes, glance } = decl;
+  if (!isPlainObject(module)) return refuseDeclaration(R.BAD_MODULE, "module must be an object { url, integrity, binding, runtime? }");
+  const moduleUnknown = Object.keys(module).filter((key) => !EXTENSION_MODULE_MEMBERS.includes(key));
   if (moduleUnknown.length) return refuseDeclaration(R.UNKNOWN_MEMBER, `unknown module member(s) [${moduleUnknown.join(", ")}]`);
   if (typeof module.url !== "string" || !module.url) return refuseDeclaration(R.BAD_MODULE, "module.url must be a non-empty string");
-  if (module.integrity === undefined) return refuseDeclaration(R.MISSING_INTEGRITY, "module.integrity is required: the SHA-256 that binds the module to the world file");
-  if (typeof module.integrity !== "string" || !INTEGRITY.test(module.integrity)) {
-    // An algorithm the host does not implement is refused by name (the Lab implements sha256 only).
-    const algorithm = typeof module.integrity === "string" ? /^([A-Za-z0-9]+)-/.exec(module.integrity) : null;
-    if (algorithm && algorithm[1] !== "sha256") return refuseDeclaration(R.BAD_INTEGRITY, `module.integrity uses ${algorithm[1]}, which this host does not implement; it implements sha256 only`);
-    return refuseDeclaration(R.BAD_INTEGRITY, "module.integrity must be sha256-<base64 of the 32-byte SHA-256>");
-  }
+  const badModuleIntegrity = checkIntegrity(module.integrity, "module.integrity");
+  if (badModuleIntegrity) return badModuleIntegrity;
   if (!EXTENSION_BINDINGS.includes(module.binding)) return refuseDeclaration(R.UNKNOWN_BINDING, `module.binding must be one of [${EXTENSION_BINDINGS.join(", ")}]; got ${JSON.stringify(module.binding)}`);
+  if (module.runtime !== undefined) {
+    if (module.binding !== "declare-ui/0") {
+      return refuseDeclaration(R.BAD_MODULE, `module.runtime is allowed only for binding "declare-ui/0"; got ${JSON.stringify(module.binding)}`);
+    }
+    if (typeof module.runtime !== "string" || !module.runtime.trim()) {
+      return refuseDeclaration(R.BAD_MODULE, "module.runtime must be a non-empty string when present");
+    }
+  }
+  const pairedUi = ui === undefined ? null : checkPairedUi(ui, module.binding);
+  if (pairedUi && !pairedUi.ok) return pairedUi;
   if (typeof iface !== "string" || !iface) return refuseDeclaration(R.BAD_INTERFACE, "interface must be a non-empty string");
   if (!isPlainObject(attach) || Object.keys(attach).some((key) => key !== "kind") || attach.kind !== "world-node") {
     return refuseDeclaration(R.BAD_ATTACH, "attach must be { kind: \"world-node\" }");
@@ -272,7 +354,13 @@ export function validateExtensionDeclaration(decl) {
   return {
     ok: true,
     effective: {
-      module: { url: module.url, integrity: module.integrity, binding: module.binding },
+      module: {
+        url: module.url,
+        integrity: module.integrity,
+        binding: module.binding,
+        ...(module.runtime === undefined ? {} : { runtime: module.runtime }),
+      },
+      ...(pairedUi ? { ui: pairedUi.ui } : {}),
       interface: iface,
       attach: { kind: attach.kind },
       requests: [...requests],

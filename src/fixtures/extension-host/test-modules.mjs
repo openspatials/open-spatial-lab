@@ -485,6 +485,52 @@ const PANEL_OPEN = (paths, times) => (text) => {
   return [...locals(I64, I32), ...items.flatMap(one), END];
 };
 
+// Open and Notify of the paired widget counter (ue:host@0.4.0, ui.widget-push):
+// Open initializes UE.COUNT to `initial` and calls ui.widget-push (8, 3) `openPushes` times with
+// {"topic":"state","payload":"{\"queue\":<count>}"}, logging "widget-push <result>" each time.
+// Notify checks for a widget event ({"type":"widget"...}, "w" at byte 9): increments UE.COUNT and calls ui.widget-push
+// with the updated queue count; any other event logs "notified".
+const pushQueue = (head, tail, tag, endLocal) => [
+  ...op.i32(UE.BUF2 + 8), ...appendStatic(head),
+  ...op.i32(UE.COUNT), 0x28, 0x02, 0x00, 0xad, ...op.call(F.itoa),
+  ...appendStatic(tail), ...op.set(endLocal),
+  ...logNum(tag)([...op.i32(8), ...op.i32(3), ...op.i32(UE.BUF2 + 8), ...op.get(endLocal), ...op.i32(UE.BUF2 + 8), 0x6b, ...op.call(F.send)]),
+];
+const WIDGET_COUNTER_OPEN = (initial, openPushes) => (text) => {
+  const head = text.add('{"topic":"state","payload":"{\\"queue\\":');
+  const tail = text.add('}"}');
+  const tag = text.add("widget-push");
+  // locals: 3 end i32, 4 loop count i32
+  return [
+    ...locals(I32, I32),
+    ...op.i32(UE.COUNT), ...op.i32(initial), ...op.store32(0),
+    ...(openPushes > 0 ? [
+      0x03, 0x40,
+      ...pushQueue(head, tail, tag, 3),
+      ...op.get(4), ...op.i32(1), 0x6a, ...op.tee(4), ...op.i32(openPushes), 0x48, 0x0d, 0x00,
+      END,
+    ] : []),
+    END,
+  ];
+};
+const WIDGET_COUNTER_NOTIFY = (text) => {
+  const head = text.add('{"topic":"state","payload":"{\\"queue\\":');
+  const tail = text.add('}"}');
+  const tag = text.add("widget-push"), notified = text.add("notified");
+  // locals: 2 end i32
+  return [
+    ...locals(I32),
+    ...op.get(0), 0x2d, 0x00, 0x09, ...op.i32(119), 0x46, 0x04, 0x40,
+    ...op.i32(UE.COUNT), ...op.i32(UE.COUNT), 0x28, 0x02, 0x00, ...op.i32(1), 0x6a, ...op.store32(0),
+    ...pushQueue(head, tail, tag, 2),
+    0x05,
+    ...op.i32(notified.ptr), ...op.i32(notified.len), ...op.call(F.logText),
+    END,
+    ...op.i64(0),
+    END,
+  ];
+};
+
 export const UE_TEST_MODULES = Object.freeze({
   ueNodeMaker: ({ resource = "assets/Box.glb" } = {}) => ueModule({ open: NODE_MAKER_OPEN(resource) }),
   ueUnknownMethod: () => ueModule({ open: ONE_CALL_OPEN(1, 99, "{}", "unknown-method") }),
@@ -503,4 +549,5 @@ export const UE_TEST_MODULES = Object.freeze({
   ueBusyTimer: ({ delayMs = 20, busyMs = 0, busyCalls = 0 } = {}) => ueModule({ open: BUSY_TIMER_OPEN(delayMs), notify: BUSY_NOTIFY(busyMs, busyCalls) }),
   ueTimerNode: ({ delayMs = 100 } = {}) => ueModule({ open: TIMER_NODE_OPEN(delayMs), notify: TICK_NOTIFY }),
   uePanelMaker: ({ paths = ["card", "full"], times = 1 } = {}) => ueModule({ pages: 4, open: PANEL_OPEN(paths, times), notify: NOTIFIED }),
+  ueWidgetCounter: ({ initial = 2, openPushes = 1 } = {}) => ueModule({ pages: 2, open: WIDGET_COUNTER_OPEN(initial, openPushes), notify: WIDGET_COUNTER_NOTIFY }),
 });

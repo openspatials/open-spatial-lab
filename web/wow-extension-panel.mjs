@@ -12,7 +12,7 @@
 //     document sent before any click is kept and not shown. Events from the panel's controls go to the owning
 //     attachment only, as Notify { type: "panel", attachment, size, id, event: "click" | "change", value? }.
 //   - renderPanelHost(): the host frame around the panel, outside the document's reach: the extension's label, a back
-//     control (full to card), a question mark (the Extensions panel at that extension) and a close control. The
+//     control (full to card), for a Declare widget an open control (card to full, DW-07), a question mark (the Extensions panel at that extension) and a close control. The
 //     panel itself is built from the filter's description inside a frame with no scripts (sandbox="allow-same-origin",
 //     no allow-scripts) whose content policy loads nothing but data: images and inline styles. Text is set as text and
 //     styles property by property through the style object. The host listens for clicks from outside the frame: the
@@ -27,7 +27,9 @@ import { filterPanelDocument } from "./wow-extension-panel-filter.mjs";
 import { PANEL_FRAME_POLICY, PANEL_MAX_HEIGHTS, PANEL_MIN_SCALE, PANEL_RML_SIZE, PANEL_SIZES } from "./wow-extension-panel-profile.mjs";
 import { GLANCE_OPENS_EVENT } from "./wow-extension-glance.mjs";
 import { isRml, rmlToPanelDocument } from "./wow-extension-rml.mjs";
-import { PANEL_STYLE, panelElement as el } from "./wow-extension-consent.mjs";
+import { panelElement as el } from "./wow-extension-consent.mjs";
+import { declareFramesOf } from "./wow-extension-declare.mjs";
+import { ensureRubberCanvasStyles } from "./wow-extension-rubber-canvas.mjs";
 
 /** How many log lines an entry keeps. */
 const KEPT_LOG = 20;
@@ -49,7 +51,7 @@ export function createPanelFilter(win) {
  *   receive(key, event)                          the host's panel hook: { kind: "panel-set", size, document } or
  *                                                { kind: "panel-close", size }
  *   select(key)  the visitor selected this extension   click(key)  a click inside its card   back(key)   dismiss()
- *   current() -> { key, label, size, parts } | null    send(key, { size, id, event, value }) -> true when delivered
+ *   current() -> { key, label, size, parts, hasFull } | null    send(key, { size, id, event, value }) -> true when delivered
  *   logOf(key) -> [line]    remove(key)    clear()    subscribe(listener) -> unsubscribe
  */
 export function createPanelBoard({ filter = null } = {}) {
@@ -81,6 +83,11 @@ export function createPanelBoard({ filter = null } = {}) {
         delete entry.panels[event.size];
         delete entry.refused[event.size];
         if (event.size === "full") entry.view = "card";
+      } else if (event.kind === "panel-set" && event.declare) {
+        // A Declare widget (web/wow-extension-declare.mjs): no document to filter; it runs in its own sandboxed frame.
+        entry.sets += 1;
+        entry.panels[event.size] = { parts: { declare: event.declare } };
+        delete entry.refused[event.size];
       } else if (event.kind === "panel-set") {
         const result = typeof filter === "function" ? filter(event.document) : { ok: false, reason: "this page has no panel filter" };
         entry.sets += 1;
@@ -123,17 +130,20 @@ export function createPanelBoard({ filter = null } = {}) {
       const entry = selected === null ? null : entries.get(selected);
       if (!entry) return null;
       const size = entry.view === "full" && entry.panels.full ? "full" : entry.panels.card ? "card" : null;
-      return size ? { key: entry.key, label: entry.label, size, parts: entry.panels[size].parts } : null;
+      return size ? { key: entry.key, label: entry.label, size, parts: entry.panels[size].parts, hasFull: !!entry.panels.full } : null;
     },
     /**
-     * The card of one extension, for a surface in the world: { key, label, parts, refused, sets } or null. `parts` is the
-     * filtered card (null when none was accepted), `refused` the reason the last card was refused (null when it was
-     * not) and `sets` counts the panel-sets the entry has taken, so a reader paints once for each.
+     * The card of one extension, for a surface in the world: { key, label, parts, refused, sets, view, hasFull } or null.
+     * `parts` is the filtered card (null when none was accepted), `refused` the reason the last card was refused (null
+     * when it was not) and `sets` counts the panel-sets the entry has taken, so a reader paints once for each. `view` is
+     * the size shown ("card" or "full") and `hasFull` whether a full panel is held: a Declare widget's card in the world
+     * follows the size (DW-07).
      */
     cardOf(key) {
       const entry = entries.get(key);
       if (!entry) return null;
-      return { key: entry.key, label: entry.label, parts: entry.panels.card ? entry.panels.card.parts : null, refused: entry.refused.card || null, sets: entry.sets };
+      return { key: entry.key, label: entry.label, parts: entry.panels.card ? entry.panels.card.parts : null, refused: entry.refused.card || null, sets: entry.sets,
+        view: entry.view === "full" && entry.panels.full ? "full" : "card", hasFull: !!entry.panels.full };
     },
     send(key, { size, id, event, value }) {
       const entry = entries.get(key);
@@ -169,7 +179,7 @@ export function createPanelBoard({ filter = null } = {}) {
 // ---- The host frame (DOM, injected document) ----
 
 export const FRAME_BASE = "html{margin:0;padding:0;height:100%;overflow:hidden;}"
-  + "body{margin:0;padding:0;min-height:100%;font:14px/1.4 Inter,system-ui,sans-serif;color:#e9eef6;background:rgba(14,18,28,0.96);box-sizing:border-box;}";
+  + "body{margin:0;padding:0;min-height:100%;font:14px/1.4 'SF Pro Text',-apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif;color:#f4f7fc;background:rgba(14,18,28,0.96);box-sizing:border-box;}";
 export const FRAME_DOCUMENT = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PANEL_FRAME_POLICY}"><style>${FRAME_BASE}</style></head><body></body></html>`;
 /** The standard clip method: in Tab order and in the accessibility data, not on screen. */
 const VISUALLY_HIDDEN = "position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;";
@@ -245,18 +255,28 @@ function nameOf(control, kind) {
  * control whose id still exists.
  */
 export function renderPanelHost({ document: doc, board, onHelp = null }) {
+  ensureRubberCanvasStyles(doc);
   const element = el(doc, "section", {
-    style: `position:fixed;z-index:57;right:16px;bottom:96px;display:none;padding:8px;${PANEL_STYLE.surface}`,
-    attrs: { role: "region", "aria-label": "Extension panel", "data-testid": "ue-panel-host" },
+    style: "position:fixed;z-index:59;right:16px;bottom:96px;display:none;",
+    attrs: { class: "rc-glass-surface rc-panel-host", role: "region", "aria-label": "Extension panel", "data-testid": "ue-panel-host", "data-rc-level": "step" },
   });
-  const label = el(doc, "span", { style: "font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;", attrs: { "data-testid": "ue-panel-label" } });
-  const button = (text, action, aria) => el(doc, "button", { style: `${PANEL_STYLE.button}padding:2px 8px;`, text, attrs: { type: "button", "data-ue-panel-action": action, "aria-label": aria } });
+  const handle = el(doc, "div", { attrs: { class: "rc-panel-handle", "aria-hidden": "true" } }, [
+    el(doc, "span", { attrs: { class: "rc-panel-handle-bar" } }),
+  ]);
+  const label = el(doc, "span", { style: "font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;", attrs: { class: "rc-panel-label", "data-testid": "ue-panel-label" } });
+  const button = (text, action, aria, primary = false) => el(doc, "button", {
+    text,
+    attrs: { class: primary ? "rc-host-btn rc-host-btn-pri" : "rc-host-btn", type: "button", "data-ue-panel-action": action, "aria-label": aria },
+  });
   const back = button("Back", "back", "Back to the card");
+  // A Declare widget takes its own clicks inside its frame, so the host gives it an open control for its full panel.
+  const open = button("Open", "open", "Open the full panel", true);
+  open.style.display = "none";
   const help = button("?", "help", "About this extension");
   const close = button("×", "close", "Close the panel");
   const proxyBox = el(doc, "div", { style: VISUALLY_HIDDEN, attrs: { "data-testid": "ue-panel-proxies" } });
-  const header = el(doc, "div", { style: "display:flex;gap:6px;align-items:center;margin:0 0 6px;" }, [label, back, help, close]);
-  const box = el(doc, "div", { style: "position:relative;overflow:hidden;border-radius:8px;touch-action:none;", attrs: { "data-testid": "ue-panel-box" } });
+  const header = el(doc, "div", { attrs: { class: "rc-panel-header" } }, [label, open, back, help, close]);
+  const box = el(doc, "div", { style: "position:relative;overflow:hidden;border-radius:16px;touch-action:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12);", attrs: { "data-testid": "ue-panel-box" } });
   const frame = doc.createElement("iframe");
   frame.setAttribute("sandbox", "allow-same-origin");
   frame.setAttribute("title", "Extension panel");
@@ -264,12 +284,12 @@ export function renderPanelHost({ document: doc, board, onHelp = null }) {
   // The frame's own controls are out of Tab order and out of the accessibility data: the proxies stand for them.
   frame.setAttribute("tabindex", "-1");
   frame.setAttribute("aria-hidden", "true");
-  frame.setAttribute("style", "display:block;border:0;border-radius:8px;pointer-events:none;transform-origin:0 0;");
+  frame.setAttribute("style", "display:block;border:0;border-radius:16px;pointer-events:none;transform-origin:0 0;");
   const ring = el(doc, "div", { style: RING_STYLE, attrs: { "data-testid": "ue-panel-ring", "aria-hidden": "true" } });
   const markY = el(doc, "div", { style: `${MARK_STYLE}right:2px;width:5px;`, attrs: { "data-testid": "ue-panel-scroll-y", "aria-hidden": "true" } });
   const markX = el(doc, "div", { style: `${MARK_STYLE}bottom:2px;height:5px;`, attrs: { "data-testid": "ue-panel-scroll-x", "aria-hidden": "true" } });
   box.append(frame, ring, markY, markX);
-  element.append(proxyBox, header, box);
+  element.append(proxyBox, handle, header, box);
 
   let shown = null;
   let frameDoc = null;
@@ -421,7 +441,7 @@ export function renderPanelHost({ document: doc, board, onHelp = null }) {
   let dragged = false;
   function onClick(event) {
     if (dragged) { dragged = false; return; }
-    if (!shown || !frameDoc || event.target === markX || event.target === markY) return;
+    if (!shown || !frameDoc || shown.parts.declare || event.target === markX || event.target === markY) return;
     const rect = frame.getBoundingClientRect();
     const x = (event.clientX - rect.left) / view.scale, y = (event.clientY - rect.top) / view.scale;
     if (x < 0 || y < 0 || x * view.scale >= rect.width || y * view.scale >= rect.height) return;
@@ -431,14 +451,14 @@ export function renderPanelHost({ document: doc, board, onHelp = null }) {
     if (size === "card") board.click(key);
   }
   function onWheel(event) {
-    if (!shown) return;
+    if (!shown || shown.parts.declare) return;
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? view.height : 1;
     if (scrollBy(event.deltaX * unit, event.deltaY * unit)) event.preventDefault();
   }
   // A drag on a scroll mark moves the document; a touch drag over the panel scrolls it.
   let drag = null;
   function onPointerDown(event) {
-    if (!shown) return;
+    if (!shown || shown.parts.declare) return;
     const mark = event.target === markY ? "y" : event.target === markX ? "x" : event.pointerType === "touch" ? "touch" : null;
     if (!mark) return;
     drag = { mark, x: event.clientX, y: event.clientY, id: event.pointerId, moved: 0 };
@@ -577,8 +597,48 @@ export function renderPanelHost({ document: doc, board, onHelp = null }) {
       if (inside && opener && opener.key === key && opener.element && opener.element.isConnected) opener.element.focus();
       return;
     }
-    if (shown && shown.parts === current.parts) return;
+    // A Declare card is shown again when its full panel comes or goes (the Open control); an HTML panel is not.
+    if (shown && shown.parts === current.parts && (!current.parts.declare || shown.hasFull === !!current.hasFull)) return;
     const opening = !shown || shown.key !== current.key;
+    // A Declare widget (web/wow-extension-declare.mjs): its own sandboxed frame, with scripts, takes the box. It handles
+    // its own pointer and keys inside the frame, so the host's hit test, proxies and scroll stay out of it.
+    const declares = declareFramesOf(doc);
+    if (current.parts.declare) {
+      const size = PANEL_SIZES[current.size];
+      const running = declares.open(current.key, current.parts.declare, size);
+      // A widget the host ended over its time budget (DW-03) is not shown again: its panels are closing.
+      if (typeof running.ended === "function" && running.ended()) return;
+      if (!running.element.isConnected) box.append(running.element);
+      for (const other of declares.values()) other.element.style.display = other === running ? "block" : "none";
+      frame.style.display = "none";
+      proxies = [];
+      focused = null;
+      proxyBox.replaceChildren();
+      ring.style.display = markX.style.display = markY.style.display = "none";
+      box.style.width = `${size.width}px`;
+      box.style.height = `${size.height}px`;
+      view = { width: size.width, height: size.height, scale: 1 };
+      label.textContent = current.label;
+      const hadFocus = doc.activeElement;
+      back.style.display = current.size === "full" ? "" : "none";
+      open.style.display = current.size === "card" && current.hasFull ? "" : "none";
+      // The keyboard stays on the size control: Open becomes Back and Back becomes Open.
+      if (hadFocus === open && open.style.display === "none" && back.style.display === "") back.focus();
+      else if (hadFocus === back && back.style.display === "none" && open.style.display === "") open.focus();
+      element.setAttribute("data-ue-panel", current.key);
+      element.setAttribute("data-ue-panel-size", current.size);
+      element.setAttribute("data-ue-panel-kind", "declare");
+      element.setAttribute("data-rc-level", current.size === "full" ? "detail" : "step");
+      element.style.display = "block";
+      shown = { key: current.key, size: current.size, parts: current.parts, hasFull: !!current.hasFull };
+      if (opening && opener && opener.key === current.key && opener.keyboard) running.focus();
+      if (opening && opener && opener.key === current.key) opener.keyboard = false;
+      return;
+    }
+    for (const other of declares.values()) other.element.style.display = "none";
+    frame.style.display = "block";
+    open.style.display = "none";
+    element.removeAttribute("data-ue-panel-kind");
     for (const old of frameDoc.querySelectorAll("[data-ue-panel-style]")) old.remove();
     frameDoc.body.replaceChildren();
     const target = frameTarget();
@@ -587,8 +647,9 @@ export function renderPanelHost({ document: doc, board, onHelp = null }) {
     back.style.display = current.size === "full" ? "" : "none";
     element.setAttribute("data-ue-panel", current.key);
     element.setAttribute("data-ue-panel-size", current.size);
+    element.setAttribute("data-rc-level", current.size === "full" ? "detail" : "step");
     element.style.display = "block";
-    shown = { key: current.key, size: current.size, parts: current.parts };
+    shown = { key: current.key, size: current.size, parts: current.parts, hasFull: !!current.hasFull };
     if (opening) scrollTo(0, 0);
     layout(current.size, !!current.parts.rml);
     const had = buildProxies();
@@ -610,6 +671,7 @@ export function renderPanelHost({ document: doc, board, onHelp = null }) {
   }
 
   back.addEventListener("click", () => { if (shown) board.back(shown.key); });
+  open.addEventListener("click", () => { if (shown) board.click(shown.key); });
   help.addEventListener("click", () => { if (shown && typeof onHelp === "function") onHelp(shown.key); });
   close.addEventListener("click", () => closeAndReturn());
   const unsubscribe = board.subscribe(refresh);
@@ -628,6 +690,7 @@ export function renderPanelHost({ document: doc, board, onHelp = null }) {
       box.removeEventListener("wheel", onWheel);
       element.removeEventListener("keydown", onKey);
       doc.removeEventListener(GLANCE_OPENS_EVENT, onOpener);
+      for (const running of declareFramesOf(doc).values()) declareFramesOf(doc).close(running.key);
       element.remove();
     },
   };

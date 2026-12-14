@@ -1,0 +1,9 @@
+{
+  "checkedAt": "2026-12-05T00:00:00Z",
+  "entries": [
+    {
+      "@id": "urn:uuid:7b1e4c0a-declare-room-poll-test",
+      "status": "revoked"
+    }
+  ]
+}

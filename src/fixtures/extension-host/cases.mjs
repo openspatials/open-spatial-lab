@@ -513,7 +513,7 @@ export const CASES = [
   { id: "wit-table-agree", says: "Every function in ue-host.wit has exactly one method-table entry, and every entry names a function", async run({ fixtures }) {
     const functions = witFunctions(fixtures.WIT);
     const table = fixtures.METHOD_NUMBERS;
-    assert.equal(functions.length, 20, `ue-host.wit declares ${functions.length} interface functions, not 20`);
+    assert.equal(functions.length, 21, `ue-host.wit declares ${functions.length} interface functions, not 21`);
     for (const fn of functions) {
       const entries = table.filter((entry) => entry.wit === fn);
       assert.equal(entries.length, 1, `${fn} has ${entries.length} table entries, not exactly one`);
@@ -750,10 +750,10 @@ export const CASES = [
 
   // ---- ue:host@0.2.0: additive to 0.1.0 ----
 
-  { id: "wit-additive", says: "Every 0.1.0 entry of the lock file is unchanged, the 0.2.0 network and storage rows and the 0.3.0 ui rows are present, and a 0.1.0 guest still loads", async run({ loadExtension, fixtures }) {
+  { id: "wit-additive", says: "Every 0.1.0 entry of the lock file is unchanged, the 0.2.0 network and storage rows, 0.3.0 ui rows and 0.4.0 ui.widget-push row are present, and 0.1.0–0.3.0 guests still load", async run({ loadExtension, fixtures }) {
     const table = fixtures.METHOD_NUMBERS;
     const lock = fixtures.METHOD_LOCK;
-    assert.equal(fixtures.METHOD_PACKAGE, "ue:host@0.3.0", `the method table is for ${fixtures.METHOD_PACKAGE}, not ue:host@0.3.0`);
+    assert.equal(fixtures.METHOD_PACKAGE, "ue:host@0.4.0", `the method table is for ${fixtures.METHOD_PACKAGE}, not ue:host@0.4.0`);
     const first = lock.filter((entry) => entry.since === undefined);
     assert.equal(first.length, 13, `the lock file has ${first.length} 0.1.0 entries, not 13`);
     for (const frozen of first) {
@@ -762,7 +762,7 @@ export const CASES = [
       assert.deepEqual(entry, frozen, `the 0.1.0 entry ${frozen.wit} changed`);
     }
     const added = [["network.fetch", 6, 1, "0.2.0"], ["network.abort", 6, 2, "0.2.0"], ["storage.get", 7, 1, "0.2.0"], ["storage.set", 7, 2, "0.2.0"], ["storage.delete", 7, 3, "0.2.0"],
-      ["ui.panel-set", 8, 1, "0.3.0"], ["ui.panel-close", 8, 2, "0.3.0"]];
+      ["ui.panel-set", 8, 1, "0.3.0"], ["ui.panel-close", 8, 2, "0.3.0"], ["ui.widget-push", 8, 3, "0.4.0"]];
     for (const [wit, subsystem, method, since] of added) {
       for (const [name, rows] of [["table", table], ["lock file", lock]]) {
         const entry = rows.find((item) => item.wit === wit);
@@ -770,12 +770,38 @@ export const CASES = [
         assert.deepEqual([entry.subsystem, entry.method, entry.since], [subsystem, method, since], `the ${since} row ${wit} in the ${name}`);
       }
     }
-    assert.equal(lock.length, 20, `the lock file has ${lock.length} rows, not 20`);
+    assert.equal(lock.length, 21, `the lock file has ${lock.length} rows, not 21`);
     const { ueLoad } = loaders(loadExtension);
     const old = await ueLoad(UE.ueNodeMaker(), "node-maker.wasm");
     assert.equal(old.ok, true, `a ue:host@0.1.0 guest did not load: ${old.error}`);
     assert.equal(old.nodes.length, 1, "the ue:host@0.1.0 guest made no node");
     await old.shutdown();
+  } },
+
+  { id: "ui-widget-push", says: "ui.widget-push delivers JSON state to the host hook under ue.ui.panel, responds to widget Notify events, refuses without ue.ui.panel, and rate-limits past 30 calls/sec", async run({ loadExtension }) {
+    const pushed = [];
+    const bytes = UE.ueWidgetCounter({ initial: 2, openPushes: 1 });
+    const declaration = { ...(await ue2Declare(bytes, "widget-counter.wasm", PANEL_TOKENS)), interface: "ue:host@0.4.0" };
+    const ext = await loadExtension({ bytes, declaration, grant: PANEL_TOKENS, attachment: { index: 1, fabric: { Data: {} } }, panel: (event) => pushed.push(event) });
+    assert.equal(ext.ok, true, String(ext.error));
+    await ext.notify(1, { type: "widget", attachment: 1, topic: "order", payload: { drink: "Espresso" } });
+    await sleep(60);
+    await ext.shutdown();
+    assert.deepEqual(ext.log, ["widget-push 0", "widget-push 0"], `widget-push results: ${show(ext.log)}`);
+    assert.deepEqual(pushed.map((e) => ({ kind: e.kind, attachment: e.attachment, topic: e.topic, payload: e.payload })), [
+      { kind: "widget-push", attachment: 1, topic: "state", payload: { queue: 2 } },
+      { kind: "widget-push", attachment: 1, topic: "state", payload: { queue: 3 } },
+    ], `pushed events: ${show(pushed)}`);
+    const denied = await loadExtension({ bytes, declaration, grant: ["ue.console.log"], attachment: { index: 1, fabric: { Data: {} } }, panel: () => {} });
+    await denied.shutdown();
+    assert.deepEqual(denied.log, ["widget-push -2"], `widget-push without ue.ui.panel: ${show(denied.log)}`);
+    const floodBytes = UE.ueWidgetCounter({ initial: 1, openPushes: 31 });
+    const floodDecl = { ...(await ue2Declare(floodBytes, "widget-flood.wasm", PANEL_TOKENS)), interface: "ue:host@0.4.0" };
+    const floodPushed = [];
+    const flood = await loadExtension({ bytes: floodBytes, declaration: floodDecl, grant: PANEL_TOKENS, attachment: { index: 1, fabric: { Data: {} } }, panel: (event) => floodPushed.push(event) });
+    await flood.shutdown();
+    assert.equal(floodPushed.length, 30, `31 pushes delivered ${floodPushed.length}, not 30`);
+    assert.equal(flood.log[30], "widget-push -5", `31st push returned ${flood.log[30]}, not -5`);
   } },
 
   // ---- ue:host@0.2.0: network ----

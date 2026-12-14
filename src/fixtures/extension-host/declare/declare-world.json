@@ -1,0 +1,64 @@
+{
+  "spatialID": "declare-widget-test-world",
+  "title": "Declare widget test world",
+  "_note": "Declare widget test world: one node carries a signed carrier manifest whose extension facet declares a Declare widget (binding declare-ui/0). Test key only.",
+  "root": 0,
+  "nodes": [
+    {
+      "id": 0,
+      "label": "declare-widget-test-world",
+      "children": [
+        1
+      ],
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 1,
+      "label": "room-poll",
+      "parent": 0,
+      "children": [],
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -1.5,
+        0,
+        -2,
+        1
+      ],
+      "webofworlds_extension": {
+        "universal_extension_manifests": [
+          {
+            "url": "carriers/room-poll.json"
+          }
+        ]
+      }
+    }
+  ]
+}

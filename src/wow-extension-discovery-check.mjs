@@ -24,7 +24,8 @@ import * as THREE from "three";
 import { nodeChecks } from "../tools/behavior/node-checks.mjs";
 import { buildWowScene, validateExtensionDeclaration, EXTENSION_DECLARATION_MEMBERS } from "../web/wow-scene.mjs";
 import { mountWowExtensions, readExtensionNodes } from "../web/wow-extension-mount.mjs";
-import { createGrantStore, placementKeyOf, renderExtensionsPanel } from "../web/wow-extension-consent.mjs";
+import { buildConsentDialog, createGrantStore, placementKeyOf, renderExtensionsPanel } from "../web/wow-extension-consent.mjs";
+import { storeCopyName } from "../web/wow-extension-place-store.mjs";
 import { renderGlanceList } from "../web/wow-extension-glance.mjs";
 import { buildQdPromptCard, createSharingStore, makeQdPlacementKey } from "../web/wow-extension-sharing.mjs";
 import { integrityOf, loadExtension as hostLoadExtension } from "../runtime/extension-host/extension-host.mjs";
@@ -124,6 +125,103 @@ await check("ext-schema-strict", "An unknown member is refused, and EXTENSION_DE
   const good = validator.validate("UniversalExtensionDeclaration", goodDeclaration());
   assert(good.valid, `the schema refuses the test world's declaration: ${good.errorsText}`);
   assert(validator.validate("UniversalExtensionDeclaration", declaration).valid === false, "the schema accepts an unknown member");
+});
+
+const SAMPLE_UI_INTEGRITY_A = "sha256-2ZbsQe58ktSz9918jxxELQ35FRc9ozGXWHZQhjy8BrY=";
+const SAMPLE_UI_INTEGRITY_B = "sha256-3ZbsQe58ktSz9918jxxELQ35FRc9ozGXWHZQhjy8BrY=";
+const sampleDeclareInline = () => ({
+  module: {
+    url: "widgets/room-poll.declare-prog.js",
+    integrity: SAMPLE_UI_INTEGRITY_A,
+    binding: "declare-ui/0",
+    runtime: "declare-host-runtime/0.7.1",
+  },
+  interface: "declare-ui/0",
+  attach: { kind: "world-node" },
+  requests: ["ue.ui.panel"],
+  limits: { initMs: 500, eventMs: 20 },
+  glance: { line1: "Room poll", line2: "Vote inline", icon: "info", action: "Vote" },
+});
+const samplePairedUi = () => ({
+  url: "widgets/coffee-menu.declare-prog.js",
+  integrity: SAMPLE_UI_INTEGRITY_A,
+  binding: "declare-ui/0",
+  runtime: "declare-host-runtime/0.7.1",
+  surfaces: [{ name: "wall", anchor: "node", offset: [1.5, 1.4, -0.5], width: 1.2, facing: "fixed" }],
+  rubberCanvas: {
+    levels: {
+      glasses: ["mark", "glance", "step", "detail"],
+      headset: ["mark", "glance", "step", "detail"],
+      page: ["mark", "glance", "step", "detail"],
+    },
+    parts: [{ id: "count-ring", risesFrom: "glance-row", carries: ["count"] }],
+    sentences: { headline: ["Coffee", "ready."] },
+    bindings: [{ id: "count", mode: "roll" }],
+    people: [{ id: "alex", initials: "AL" }],
+    fillsView: { enabled: false },
+    gestures: { handle: true, swipeBack: true, needsAnswer: false },
+  },
+});
+
+await check("ext-declare-inline", "An inline declare-ui/0 declaration (with optional module.runtime) passes validation, wow-spec schema and buildWowScene", () => {
+  const { getValidator } = require("../wow-spec/validate.js");
+  const validator = getValidator();
+  const decl = sampleDeclareInline();
+  const validated = validateExtensionDeclaration(decl);
+  assert(validated.ok === true, `inline declare-ui/0 refused by validateExtensionDeclaration: ${JSON.stringify(validated)}`);
+  assert(validated.effective.module.binding === "declare-ui/0", `binding not preserved: ${JSON.stringify(validated.effective.module)}`);
+  assert(validated.effective.module.runtime === "declare-host-runtime/0.7.1", `module.runtime not preserved: ${JSON.stringify(validated.effective.module)}`);
+  const schemaCheck = validator.validate("UniversalExtensionDeclaration", decl);
+  assert(schemaCheck.valid, `wow-spec schema refused inline declare-ui/0: ${schemaCheck.errorsText}`);
+  const built = buildWowScene(world([{ label: "inline-declare", webofworlds_extension: { universal_extensions: [decl] } }]), THREE, { source: "check" });
+  assert(built.extension_nodes.length === 1 && built.extension_nodes[0].validations[0].ok === true,
+    `buildWowScene refused inline declare-ui/0: ${JSON.stringify(built.extension_nodes[0] && built.extension_nodes[0].validations)}`);
+  assert(built.render_summary.extensions.valid === 1 && built.render_summary.extensions.refused === 0,
+    `inline declare-ui/0 summary wrong: ${JSON.stringify(built.render_summary.extensions)}`);
+});
+
+await check("ext-paired-ui", "An inline paired ue-core/0 + ui (declare-ui/0 + rubberCanvas) passes validation, wow-spec schema and buildWowScene; bad ui.integrity, ui on declare-ui/0 and runtime on ue-core/0 are refused at stage declaration", () => {
+  const { getValidator } = require("../wow-spec/validate.js");
+  const validator = getValidator();
+  const paired = { ...goodDeclaration(), interface: "ue:host@0.3.0", ui: samplePairedUi() };
+  const validated = validateExtensionDeclaration(paired);
+  assert(validated.ok === true, `paired ue-core/0 + ui refused: ${JSON.stringify(validated)}`);
+  assert(validated.effective.ui && validated.effective.ui.integrity === SAMPLE_UI_INTEGRITY_A && validated.effective.ui.runtime === "declare-host-runtime/0.7.1",
+    `paired ui not preserved: ${JSON.stringify(validated.effective.ui)}`);
+  assert(validated.effective.ui.rubberCanvas && validated.effective.ui.rubberCanvas.gestures && validated.effective.ui.rubberCanvas.gestures.handle === true,
+    `rubberCanvas not preserved: ${JSON.stringify(validated.effective.ui)}`);
+  const schemaCheck = validator.validate("UniversalExtensionDeclaration", paired);
+  assert(schemaCheck.valid, `wow-spec schema refused paired ue-core/0 + ui: ${schemaCheck.errorsText}`);
+  const built = buildWowScene(world([{ label: "paired-coffee", webofworlds_extension: { universal_extensions: [paired] } }]), THREE, { source: "check" });
+  assert(built.extension_nodes.length === 1 && built.extension_nodes[0].validations[0].ok === true,
+    `buildWowScene refused paired ue-core/0 + ui: ${JSON.stringify(built.extension_nodes[0] && built.extension_nodes[0].validations)}`);
+
+  const badUiIntegrity = structuredClone(paired);
+  badUiIntegrity.ui.integrity = `sha384-${"A".repeat(64)}`;
+  const rBadHash = validateExtensionDeclaration(badUiIntegrity);
+  assert(rBadHash.ok === false && rBadHash.stage === "declaration" && rBadHash.reason === "BAD_INTEGRITY",
+    `bad ui.integrity was not refused at stage declaration: ${JSON.stringify(rBadHash)}`);
+  assert(validator.validate("UniversalExtensionDeclaration", badUiIntegrity).valid === false,
+    "wow-spec schema accepted bad ui.integrity");
+
+  const uiOnDeclare = { ...sampleDeclareInline(), ui: samplePairedUi() };
+  const rDoubleDeclare = validateExtensionDeclaration(uiOnDeclare);
+  assert(rDoubleDeclare.ok === false && rDoubleDeclare.stage === "declaration" && rDoubleDeclare.reason === "BAD_UI",
+    `ui paired onto standalone declare-ui/0 was not refused at stage declaration: ${JSON.stringify(rDoubleDeclare)}`);
+
+  const runtimeOnWasm = structuredClone(goodDeclaration());
+  runtimeOnWasm.module.runtime = "declare-host-runtime/0.7.1";
+  const rRuntimeOnWasm = validateExtensionDeclaration(runtimeOnWasm);
+  assert(rRuntimeOnWasm.ok === false && rRuntimeOnWasm.stage === "declaration" && rRuntimeOnWasm.reason === "BAD_MODULE",
+    `module.runtime on ue-core/0 was not refused at stage declaration: ${JSON.stringify(rRuntimeOnWasm)}`);
+
+  const unknownRc = structuredClone(paired);
+  unknownRc.ui.rubberCanvas.rank = 1;
+  const rUnknownRc = validateExtensionDeclaration(unknownRc);
+  assert(rUnknownRc.ok === false && rUnknownRc.stage === "declaration" && rUnknownRc.reason === "UNKNOWN_MEMBER",
+    `unknown rubberCanvas member was not refused: ${JSON.stringify(rUnknownRc)}`);
+  assert(validator.validate("UniversalExtensionDeclaration", unknownRc).valid === false,
+    "wow-spec schema accepted unknown rubberCanvas member");
 });
 
 // ---- Extensions declared by signed carrier manifests ----
@@ -227,6 +325,35 @@ await check("manifest-placement-key", "A grant holds for the same carrier reissu
   const otherKey = await mountCarrier(JSON.stringify(carrierOf({ requests, key: KEY_B })), { grantStore });
   assert(otherKey.status === "mounted" && !otherKey.record.grant.includes("ue.storage.local") && otherKey.record.needs_consent.includes("ue.storage.local"),
     `the same module under another key is granted without asking: ${otherKey.says}, grant ${JSON.stringify(otherKey.record && otherKey.record.grant)}`);
+});
+
+await check("manifest-paired-ui", "A signed carrier with paired entity.ui preserves ui and invalidates prior grants when ui.integrity changes", async () => {
+  const grantStore = createGrantStore({ storage: null });
+  const requests = [STORAGE_REQUEST];
+  const uiA = samplePairedUi();
+  const uiB = { ...samplePairedUi(), integrity: SAMPLE_UI_INTEGRITY_B };
+  const first = await mountCarrier(JSON.stringify(carrierOf({ requests, ui: uiA })), { grantStore });
+  assert(first.status === "mounted" && first.record.validation.effective.ui && first.record.validation.effective.ui.integrity === SAMPLE_UI_INTEGRITY_A,
+    `carrier with paired ui did not mount cleanly: ${first.says} (${first.record && first.record.error})`);
+  assert(first.record.carrier && first.record.carrier.surfaces && first.record.carrier.surfaces.length === 1 && first.record.carrier.surfaces[0].name === "wall",
+    `carrier paired ui.surfaces not preserved: ${JSON.stringify(first.record && first.record.carrier && first.record.carrier.surfaces)}`);
+  grantStore.grant(first.record.placement_key, first.record.validation.effective, ["ue.storage.local"]);
+
+  const sameUi = await mountCarrier(JSON.stringify(carrierOf({ requests, ui: uiA, id: "urn:uuid:check-carrier-ui-2" })), { grantStore });
+  assert(sameUi.status === "mounted" && sameUi.record.grant.includes("ue.storage.local"),
+    `reissued paired carrier with unchanged ui.integrity lost its grant: ${sameUi.says}`);
+
+  const swappedUi = await mountCarrier(JSON.stringify(carrierOf({ requests, ui: uiB })), { grantStore });
+  assert(swappedUi.status === "mounted", `carrier with swapped ui.integrity did not mount: ${swappedUi.says}`);
+  assert(first.record.carrier.placement !== swappedUi.record.carrier.placement,
+    "carrier.placement ignored ui.integrity when pairing ui");
+  assert(first.record.qd_placement_key !== swappedUi.record.qd_placement_key,
+    "qd_placement_key ignored ui.integrity when pairing ui");
+  assert(!swappedUi.record.grant.includes("ue.storage.local") && swappedUi.record.needs_consent.includes("ue.storage.local"),
+    `swapping ui.integrity kept prior grant without re-asking: grant ${JSON.stringify(swappedUi.record.grant)}`);
+
+  const badRuntimeCarrier = await mountCarrier(JSON.stringify(carrierOf({ module: { ...BOX_MODULE, runtime: "declare-host-runtime/0.7.1" } })));
+  assert(refusedAt(badRuntimeCarrier, "facet"), `carrier with module.runtime on ue-core/0 was not refused at facet: ${badRuntimeCarrier.says}`);
 });
 
 // ---- Refusals at each stage of a carrier (OI-23) and an integrity algorithm the host does not implement ----
@@ -1331,6 +1458,205 @@ await check("maker-items", "Code and live data have independent maker rows, dead
   } finally { await run.mounted.unmount(); }
 });
 
+await check("paired-ui-maker-consent", "External paired entity.ui fails closed without consent, asks separately for Maker B, and supports withdraw, expire, forgetWorld and Who knows", async () => {
+  const uiBytes = new TextEncoder().encode("globalThis.__ueDeclareBoot(() => {});");
+  const uiIntegrity = await integrityOf(uiBytes);
+  const makePairedDecl = (moduleUrl, uiUrl) => ({
+    ...goodDeclaration(),
+    module: { url: moduleUrl, integrity: BOX_MODULE.integrity, binding: "ue-core/0" },
+    ui: { url: uiUrl, integrity: uiIntegrity, binding: "declare-ui/0" },
+  });
+  const stubHost = async () => ({ ok: true, running: true, nodes: [], refusals: [], setGrant: async () => {}, setPaused: () => {}, shutdown: async () => {} });
+
+  // (a) External ui.url with consent === null (document: null, loadPairedUi: true) fails closed with 0 maker fetches.
+  {
+    const seen = [];
+    const built = buildWowScene(world([{ label: "PairedNoConsent", webofworlds_extension: { universal_extensions: [makePairedDecl("box.wasm", "http://maker-b.test/face.js")] } }]), THREE, { source: "check" });
+    const mounted = await mountWowExtensions(built.extension_nodes, THREE, {
+      document: null, loadPairedUi: true, confirmMakerFetch: () => true, worldUrl: CARRIER_WORLD, pageOrigin: LAB,
+      fetch: async (url) => {
+        seen.push(String(url));
+        return String(url).includes("maker-b.test") ? new Response(uiBytes) : new Response(BOX);
+      },
+      loadExtension: stubHost,
+    });
+    try {
+      const [rec] = mounted.records;
+      assert(rec.tellsMakerAtSelect, "place-local WASM + external UI lacked pre-select maker warning");
+      await mounted.select(rec);
+      assert(rec.status === "not-started" && !mounted.mounted.length && !seen.some(u => u.includes("maker-b.test")),
+        `external UI fetched without consent: status=${rec.status}, seen=${JSON.stringify(seen)}`);
+    } finally { await mounted.unmount(); }
+  }
+
+  // (b) External Maker A module.url + External Maker B ui.url requires separate consent for Maker B.
+  {
+    const doc = interactiveDocument(), storage = memoryStorage(), seen = [];
+    const built = buildWowScene(world([{ label: "DualMaker", webofworlds_extension: { universal_extensions: [makePairedDecl("http://maker-a.test/box.wasm", "http://maker-b.test/face.js")] } }]), THREE, { source: "check" });
+    const mounted = await mountWowExtensions(built.extension_nodes, THREE, {
+      document: doc, storage, worldUrl: CARRIER_WORLD, pageOrigin: LAB,
+      fetch: async (url) => {
+        seen.push(String(url));
+        if (String(url).includes("maker-a.test")) return new Response(BOX);
+        if (String(url).includes("maker-b.test")) return new Response(uiBytes);
+        return new Response(null, { status: 404 });
+      },
+      loadExtension: stubHost,
+    });
+    try {
+      const [rec] = mounted.records;
+      const pending1 = mounted.select(rec);
+      const cardA = await waitPrompt(doc);
+      assert(cardA && cardA.getAttribute("data-qd-capability") === "ue.code.maker:http://maker-a.test", "missing Maker A prompt");
+      cardA.querySelector("[data-qd-always]").click();
+      const cardB = await waitPrompt(doc);
+      assert(cardB && cardB.getAttribute("data-qd-capability") === "ue.code.maker:http://maker-b.test", "Maker B skipped separate consent after Maker A approval");
+      assert(!seen.some(u => u.includes("maker-b.test")), "Maker B contacted before separate Maker B consent");
+      cardB.querySelector("[data-qd-not-now]").click();
+      await pending1;
+      assert(rec.status === "not-started" && !seen.some(u => u.includes("maker-b.test")) && rec.refusedItems.has("ue.code.maker:http://maker-b.test"),
+        "declining Maker B did not fail closed and record refused item");
+      await mounted.select(rec);
+      assert(!doc.querySelector("[data-qd-prompt-card]") && rec.status === "not-started" && !seen.some(u => u.includes("maker-b.test")),
+        "re-select bypassed refused Maker B item");
+      const allowPromise = mounted.allowForVisit(rec, "ue.code.maker:http://maker-b.test");
+      const cardB2 = await waitPrompt(doc);
+      assert(cardB2 && cardB2.getAttribute("data-qd-capability") === "ue.code.maker:http://maker-b.test", "allowForVisit did not re-prompt Maker B");
+      cardB2.querySelector("[data-qd-always]").click();
+      assert(await allowPromise === true && rec.status === "mounted", "allowForVisit did not mount after Maker B approval");
+      assert(seen.some(u => u.includes("maker-b.test")), "approved Maker B UI was not fetched");
+      const rows = mounted.whoKnowsEntries();
+      assert(mounted.whoKnowsCount() === 2 && rows.length === 2 && rows.every(r => r.canWithdraw),
+        `dual makers not both active in Who knows: count=${mounted.whoKnowsCount()}, rows=${rows.length}`);
+    } finally { await mounted.unmount(); }
+  }
+
+  // (c) Place-local WASM + external ui.url: Who knows active Withdraw button, withdraw(), mid-startup expireGrants(), forgetWorld().
+  {
+    let now = Date.now();
+    const doc = interactiveDocument(), storage = memoryStorage();
+    const decl = makePairedDecl("box.wasm", "http://maker-b.test/face.js");
+    const built = buildWowScene(world([{ label: "PlaceWasmExtUi", webofworlds_extension: { universal_extensions: [decl] } }]), THREE, { source: "check" });
+    const mounted = await mountWowExtensions(built.extension_nodes, THREE, {
+      document: doc, storage, now: () => now, worldUrl: CARRIER_WORLD, pageOrigin: LAB,
+      fetch: async (url) => (String(url).includes("maker-b.test") ? new Response(uiBytes) : new Response(BOX)),
+      loadExtension: stubHost,
+    });
+    const list = renderGlanceList({ document: doc, mounted });
+    try {
+      const [rec] = mounted.records;
+      const pending = mounted.select(rec);
+      const card = await waitPrompt(doc);
+      assert(card && card.getAttribute("data-qd-capability") === "ue.code.maker:http://maker-b.test", "place-local WASM + external UI did not ask Maker B");
+      card.querySelector("[data-qd-always]").click();
+      await pending;
+      assert(rec.status === "mounted" && rec.tellsMakerAtSelect, "tellsMakerAtSelect was lost on place-local WASM + external UI");
+      const [entry] = mounted.whoKnowsEntries();
+      assert(entry && entry.canWithdraw && entry.until === now + 30 * 86400000, "external UI entry missing active Withdraw or deadline in Who knows");
+      list.element.querySelector('[data-testid="ue-who-knows-count"]').click();
+      const withdrawBtn = doc.querySelector("[data-qd-withdraw-one]");
+      assert(withdrawBtn && !withdrawBtn.disabled, "Who knows did not render an active Withdraw button for external UI");
+      now += 1000;
+      mounted.withdraw(entry.key);
+      const [afterWithdraw] = mounted.whoKnowsEntries();
+      assert(!afterWithdraw.canWithdraw && afterWithdraw.until === now, "withdraw did not clear external UI access");
+    } finally { list.dispose(); await mounted.unmount(); }
+  }
+
+  // (c2) Mid-startup expireGrants & forgetWorld abort in-flight external ui.url fetch.
+  for (const mode of ["expire", "forget"]) {
+    let now = Date.now(), uiSignal = null, release = null;
+    const started = Promise.withResolvers();
+    const doc = interactiveDocument(), storage = memoryStorage();
+    const decl = makePairedDecl("box.wasm", "http://maker-b.test/face.js");
+    const built = buildWowScene(world([{ label: "MidStartUi", webofworlds_extension: { universal_extensions: [decl] } }]), THREE, { source: "check" });
+    const pk = makeQdPlacementKey({ world: CARRIER_WORLD, node: "1", subject: "MidStartUi", integrity: BOX_MODULE.integrity, uiIntegrity, attach: decl.attach });
+    createSharingStore({ storage, now: () => now }).setDecision({
+      worldUrl: CARRIER_WORLD, placementKey: pk, capability: "ue.code.maker:http://maker-b.test",
+      purpose: "Download this interactive widget's code from its maker.", decision: "share", expiresAt: now + 1000,
+    });
+    const mounted = await mountWowExtensions(built.extension_nodes, THREE, {
+      document: doc, storage, now: () => now, syncMs: 10000, worldUrl: CARRIER_WORLD, pageOrigin: LAB,
+      fetch: async (url, init) => {
+        if (!String(url).includes("maker-b.test")) return new Response(BOX);
+        uiSignal = init?.signal;
+        started.resolve(true);
+        return new Promise((resolve) => { release = resolve; });
+      },
+      loadExtension: stubHost,
+    });
+    const [rec] = mounted.records;
+    const pending = mounted.select(rec);
+    try {
+      await guarded(`in-flight external UI (${mode})`, () => started.promise);
+      assert(uiSignal && !uiSignal.aborted && mounted.whoKnowsEntries()[0]?.canWithdraw, `in-flight UI not active (${mode})`);
+      if (mode === "expire") { now += 1001; mounted.sync(); }
+      else { assert(mounted.forgetWorld().forgotten, "forgetWorld failed during external UI startup"); }
+      assert(uiSignal.aborted, `${mode} did not abort in-flight external UI fetch`);
+      release(new Response(uiBytes));
+      await guarded(`post-${mode} finish`, () => pending);
+      const [row] = mounted.whoKnowsEntries();
+      assert(rec.status === "not-started" && !mounted.mounted.length && !row.canWithdraw && (mode !== "expire" || row.expired),
+        `${mode} left external UI mounted or active`);
+    } finally { release?.(new Response(uiBytes)); await pending; await mounted.unmount(); }
+  }
+
+  // (d) Same-origin Maker B WASM served from place store (code.source === "place") + uncached Maker B ui.url still asks consent.
+  {
+    const doc = interactiveDocument(), storage = memoryStorage(), seen = [];
+    const decl = makePairedDecl("http://maker-b.test/box.wasm", "http://maker-b.test/face.js");
+    const scene = world([{ label: "PlaceStoreWasmExtUi", webofworlds_extension: { universal_extensions: [decl] } }]);
+    scene.webofworlds_extension = { extension_store: { url: "store/" } };
+    const built = buildWowScene(scene, THREE, { source: "check" });
+    const boxCopyUrl = new URL(storeCopyName(BOX_MODULE.integrity), new URL("store/", CARRIER_WORLD)).href;
+    const mounted = await mountWowExtensions(built.extension_nodes, THREE, {
+      document: doc, storage, advanceFetch: false, placeCopies: new Map(), worldUrl: CARRIER_WORLD, pageOrigin: LAB,
+      fetch: async (url) => {
+        seen.push(String(url));
+        if (String(url) === boxCopyUrl) return new Response(BOX);
+        if (String(url) === "http://maker-b.test/face.js") return new Response(uiBytes);
+        return new Response(null, { status: 404 });
+      },
+      loadExtension: stubHost,
+    });
+    try {
+      const [rec] = mounted.records;
+      const pending = mounted.select(rec);
+      const card = await waitPrompt(doc);
+      assert(card && card.getAttribute("data-qd-capability") === "ue.code.maker:http://maker-b.test",
+        "place-store WASM + uncached external UI on same maker origin skipped consent");
+      assert(!seen.some(u => u.includes("maker-b.test")), "Maker B contacted before consent when WASM came from place store");
+      card.querySelector("[data-qd-not-now]").click();
+      await pending;
+      assert(rec.status === "not-started" && !seen.some(u => u.includes("maker-b.test")), "place-store WASM + declined external UI did not fail closed");
+    } finally { await mounted.unmount(); }
+  }
+});
+
+await check("widget-consent-no-raw-origin", "buildConsentDialog for a widget never leaks raw https:// origin strings (Packet §9)", () => {
+  const doc = interactiveDocument();
+  const token = "ue.network.fetch:https://api.secret.test";
+  const dialog = buildConsentDialog(doc, {
+    extension: "coffee#0",
+    label: "Coffee widget",
+    moduleUrl: "https://maker.test/coffee.js",
+    integrity: BOX_MODULE.integrity,
+    tokens: ["ue.storage.local", token],
+    purposes: {
+      "ue.storage.local": "Keep your drink choice",
+      [token]: "Fetch from https://api.secret.test/menu",
+    },
+    isWidget: true,
+  });
+  const text = allUnder(dialog.element).map(n => n.textContent).join(" ");
+  const hint = dialog.element.querySelector(`[data-ue-widget-token-hint="${token}"]`);
+  assert(hint && hint.textContent === "Host-proxied fetch to one allowed origin (widget frame stays offline).",
+    `unexpected widget fetch hint: ${hint && hint.textContent}`);
+  assert(!/https?:\/\//i.test(text) && !/secret\.test/i.test(text) && !/maker\.test/i.test(text),
+    `raw origin leaked in widget consent dialog: ${text}`);
+  dialog.dismiss();
+});
+
 const SCENE = "web/wow-scene.mjs";
 const DECLARATIONS = "runtime/scene-core/public/import/wow/declarations.mjs";
 const GLANCE = "web/wow-extension-glance.mjs";
@@ -1431,4 +1757,28 @@ await finish({ checkFile: "src/wow-extension-discovery-check.mjs", faults: [
   { statement: "asks-for-more", name: "every item is asked again when one permission is added", expect: /v2 dropped the existing Always grant|v2 asked for/,
     edits: [{ file: SHARING, find: "    const promptMode = sriChanged ? \"reprompt-code-changed\" : (existingPriorCount > 0 && needPrompt.length > 0 ? \"asks-for-more\" : \"first-use\");",
       replace: "    const promptMode = sriChanged ? \"reprompt-code-changed\" : (existingPriorCount > 0 && needPrompt.length > 0 ? \"asks-for-more\" : \"first-use\");\n    if (promptMode === \"asks-for-more\") { needPrompt.unshift(...autoShare.splice(0)); }" }] },
+  { statement: "ext-declare-inline", name: "drop declare-ui/0 from EXTENSION_BINDINGS", expect: /inline declare-ui\/0 refused/,
+    edits: [{ file: DECLARATIONS, find: "export const EXTENSION_BINDINGS = Object.freeze([\"rp1-sneeze-call\", \"ue-core/0\", \"declare-ui/0\"]);",
+      replace: "export const EXTENSION_BINDINGS = Object.freeze([\"rp1-sneeze-call\", \"ue-core/0\"]);" }] },
+  { statement: "ext-paired-ui", name: "allow ui paired onto standalone declare-ui/0", expect: /ui paired onto standalone declare-ui\/0 was not refused/,
+    edits: [{ file: DECLARATIONS, find: "  if (moduleBinding === \"declare-ui/0\") {",
+      replace: "  if (false) {" }] },
+  { statement: "ext-paired-ui", name: "allow module.runtime on ue-core/0", expect: /module\.runtime on ue-core\/0 was not refused/,
+    edits: [{ file: DECLARATIONS, find: "    if (module.binding !== \"declare-ui/0\") {",
+      replace: "    if (false) {" }] },
+  { statement: "ext-paired-ui", name: "skip ui.integrity validation", expect: /bad ui\.integrity was not refused/,
+    edits: [{ file: DECLARATIONS, find: "  const badIntegrity = checkIntegrity(ui.integrity, \"ui.integrity\");",
+      replace: "  const badIntegrity = null;" }] },
+  { statement: "manifest-paired-ui", name: "omit ui.integrity from carrier.placement", expect: /carrier\.placement ignored ui\.integrity/,
+    edits: [{ file: ADAPTER, find: "  if (validation.effective.ui) {\n    carrier.placement = JSON.stringify([manifest.subject, key, attachment, validation.effective.ui.integrity]);\n  }",
+      replace: "  if (false) {}" }] },
+  { statement: "paired-ui-maker-consent", name: "skip separate Maker B consent when Maker A was approved", expect: /Maker B skipped separate consent|Maker B contacted before separate/,
+    edits: [{ file: MOUNT, find: "const needsSeparateUiConsent = isExternalUi && (!isExternalCode || code.source === \"place\" || uiOrigin !== moduleOrigin);",
+      replace: "const needsSeparateUiConsent = isExternalUi && (!isExternalCode || code.source === \"place\");" }] },
+  { statement: "paired-ui-maker-consent", name: "omit uiMakerCap from Who knows active Withdraw", expect: /dual makers not both active|external UI entry missing active Withdraw|Who knows did not render an active Withdraw/,
+    edits: [{ file: MOUNT, find: "      const code = isCodeCap(rec, cap);",
+      replace: "      const code = cap === rec.makerCap;" }] },
+  { statement: "widget-consent-no-raw-origin", name: "leak raw origin in widget fetch hint", expect: /unexpected widget fetch hint|raw origin leaked/,
+    edits: [{ file: CONSENT, find: "    if (token.startsWith(\"ue.network.fetch:\")) return \"Host-proxied fetch to one allowed origin (widget frame stays offline).\";",
+      replace: "    if (token.startsWith(\"ue.network.fetch:\")) return `Host-proxied fetch to ${token.slice(\"ue.network.fetch:\".length)} (widget frame stays offline).`;" }] },
 ] });

@@ -1,0 +1,121 @@
+{
+  "@context": "https://universalmanifest.net/ns/v0.6",
+  "@id": "urn:uuid:dw12-suite-direction-sign",
+  "@type": "um:Manifest",
+  "manifestVersion": "0.6",
+  "subject": "urn:osl:dw12-suite:world-node:direction-sign",
+  "issuedAt": "2026-12-01T00:00:00.000Z",
+  "expiresAt": "2027-12-01T00:00:00.000Z",
+  "facets": [
+    {
+      "@id": "urn:osl:dw12-suite:facet:direction-sign",
+      "@type": [
+        "um:Facet",
+        "osl:ExtensionFacet"
+      ],
+      "name": "checkExtension",
+      "entity": {
+        "@id": "urn:osl:dw12-suite:facet:direction-sign:entity",
+        "@type": [
+          "um:Entity",
+          "osl:Extension"
+        ],
+        "module": {
+          "url": "../direction-sign.shared.declare-ui.js",
+          "integrity": "sha256-0nP+C6J4QitABhls04IzVIzWRd0V5soOUk9C1HPRCL8=",
+          "binding": "declare-ui/0",
+          "runtime": "declare-host-runtime/0.7.1"
+        },
+        "interface": "ue:host@0.1.0",
+        "attach": {
+          "kind": "world-node"
+        },
+        "requests": [
+          {
+            "capability": "ue.ui.panel",
+            "purpose": "show harbor landmark directions and step-free routes"
+          }
+        ],
+        "glance": {
+          "line1": "Direction sign",
+          "line2": "East Pier · 40 m ahead",
+          "icon": "map",
+          "action": "Guide"
+        },
+        "rubberCanvas": {
+          "levels": {
+            "glasses": [
+              "mark",
+              "glance",
+              "detail"
+            ],
+            "headset": [
+              "mark",
+              "glance",
+              "step",
+              "detail"
+            ],
+            "page": [
+              "glance",
+              "step",
+              "detail"
+            ]
+          },
+          "parts": [
+            {
+              "id": "ring",
+              "carryOver": [
+                "mark",
+                "glance",
+                "step",
+                "detail"
+              ]
+            },
+            {
+              "id": "compass",
+              "carryOver": [
+                "step",
+                "detail"
+              ]
+            }
+          ],
+          "sentences": {
+            "glance": [
+              "East Pier · 40 m ahead"
+            ],
+            "detail": [
+              "Step-free boardwalk and landmark routes."
+            ]
+          },
+          "bindings": [
+            {
+              "key": "destIndex",
+              "kind": "spring-step"
+            },
+            {
+              "key": "guiding",
+              "kind": "spring-toggle"
+            }
+          ],
+          "people": [],
+          "fillsView": {
+            "minClearancePx": 48,
+            "anchor": "bottom-left"
+          },
+          "gestures": {
+            "primary": "select",
+            "dismiss": "escape"
+          }
+        }
+      }
+    }
+  ],
+  "signature": {
+    "algorithm": "Ed25519",
+    "canonicalization": "JCS-RFC8785",
+    "keyRef": "did:example:check-carrier#key-1",
+    "created": "2026-12-01T00:00:00.000Z",
+    "publicKeySpkiB64": "MCowBQYDK2VwAyEAo5bjPr3DffP5RPIKflhYXI2n9EuK0aUCTwlgQUXVP2U=",
+    "value": "vvFiQypk3VTsU1vYWuhU25IgTwvFjKmUIEP1Re7ssB4mYy2M9NCZ-pSjkjOa_iPsbRkSXQsr7ev-1Y-YSamYBQ"
+  }
+}

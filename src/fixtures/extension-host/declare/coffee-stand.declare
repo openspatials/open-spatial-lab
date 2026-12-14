@@ -1,0 +1,23 @@
+// coffee-stand.declare: paired Declare widget driven by WebAssembly logic (DW-05 + DW-14).
+// Clicks post to the host, which forwards them as widget Notify events to the companion
+// WebAssembly module; the module pushes updated queue state back via ui.widget-push.
+App [ fill = #0E121C, textColor = #E9EEF6, scrolls = none,
+    theme = SanFranciscoDark,
+    queue: number = { app.hostProvided("queue", 2) },
+    lastDrink: string = "Espresso",
+    order(drink: string) {
+        lastDrink = drink
+        app.postToHost("order", { drink: drink })
+    },
+    col: View [ x = 16, y = 14, width = { app.width - 32 },
+        layout: SimpleLayout [ axis = y, spacing = 10 ],
+        Text [ fontSize = 18, fontWeight = bold, textColor = #FFD089, text = "Coffee stand" ],
+        Text [ fontSize = 13, textColor = #C4CCD8, width = 100%, wrap = true,
+            text = { `${queue} cups in the queue. Last: ${lastDrink}.` } ],
+        ProgressBar [ accessibilityLabel = "Queue load", width = 100%, min = 0, max = 10, value = { queue } ],
+        row: View [ layout: SimpleLayout [ axis = x, spacing = 10 ],
+            Button [ label = "Order espresso", primary = true, onClick() { app.order("Espresso") } ],
+            Button [ label = "Order tea", onClick() { app.order("Mint tea") } ]
+        ]
+    ]
+]
