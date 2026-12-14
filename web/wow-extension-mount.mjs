@@ -35,14 +35,25 @@
 //      (extension.setGrant). Without a document nothing is asked and nothing more is granted.
 //   5. loadExtension checks the integrity, the imports and the memory, and starts the worker (stages `integrity`,
 //      `imports`, `memory`, `worker`, `init`, `open`).
-//   6. Each host node becomes a Group `ue-node:<name>` under a container in the carrying node's group. A node with a
-//      resource is loaded with the injected glTF loader; one that does not load gets the labeled "unavailable"
-//      placeholder. Node updates (node-set-transform and the others) are applied as the extension makes them.
+//   6. Each host node becomes a Scene entity `ue-node:<label>#<index>:<composed>` in the mount's own layer, `extensions`,
+//      under a container entity attached to the carrying node (web/wow-extension-world-entities.mjs). A node with a
+//      resource gets an `include`, resolved only now, after the extension started, by the application's resolver.
+//      Node updates (node-set-transform and the others) are `scene.write`s of `transform`, as the extension makes them.
+//
+// The world (with a Scene, `opts.scene`): the mount adds the layer `extensions` (`source.format: "application"`) and is
+// its only writer. Each glance also has a mark there, attached to the carrying node and turned to the viewer
+// (web/wow-extension-world-panel.mjs paints it from the glance data); the selected extension's card is a surface beside
+// it. The application hands the mount every select event of that layer (selectEvent): a select on a mark is select(record),
+// the same act as a click on the page glance; on the card it is the page panel's action path; on a node of an extension
+// that holds ue.input.pointer it is a pointer click. Any other event is ignored and sent nowhere. Without a Scene (the
+// discovery check, the mount check's Three cases) the same parts are Three.js objects under the node groups a caller
+// hands in (createThreeDrawing), and there are no marks or card. This file builds no Three.js object itself.
 //
 // The result also carries withdraw(record), which takes a record's prompted tokens back at once (the next call returns
-// -2 and its requests in flight are aborted), and pointer({ object, type, point }), which hands a pointer event on a
-// `ue-node:` object to the attachment that made it, only while that attachment holds ue.input.pointer: one enter or
-// leave per change of the node under the pointer, and at most 30 events per second per attachment.
+// -2 and its requests in flight are aborted), and pointer({ object, type, point }), which (without a Scene) hands a
+// pointer event on a `ue-node:` object to the attachment that made it, only while that attachment holds
+// ue.input.pointer: one enter or leave per change of the node under the pointer, and at most 30 events per second per
+// attachment.
 //
 // Panels (ui.panel-set, ue:host@0.3.0): each started extension is an entry of the result's panel board (`panels`,
 // web/wow-extension-panel.mjs), which takes its panel documents through the host's `panel` hook, filters them with the
@@ -63,19 +74,20 @@
 // and attach, never by the manifest or facet @id.
 //
 // Every refusal or failure leaves a warn-tinted marker named `ue-refused:<stage>:<label>#<index>` or
-// `ue-failed:<stage>:<label>#<index>`, with the stage in userData.ueStage. Nothing throws out of the pass.
+// `ue-failed:<stage>:<label>#<index>` (an entity in the Scene; without one, an object with the stage in
+// userData.ueStage). Nothing throws out of the pass.
 //
-// PURE of the DOM and of `three` (THREE, loadExtension, fetch and the glTF loader are injected). The input side is
-// renderer-neutral: host node descriptions in, objects out. Renderer-specific object building is the few functions
-// marked THREE below; an X3D adapter can replace them.
-import { carrierReferencesOf, createUnavailableAssetPlaceholder, extensionTokensNeedingConsent, makeExtensionMarker, resolveAssetUri, validateExtensionDeclaration, EXTENSION_CONSENT_NOTE, EXTENSION_DECLARATION_REFUSAL, EXTENSION_HOST_GRANTED_TOKENS } from "./wow-scene.mjs";
-import { drawLabelCanvas } from "./label-canvas.mjs";
+// PURE of the DOM and of `three` (THREE, loadExtension, fetch, the glTF loader, the Scene and the include resolver are
+// injected). Host node descriptions in, entities out.
+import { carrierReferencesOf, extensionTokensNeedingConsent, resolveAssetUri, validateExtensionDeclaration, EXTENSION_CONSENT_NOTE, EXTENSION_DECLARATION_REFUSAL, EXTENSION_HOST_GRANTED_TOKENS } from "./wow-scene.mjs";
+import { createSceneDrawing, createThreeDrawing, EXTENSION_LAYER } from "./wow-extension-world-entities.mjs";
+import { createWorldCard, paintGlance, WORLD_GLANCE } from "./wow-extension-world-panel.mjs";
 import { createConsentQueue, createGrantStore, placementKeyOf, POINTER_TOKEN, promptedTokens, purposeOf } from "./wow-extension-consent.mjs";
 import { readCarrierManifest } from "./wow-extension-manifest-adapter.mjs";
 import { createPlaceStore, readPlaceDeclarations, readWithdrawnList, withdrawnStatusOf, WITHDRAWN_STATUSES } from "./wow-extension-place-store.mjs";
 import { verifyManifestProfileA } from "./signing/um-signature-profile-a.mjs";
 import { createPanelBoard, createPanelFilter } from "./wow-extension-panel.mjs";
-import { glanceOf } from "./wow-extension-glance.mjs";
+import { glanceOf, glanceState } from "./wow-extension-glance.mjs";
 
 /** Stages at which the Lab refuses a declaration before it runs; the others are failures. */
 const REFUSAL_STAGES = new Set(["declaration", "origin", "manifest-fetch", "signature", "validity", "status", "facet", "integrity", "compile", "imports", "memory"]);
@@ -94,19 +106,8 @@ const NODE_ADAPTERS = Object.freeze({
 });
 
 const oneLine = (error) => String((error && error.message) || error).replace(/\s+/g, " ").trim();
-const poseKey = (node) => JSON.stringify([node.position || null, node.rotation || null, node.scale || null]);
-
-function disposeObject(root) {
-  if (!root || typeof root.traverse !== "function") return;
-  root.traverse((object) => {
-    if (object.geometry && typeof object.geometry.dispose === "function") object.geometry.dispose();
-    const materials = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
-    for (const material of materials) {
-      if (material && material.map && typeof material.map.dispose === "function") material.map.dispose();
-      if (material && typeof material.dispose === "function") material.dispose();
-    }
-  });
-}
+/** A glance mark sits this high above its node, and the marks of one node this far apart. */
+const MARK_HEIGHT = 1.15, MARK_STEP = 0.16;
 
 const isPlainObject = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 
@@ -114,11 +115,16 @@ const isPlainObject = (value) => !!value && typeof value === "object" && !Array.
  * The extension nodes of a world layer made by the Web of Worlds importer (import/wow/to-scene.mjs), in the layer's
  * order: each entity whose extras.wow.webofworlds_extension carries `universal_extensions` or
  * `universal_extension_manifests`, with its declarations checked, and the place's store and withdrawn list from the
- * layer's own extras.wow.webofworlds_extension. Discovery only: nothing is fetched. `groupOf(entity)` is the object the
- * node's extensions draw in; its placeholder and each refused declaration's warn-tinted marker are added to it.
+ * layer's own extras.wow.webofworlds_extension. Discovery only: nothing is fetched and nothing is drawn. Each record
+ * names its carrying entity (`carrier_ref`, { layer, id }), where the mount attaches what it adds to the Scene.
+ * readExtensionNodes(layer) or, for a caller that draws without a Scene, readExtensionNodes(layer, { groupOf }) (the
+ * older readExtensionNodes(layer, THREE, { groupOf }) is read the same way): `groupOf(entity)` is the object the
+ * node's extensions draw in.
  * @returns {Array} records of the shape mountWowExtensions takes
  */
-export function readExtensionNodes(layer, THREE, { groupOf }) {
+export function readExtensionNodes(layer, ...rest) {
+  const options = rest.find((item) => isPlainObject(item) && typeof item.groupOf === "function") || {};
+  const groupOf = options.groupOf || null;
   const world = layer?.extras?.wow?.webofworlds_extension;
   const worldMember = isPlainObject(world) ? structuredClone(world) : {};
   const place = Object.freeze({ extension_store: worldMember.extension_store, extension_status_list: worldMember.extension_status_list });
@@ -137,17 +143,9 @@ export function readExtensionNodes(layer, THREE, { groupOf }) {
     if (isExtension && !Array.isArray(declared)) {
       validations[0] = { ok: false, stage: "declaration", reason: EXTENSION_DECLARATION_REFUSAL.BAD_LIST, detail: "universal_extensions must be an array of declarations" };
     }
-    const group = groupOf(entity);
-    const placeholder = makeExtensionMarker(THREE, `wow-extension-placeholder:${label}`);
-    group.add(placeholder);
-    validations.forEach((validation, index) => {
-      if (validation.ok) return;
-      const marker = makeExtensionMarker(THREE, `ue-refused:declaration:${label}#${index}`, { stage: "declaration", detail: validation.detail });
-      marker.position.x = 0.75 * index;
-      marker.userData.ueRefusal = validation;
-      group.add(marker);
-    });
-    nodes.push({ node_id: Number(entity.source?.id), label, declarations, validations, manifest_refs: isCarrier ? carrierReferencesOf(carriers) : [], place, group, placeholder, is_root: entity.parent === null });
+    const group = groupOf ? groupOf(entity) : null;
+    nodes.push({ node_id: Number(entity.source?.id), label, declarations, validations, manifest_refs: isCarrier ? carrierReferencesOf(carriers) : [], place, group, placeholder: null,
+      carrier_ref: Object.freeze({ layer: layer.name, id: entity.id }), is_root: entity.parent === null });
   }
   return nodes;
 }
@@ -181,7 +179,11 @@ export function summarizeExtensionNodes(extensionNodes) {
  * @param {object} THREE           injected Three.js namespace
  * @param {object} opts            { loadExtension, worldUrl, pageOrigin, loadGltf?, fetch?, document?, shouldMount?,
  *                                   syncMs?, storage?, grantStore?, verifyManifest?, now?, fetchLimitMs?, advanceFetch?,
- *                                   advanceFetchCapBytes?, placeCopies? }
+ *                                   advanceFetchCapBytes?, placeCopies?, scene?, include?, layerName?, onHelp? }
+ * `scene` (a Scene) puts everything the pass draws into the layer `layerName` (default "extensions"), with glance marks
+ * and the selected card; `include(entity)` resolves an extension node's model (includeResolver). The result's
+ * selectEvent(event) takes the select events of that layer; `onHelp(key)` (also settable on the result) opens the
+ * Extensions panel from the card's question mark.
  * `storage` (the page's localStorage) holds the remembered grants and the extensions' storage; `grantStore` (from
  * createGrantStore) keeps session grants across mount passes of one page. `verifyManifest` (default
  * verifyManifestProfileA), `now` (default Date.now) and `fetchLimitMs` (default 10 s, the limit of each carrier fetch
@@ -214,6 +216,10 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
   const notifyChange = () => { for (const listener of [...listeners]) { try { listener(); } catch {} } };
   const originOf = (url) => { try { return new URL(url).origin; } catch { return null; } };
   const worldOrigin = originOf(worldUrl);
+  const scene = opts.scene && typeof opts.scene.addEntity === "function" ? opts.scene : null;
+  const drawing = scene
+    ? createSceneDrawing({ scene, layer: opts.layerName || EXTENSION_LAYER, include: typeof opts.include === "function" ? opts.include : null, worldUrl })
+    : createThreeDrawing({ THREE, document: doc, loadGltf, worldUrl });
 
   const records = [];
   const addRecord = (node, index, declaration, validation, carrier = null) => records.push({
@@ -223,6 +229,7 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
     extension: null, attachment: null, module_url: null, codeSource: null, code_url: null, grant: [], host_grant: [], needs_consent: [], placement_key: null,
     pointer: { times: [] }, overruns: 0,
     container: null, marker: null, objects: new Map(),
+    ...(scene && node.carrier_ref ? { worldPosition: () => { const m = scene.worldMatrix(node.carrier_ref); return m ? [m[12], m[13], m[14]] : null; } } : {}),
   });
   for (const node of nodes) node.validations.forEach((validation, index) => addRecord(node, index, node.declarations[index], validation));
   // Carrier manifests: fetched and verified (only from a world on this page's origin) before any module is fetched.
@@ -260,123 +267,55 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
     }
   });
   const needsConsent = [];
-  const gltfCache = new Map();
   let attachments = 0;
   let unmounted = false;
   let timer = null;
 
-  // ---- THREE: markers, labels and node objects ----
-
-  function label(object, lines, warn) {
-    if (!doc) return;
-    const canvas = drawLabelCanvas(doc, lines, { background: "rgba(10, 12, 18, 0.85)", stroke: warn ? "#ff6b3a" : "#7ee0a8", color: "#ffffff" }, { width: 768 });
-    if (!canvas) return;
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false, transparent: true }));
-    const width = 1.4;
-    sprite.scale.set(width, (width * canvas.height) / canvas.width, 1);
-    sprite.position.y = 1.15;
-    sprite.name = `ue-label:${lines[0]}`;
-    object.add(sprite);
-  }
+  // ---- Markers and node entities (web/wow-extension-world-entities.mjs) ----
 
   function markStage(record, status, stage, detail) {
     const prefix = status === "refused" ? "ue-refused" : "ue-failed";
-    const name = `${prefix}:${stage}:${record.label}#${record.index}`;
-    // A declaration buildWowScene refused already has its marker.
-    let marker = record.group.children.find((child) => child.name === name) || null;
-    if (!marker) {
-      marker = makeExtensionMarker(THREE, name, { stage, detail });
-      marker.position.x = 0.75 * record.index;
-      record.group.add(marker);
-      marker.userData.ueMountMarker = true;
-    }
-    if (doc && !marker.children.some((child) => /^ue-label:/.test(child.name))) label(marker, [record.label, `${status} at ${stage}`], true);
-    record.marker = marker;
+    record.marker = drawing.marker(record, `${prefix}:${stage}:${record.label}#${record.index}`, { status, stage, detail, index: record.index });
   }
+  const placeNode = (object, node) => drawing.place(object, node);
+  const changed = (object, node) => drawing.changed(object, node);
 
-  function createNodeObject(record, node) {
-    const object = new THREE.Group();
-    object.name = `ue-node:${node.name || node.composed}`;
-    object.userData = {
-      composed: node.composed, reference: node.reference || "", kind: node.kind || null, class: node.class ?? null,
-      attachment: node.attachment, extension: `${record.label}#${record.index}`,
-    };
-    return object;
-  }
-
-  function placeNode(object, node) {
-    const position = Array.isArray(node.position) && node.position.length === 3 ? node.position : [0, 0, 0];
-    const rotation = Array.isArray(node.rotation) && node.rotation.length === 4 ? node.rotation : [0, 0, 0, 1];
-    const scale = Array.isArray(node.scale) && node.scale.length === 3 ? node.scale : [1, 1, 1];
-    object.position.fromArray(position);
-    object.quaternion.fromArray(rotation);
-    object.scale.fromArray(scale);
-    object.userData.poseKey = poseKey(node);
-  }
-  const changed = (object, node) => object.userData.poseKey !== poseKey(node);
-
-  async function loadResource(record, object, node) {
-    for (const child of [...object.children]) if (child.userData && child.userData.ueResource) {
-      object.remove(child);
-      disposeObject(child);
-    }
-    const reference = node.reference || "";
-    object.userData.reference = reference;
-    if (!reference) return;
-    const url = resolveAssetUri(reference, worldUrl);
-    let model = null, error = null;
-    try {
-      if (!loadGltf) throw new Error("no glTF loader injected");
-      if (!gltfCache.has(url)) gltfCache.set(url, Promise.resolve().then(() => loadGltf(url, { label: record.label, uri: reference })));
-      const template = await gltfCache.get(url);
-      if (!template) throw new Error("the loader returned no scene");
-      model = template.clone(true);
-      model.name = `ue-resource:${reference}`;
-    } catch (failure) {
-      error = oneLine(failure);
-      model = createUnavailableAssetPlaceholder(THREE, `${node.name || node.composed}`);
-      model.userData.ueResourceError = error;
-      if (doc) label(model, [node.name || String(node.composed), "model unavailable"], true);
-    }
-    if (unmounted || object.userData.reference !== reference || !object.parent) {
-      disposeObject(model);
-      return;
-    }
-    model.userData.ueResource = true;
-    object.add(model);
-  }
-
-  // ---- Host nodes -> objects ----
-
-  /** Applies the extension's current host nodes: creates, moves, re-parents and removes objects. */
+  /** Applies the extension's current host nodes: adds, moves, re-parents and removes their entities. */
   function sync(record) {
     if (record.status !== "mounted" || !record.extension || !record.container) return;
     const adapter = NODE_ADAPTERS[record.validation.effective.module.binding];
     const list = record.extension.nodes;
-    const seen = new Set();
-    for (const node of list) {
-      seen.add(node.composed);
-      let object = record.objects.get(node.composed);
-      if (!object) {
-        object = createNodeObject(record, node);
+    const seen = new Set(list.map((node) => String(node.composed)));
+    const isRoot = (node) => adapter.isRoot(node, record.attachment.index);
+    const parentFor = (node) => (isRoot(node) ? record.container : record.objects.get(String(node.parent)) || record.container);
+    // New nodes, each parent before its children; a node whose parent is not in the list goes under the container.
+    const made = new Set();
+    let waiting = list.filter((node) => !record.objects.has(node.composed));
+    for (let pass = 0; waiting.length; pass += 1) {
+      waiting = waiting.filter((node) => {
+        const blocked = !isRoot(node) && !record.objects.has(String(node.parent)) && seen.has(String(node.parent)) && pass < list.length;
+        if (blocked) return true;
+        const object = drawing.node(record, node, parentFor(node));
         record.objects.set(node.composed, object);
-        record.container.add(object);
-        placeNode(object, node);
-        if (doc) label(object, [node.name || String(node.composed)], false);
-        void loadResource(record, object, node);
-      }
-      else if (changed(object, node)) placeNode(object, node);
-      if ((node.reference || "") !== object.userData.reference) void loadResource(record, object, node);
+        made.add(node.composed);
+        void drawing.resource(record, object, node);
+        return false;
+      });
     }
     for (const node of list) {
       const object = record.objects.get(node.composed);
-      const parent = adapter.isRoot(node, record.attachment.index) ? record.container : record.objects.get(String(node.parent)) || record.container;
-      if (object.parent !== parent) parent.add(object);
+      if (made.has(node.composed)) continue;
+      else if (changed(object, node)) placeNode(object, node);
+      if ((node.reference || "") !== drawing.referenceOf(object)) void drawing.resource(record, object, node);
+    }
+    for (const node of list) {
+      const object = record.objects.get(node.composed);
+      const parent = parentFor(node);
+      if (!drawing.isUnder(object, parent)) drawing.move(object, parent);
     }
     for (const [composed, object] of record.objects) {
-      if (seen.has(composed)) continue;
-      object.removeFromParent();
-      disposeObject(object);
+      if (seen.has(String(composed))) continue;
+      drawing.dropNode(object);
       record.objects.delete(composed);
     }
   }
@@ -471,15 +410,12 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
       needsConsent.push({ node_id: record.node_id, label: record.label, index: record.index, tokens: record.needs_consent, note: EXTENSION_CONSENT_NOTE });
     }
     record.status = "mounted";
-    const container = new THREE.Group();
-    container.name = `ue-extension:${record.label}#${record.index}`;
-    container.userData = { binding: effective.module.binding, module: moduleUrl, attachment: record.attachment.index };
-    record.container = container;
-    record.group.add(container);
+    record.container = drawing.container(record);
     sync(record);
     return record;
   }
 
+  for (const node of nodes) drawing.placeholder(node);
   for (const record of records) settleAtLoad(record);
   // Advance fetch: the store copies of the extensions waiting for selection, in their order, up to the cap.
   const advanceFetchDone = store && opts.advanceFetch !== false
@@ -489,10 +425,8 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
   // A node's "not mounted yet" placeholder goes once none of its declarations waits for selection or is starting.
   function clearPlaceholders() {
     for (const node of nodes) {
-      if (!node.placeholder || !node.placeholder.parent) continue;
       if (records.some((record) => record.node === node && (record.status === "not-started" || record.status === "starting"))) continue;
-      node.placeholder.parent.remove(node.placeholder);
-      disposeObject(node.placeholder);
+      drawing.dropPlaceholder(node);
     }
   }
 
@@ -577,16 +511,13 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
   // Pointer input. `object` is the hit object (or one under it) or null for none; `point` is the world point.
   let hovered = null;
   const recordOfObject = (object) => {
-    let node = null;
-    for (let at = object; at; at = at.parent) {
-      if (!node && typeof at.name === "string" && at.name.startsWith("ue-node:")) node = at;
-      const record = records.find((item) => item.container && item.container === at);
-      if (record) return node ? { record, node } : null;
-    }
-    return null;
+    if (typeof drawing.targetOf !== "function") return null;
+    const found = drawing.targetOf(object, records.map((record) => record.container).filter(Boolean));
+    const record = found ? records.find((item) => item.container === found.container) : null;
+    return record ? { record, composed: found.composed } : null;
   };
   function sendPointer(target, event, point) {
-    const { record, node } = target;
+    const { record } = target;
     if (record.status !== "mounted" || !record.extension || typeof record.extension.notify !== "function") return false;
     if (!record.grant.includes(POINTER_TOKEN)) return false;
     const now = Date.now();
@@ -594,9 +525,9 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
     record.pointer.times = times;
     if (times.length >= POINTER_EVENTS_PER_SECOND) return false;
     times.push(now);
-    const composed = Number(node.userData.composed);
+    const composed = Number(target.composed);
     void record.extension.notify(record.attachment.index, {
-      type: "pointer", attachment: record.attachment.index, node: Number.isSafeInteger(composed) ? composed : String(node.userData.composed),
+      type: "pointer", attachment: record.attachment.index, node: Number.isSafeInteger(composed) ? composed : String(target.composed),
       event, point: Array.isArray(point) && point.length === 3 ? point.map(Number) : [0, 0, 0],
     });
     return true;
@@ -605,7 +536,7 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
     if (unmounted || isHidden() || !POINTER_TYPES.has(type)) return false;
     const target = object ? recordOfObject(object) : null;
     if (type === "move") {
-      const same = hovered && target && hovered.node === target.node;
+      const same = hovered && target && hovered.record === target.record && hovered.composed === target.composed;
       if (same || (!hovered && !target)) return false;
       if (hovered) sendPointer(hovered, "leave", point);
       hovered = target;
@@ -646,6 +577,64 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
     rule: "extensions start only when the visitor selects their glance, nothing is fetched for them from a maker or an issuer before (a place's store copies and withdrawn list come from the world file's origin), and a status address is never fetched; they run only from world files served from this page's origin, only when the module's SHA-256 matches module.integrity (and, for a carrier manifest, only when its signature verifies and it is within its dates), and with the attachment-confined tokens they request plus the prompted tokens the user allowed",
   });
 
+  // ---- The world: glance marks, the card and select events (only with a Scene and a document) ----
+
+  const world = scene && doc && drawing.kind === "scene" ? { marks: new Map(), card: null } : null;
+  const recordOfKey = (key) => records.find((record) => keyOf(record) === key) || null;
+  /** The mark's words: the glance's two lines, its icon, and the state word the page glance shows. */
+  const markOf = (record) => {
+    const glance = glanceOf(record);
+    return { line1: glance.line1, line2: glance.line2, icon: glance.icon, state: glanceState(glance, record, stateOf(record)) };
+  };
+  function addMarks() {
+    const perNode = new Map();
+    for (const record of records) {
+      if (!record.selectable || !record.node.carrier_ref) continue;
+      const step = perNode.get(record.node) || 0;
+      perNode.set(record.node, step + 1);
+      const key = keyOf(record), words = markOf(record);
+      const picture = paintGlance(doc, words);
+      const surface = drawing.addSurface(`ue-glance:${key}`, { attach: record.node.carrier_ref, translation: [0, MARK_HEIGHT + MARK_STEP * step, 0],
+        widthPx: WORLD_GLANCE.width, heightPx: WORLD_GLANCE.height, billboard: { axis: null }, pixels: picture.pixels,
+        ue: { role: "glance", key, lines: [words.line1, words.line2] } });
+      world.marks.set(key, { surface, words: JSON.stringify(words) });
+    }
+  }
+  /** A mark is painted again only when what it shows changed. */
+  function refreshMarks() {
+    if (!world || unmounted) return;
+    for (const [key, mark] of world.marks) {
+      const record = recordOfKey(key);
+      const words = markOf(record), said = JSON.stringify(words);
+      if (said === mark.words) continue;
+      mark.words = said;
+      mark.surface.write(paintGlance(doc, words).pixels);
+    }
+  }
+  if (world) {
+    drawing.open();
+    addMarks();
+    listeners.add(refreshMarks);
+    world.card = createWorldCard({ document: doc, board: panels, drawing,
+      carrierOf: (key) => recordOfKey(key).node.carrier_ref,
+      isMounted: (key) => { const record = recordOfKey(key); return !!record && record.status === "mounted"; },
+      onHelp: (key) => { if (typeof result.onHelp === "function") result.onHelp(key); } });
+  }
+  /**
+   * A select event of the extensions layer, { type: "select", ref, point, uv, primitive, distance }, handed on by the
+   * application: to the one extension that owns the entity. true when it did something.
+   */
+  function selectEvent(event) {
+    if (!world || unmounted || !event || event.type !== "select" || !event.ref) return false;
+    const owner = drawing.ownerOf(event.ref);
+    const record = owner ? recordOfKey(owner.key) : null;
+    if (!record) return false;
+    if (owner.role === "glance") { void select(record); return true; }
+    if (owner.role === "card") return world.card.press(owner.key, event.uv);
+    if ((owner.role === "node" || owner.role === "model") && !isHidden()) return sendPointer({ record, composed: owner.composed }, "click", event.point);
+    return false;
+  }
+
   const result = {
     records,
     get mounted() { return withStatus("mounted"); },
@@ -663,6 +652,12 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
     stateOf,
     promptedGrant: promptedOf,
     pointer,
+    selectEvent,
+    onHelp: typeof opts.onHelp === "function" ? opts.onHelp : null,
+    /** The world's parts, with a Scene: { layer, marks: Map(key -> surface id), card } or null. */
+    get world() {
+      return world ? { layer: drawing.layer, marks: new Map([...world.marks].map(([key, mark]) => [key, mark.surface.id])), card: world.card } : null;
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -675,23 +670,25 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
       if (watchesVisibility && typeof doc.removeEventListener === "function") doc.removeEventListener("visibilitychange", applyVisibility);
       if (consent) consent.clear();
       panels.clear();
+      if (world) {
+        world.card.dispose();
+        for (const mark of world.marks.values()) mark.surface.remove();
+        world.marks.clear();
+      }
       for (const record of records) {
         if (record.extension && record.extension.ok) {
           try { await record.extension.shutdown(); } catch {}
         }
-        for (const object of record.objects.values()) disposeObject(object);
+        for (const object of record.objects.values()) if (drawing.kind === "three") drawing.dropNode(object);
         record.objects.clear();
         if (record.container) {
-          record.container.removeFromParent();
-          disposeObject(record.container);
+          drawing.dropContainer(record.container);
           record.container = null;
         }
-        if (record.marker && record.marker.userData.ueMountMarker) {
-          record.marker.removeFromParent();
-          disposeObject(record.marker);
-        }
+        if (record.marker) drawing.dropMarker(record.marker);
         if (record.status === "mounted") record.status = "unmounted";
       }
+      drawing.close();
       notifyChange();
       listeners.clear();
     },

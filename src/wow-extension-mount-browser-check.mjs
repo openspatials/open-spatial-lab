@@ -586,6 +586,172 @@ await run("panel-card-shown", async () => {
   }
 });
 
+// ---- The world (Lab packet QD-3B): a world read into a Scene by the Web of Worlds importer; the mount writes its own
+// layer, "extensions", and takes select events for it. A renderer (the Three.js module's adapter) draws that Scene for
+// the repaint case, unmounted. Select events are made here as Interaction gives them: { type, ref, point, uv, ... }.
+const { createScene } = await import("/vendor/scene-core/scene/scene.mjs");
+const { graphToLayer } = await import("/vendor/scene-core/import/wow/to-scene.mjs");
+const { OwnX3dRenderAdapter } = await import("/vendor/scene-core/x3d/own-x3d-render-adapter.mjs");
+const { readExtensionNodes } = await import("/wow-extension-mount.mjs");
+const { CARD_FRAME_CONTROLS, WORLD_CARD } = await import("/wow-extension-world-panel.mjs");
+async function sceneWorld(path) {
+  const url = new URL(path, location.href).href;
+  const { layer } = graphToLayer(await (await fetch(path, { cache: "no-store" })).json(), { name: "world", uri: url, mode: "report" });
+  const scene = createScene();
+  scene.addLayer(layer, { name: "world" });
+  const nodes = readExtensionNodes({ ...scene.layer("world"), entities: scene.find({ layer: "world" }).map((ref) => scene.get(ref)).filter((entity) => !entity.id.includes("/")) });
+  for (const node of nodes) for (const v of node.validations) if (v.ok) labels.set(v.effective, node.label);
+  return { scene, nodes, url };
+}
+const ext = (id) => ({ layer: "extensions", id });
+const idsOf = (scene) => (scene.layers().includes("extensions") ? scene.find({ layer: "extensions" }).map((ref) => ref.id) : []);
+const changesOf = (scene, since, kind, id) => { const list = scene.changes(since); return (list === "all" ? [] : list).filter((change) => change.kind === kind && (!id || (change.ref && change.ref.id === id))); };
+const selectOn = (id, uv) => ({ type: "select", ref: ext(id), point: [0, 0, 0], ...(uv ? { uv, primitive: 0 } : {}), distance: 1 });
+const pixelAt = (image, x, y) => { const at = (y * image.width + x) * 4; return [image.pixels[at], image.pixels[at + 1], image.pixels[at + 2]]; };
+const brightIn = (image, x0, x1, y0, y1, least) => { for (let y = y0; y < y1; y += 1) for (let x = x0; x < x1; x += 1) if (pixelAt(image, x, y)[0] >= least) return true; return false; };
+const includes = [];
+const includeStub = async (entity) => { includes.push({ id: entity.id, uri: entity.components.include && entity.components.include.uri }); return { entities: [], assets: {} }; };
+
+const panelWorld = await sceneWorld("/fixtures/extension-host/world/extension-world-panel.json");
+const worldRevision = panelWorld.scene.revision;
+const worldFetchesBefore = fetched.length;
+let world = null, worldError = null;
+try {
+  world = await mountWowExtensions(panelWorld.nodes, THREE, { loadExtension: wrapped, worldUrl: panelWorld.url, pageOrigin: location.origin, loadGltf, fetch: countingFetch, document, scene: panelWorld.scene, include: includeStub });
+} catch (error) { worldError = oneLine(error); }
+const mustWorld = () => assert(world && !worldError, "the mount pass with a Scene threw: " + worldError);
+const coffee = () => world.records.find((record) => record.label === "coffee-stand");
+const keyOfRecord = (record) => record.label + "#" + record.index;
+
+await run("world-glance-mark", async () => {
+  mustWorld();
+  for (const record of world.records.filter((item) => item.selectable)) {
+    const key = keyOfRecord(record), id = "ue-glance:" + key;
+    assert(idsOf(panelWorld.scene).includes(id), "no glance mark entity for " + key + " in the extensions layer: " + JSON.stringify(idsOf(panelWorld.scene)));
+    assert(changesOf(panelWorld.scene, worldRevision, "entity-added", id).length === 1, "the glance mark of " + key + " was not recorded as entity-added once");
+    const entity = panelWorld.scene.get(ext(id));
+    assert(entity.attach && entity.attach.layer === "world" && entity.attach.id === record.node.carrier_ref.id, "the mark of " + key + " is not attached to its node: " + JSON.stringify(entity.attach));
+    assert(entity.components.billboard && entity.components.billboard.axis === null && entity.components.sensor && entity.components.sensor.type === "select", "the mark of " + key + " does not face the viewer or is not selectable: " + JSON.stringify(entity.components));
+    const glance = record.validation.effective.glance || { line1: record.label, line2: "Extension" };
+    assert(JSON.stringify(entity.extras.ue.lines) === JSON.stringify([glance.line1, glance.line2]), "the mark of " + key + " holds " + JSON.stringify(entity.extras.ue.lines));
+    const image = panelWorld.scene.asset("extensions", "images", id);
+    assert(brightIn(image, 52, 220, 12, 32, 170), "the mark of " + key + " has no first line painted");
+    assert(brightIn(image, 52, 220, 36, 54, 120), "the mark of " + key + " has no second line painted");
+  }
+  assert(world.records.filter((item) => item.selectable).length === 2, "the panel world has " + world.records.filter((item) => item.selectable).length + " glances, not 2");
+  assert(fetched.length === worldFetchesBefore, "the marks fetched " + JSON.stringify(fetched.slice(worldFetchesBefore)));
+  await shot("world-glance-marks");
+});
+
+await run("world-glance-select", async () => {
+  mustWorld();
+  const record = coffee(), other = world.records.find((item) => item.label === "camera-card");
+  const id = "ue-glance:" + keyOfRecord(record);
+  const before = fetched.length;
+  for (const pick of [{ ref: ext(id), point: [0, 0, 0], distance: 1 }, { type: "press", ref: ext(id) }, { type: "enter", ref: ext(id) }]) {
+    const did = world.selectEvent(pick);
+    assert(!did, "a pick that is not a select did something: " + JSON.stringify(pick));
+  }
+  await sleep(300);
+  assert(record.status === "not-started" && fetched.length === before, "a pick that is not a select started coffee-stand: status " + record.status + ", fetches " + JSON.stringify(fetched.slice(before)));
+  assert(world.selectEvent(selectOn(id, [0.5, 0.5])), "the select on the mark did nothing");
+  await waitFor(() => record.status !== "starting" && record.status !== "not-started", 8000);
+  assert(record.status === "mounted", "coffee-stand did not run after the select on its mark: " + record.status + " at " + record.stage + ": " + record.error);
+  assert(other.status === "not-started", "the select on coffee-stand's mark started camera-card: " + other.status);
+  assert(world.panels.selected === keyOfRecord(record), "the page panel does not show coffee-stand: " + world.panels.selected);
+});
+
+let renderer3 = null;
+await run("world-card-repaint", async () => {
+  mustWorld();
+  const record = coffee(), key = keyOfRecord(record), id = "ue-card:" + key;
+  await waitFor(async () => { await world.world.card.ready(); return world.world.card.shown(); }, 6000);
+  assert(world.world.card.shown(), "no card surface after coffee-stand's panel-set");
+  renderer3 = new OwnX3dRenderAdapter(THREE, { createCanvas: () => document.createElement("canvas") });
+  renderer3.attachScene(panelWorld.scene);
+  renderer3.syncScene();
+  const objectOf = () => { let found = null; renderer3.sceneRoot.traverse((object) => { if (!found && object.userData.ref && object.userData.ref.layer === "extensions" && object.userData.ref.id === id) found = object; }); return found; };
+  const view = renderer3._view, first = objectOf();
+  assert(first, "the renderer drew no object for the card");
+  const since = panelWorld.scene.revision;
+  world.panels.receive(key, { kind: "panel-set", size: "card", document: '<div style="height: 200px; background-color: #18d018">Second</div>' });
+  await waitFor(async () => { await world.world.card.ready(); return changesOf(panelWorld.scene, since, "image", id).length; }, 4000);
+  await world.world.card.ready();
+  renderer3.syncScene();
+  const images = changesOf(panelWorld.scene, since, "image", id).length;
+  const removed = changesOf(panelWorld.scene, since, "entity-removed", id).length, added = changesOf(panelWorld.scene, since, "entity-added", id).length;
+  assert(!removed && !added, "the card entity was removed and added again: " + removed + " removed, " + added + " added");
+  assert(images === 1, "the second panel-set made " + images + " image change(s), not 1");
+  assert(renderer3._view === view && objectOf() === first, "the renderer rebuilt the card's object for the repaint (view " + (renderer3._view === view ? "kept" : "rebuilt") + ")");
+});
+
+await run("world-card-close", async () => {
+  mustWorld();
+  const record = coffee(), key = keyOfRecord(record), id = "ue-card:" + key;
+  assert(world.world.card.shown(), "no card to close");
+  const since = panelWorld.scene.revision;
+  const [x, y, w, h] = CARD_FRAME_CONTROLS.close;
+  assert(world.selectEvent(selectOn(id, [(x + w / 2) / WORLD_CARD.width, (y + h / 2) / (WORLD_CARD.height + WORLD_CARD.header)])), "the select on close did nothing");
+  await waitFor(async () => { await world.world.card.ready(); return !world.world.card.shown(); }, 4000);
+  assert(changesOf(panelWorld.scene, since, "entity-removed", id).length === 1, "close did not remove the card's entity");
+  let kept = true;
+  try { panelWorld.scene.asset("extensions", "images", id); } catch { kept = false; }
+  assert(!kept, "the card's image is still in the Scene after close");
+  assert(world.panels.selected === null, "the page panel still shows " + world.panels.selected + " after close in the world");
+});
+
+await run("world-card-hostile", async () => {
+  mustWorld();
+  const record = coffee(), key = keyOfRecord(record), id = "ue-card:" + key;
+  await world.select(record);
+  await waitFor(async () => { await world.world.card.ready(); return world.world.card.shown(); }, 4000);
+  const since = panelWorld.scene.revision;
+  world.panels.receive(key, { kind: "panel-set", size: "card", document: '<div style="height: 200px; background-color: #d01818">Reduced</div><script>window.__ranHostile = 1</script>' });
+  await waitFor(async () => { await world.world.card.ready(); return changesOf(panelWorld.scene, since, "image", id).length; }, 4000);
+  const card = world.panels.cardOf(key);
+  assert(card && card.refused, "the hostile card was not refused: " + JSON.stringify(card && { parts: !!card.parts, refused: card.refused }));
+  const image = panelWorld.scene.asset("extensions", "images", id);
+  const plain = pixelAt(image, 300, 200), want = [20, 26, 38];
+  assert(plain.every((value, at) => Math.abs(value - want[at]) <= 3), "the surface shows " + JSON.stringify(plain) + " at (300, 200), not the host's plain card " + JSON.stringify(want));
+  assert(!window.__ranHostile, "the hostile document ran");
+});
+
+await run("ext-objects-in-scene", async () => {
+  const boxWorld = await sceneWorld(WORLD_PATH);
+  const since = boxWorld.scene.revision;
+  const result = await mountWowExtensions(boxWorld.nodes, THREE, { loadExtension: wrapped, worldUrl: boxWorld.url, pageOrigin: location.origin, loadGltf, fetch: countingFetch, document, scene: boxWorld.scene, include: includeStub });
+  try {
+    const record = result.records.find((item) => item.label === "ue-box");
+    const includedBefore = includes.length;
+    assert(!includes.length || includes.every((item) => !/ue-box/.test(item.id)), "an include of ue-box resolved before it started: " + JSON.stringify(includes));
+    await result.select(record);
+    assert(record.status === "mounted", "ue-box did not run: " + record.status + " at " + record.stage + ": " + record.error);
+    const nodeIds = idsOf(boxWorld.scene).filter((id) => id.startsWith("ue-node:ue-box#") && !id.includes("/"));
+    assert(nodeIds.length === 1, "no ue-node entity for Box under ue-box in the extensions layer: " + JSON.stringify(idsOf(boxWorld.scene)));
+    const node = boxWorld.scene.get(ext(nodeIds[0])), container = boxWorld.scene.get(ext(node.parent));
+    assert(container.attach && container.attach.id === record.node.carrier_ref.id, "the Box is not under the carrying node: " + JSON.stringify(container.attach));
+    const hostNode = record.extension.nodes.find((item) => String(item.composed) === String(node.extras.ue.composed));
+    const modelUri = hostNode && hostNode.reference ? new URL(hostNode.reference, boxWorld.url).href : null;
+    assert(modelUri && node.components.include && node.components.include.uri === modelUri, "the Box has no include of its model " + modelUri + ": " + JSON.stringify(node.components));
+    assert(includes.length > includedBefore, "the Box's model was not resolved after start");
+    const at = boxWorld.scene.worldMatrix(ext(nodeIds[0])).slice(12, 15), carrier = boxWorld.scene.worldMatrix(record.node.carrier_ref).slice(12, 15);
+    assert(same(round(at), round(carrier.map((v, i) => v + node.transform.translation[i]))), "the Box is at " + JSON.stringify(round(at)) + ", not under its node at " + JSON.stringify(round(carrier)));
+    const mark = boxWorld.scene.revision;
+    // A position no earlier case gave this composed id (the Three case's move stays in the moved map).
+    moved.set(node.extras.ue.composed, { position: [0.5, 2.25, 0.5], rotation: [0, 0, 0, 1], scale: [1, 1, 1] });
+    result.sync();
+    const writes = changesOf(boxWorld.scene, mark, "entity", nodeIds[0]);
+    assert(writes.length === 1 && writes[0].component === "transform", "the node update is " + JSON.stringify(writes));
+    moved.delete(node.extras.ue.composed);
+    await result.unmount();
+    assert(changesOf(boxWorld.scene, since, "entity-removed", nodeIds[0]).length === 1 || !boxWorld.scene.layers().includes("extensions"), "unmount left the Box in the Scene");
+    assert(!idsOf(boxWorld.scene).length, "unmount left " + JSON.stringify(idsOf(boxWorld.scene)));
+  } finally { await result.unmount(); }
+});
+
+if (renderer3) renderer3.dispose();
+if (world) await world.unmount();
+
 drawing = false;
 window.__ueMountResults = results;
 console.log(DONE);
@@ -692,6 +858,12 @@ const CASES = [
   ["ext-consent-withdraw", "Withdraw in the Extensions panel makes the next fetch return -2, aborts the request in flight and writes withdrawnAt"],
   ["ext-pointer-events", "Clicking the pointer listener's node sends click to that extension only; without ue.input.pointer no event arrives"],
   ["panel-card-shown", "After its glance is selected, coffee-stand's card shows at 320 by 200 inside the host frame with its text and label; nothing shows before"],
+  ["world-glance-mark", "With a Scene, each glance has one entity in the extensions layer, recorded as entity-added, attached to its node, facing the viewer, selectable, its picture holding the glance's two lines"],
+  ["world-glance-select", "A select on a glance mark starts that extension and no other; a pick that is not a select starts nothing and fetches nothing"],
+  ["world-card-repaint", "A second panel-set makes one image change of the card and no rebuilt object: the entity stays and the renderer keeps its object"],
+  ["world-card-close", "Close in the card's host frame removes its entity (entity-removed) and its image, and the page panel closes too"],
+  ["world-card-hostile", "A refused card document paints nothing of its own: the surface shows the host's plain card"],
+  ["ext-objects-in-scene", "The box an extension draws is a Scene entity under the carrying node, with its model as an include resolved after start; its transform update is an entity change, and unmount removes it"],
 ];
 
 const { results, problem } = await runPage();
@@ -704,13 +876,15 @@ for (const [id, says] of CASES) {
 }
 
 const MOUNT = "web/wow-extension-mount.mjs";
+const ENTITIES = "web/wow-extension-world-entities.mjs";
+const WORLD_PANEL = "web/wow-extension-world-panel.mjs";
 const HOST = "runtime/extension-host/extension-host.mjs";
 const CONSENT = "web/wow-extension-consent.mjs";
 await finish({ checkFile: "src/wow-extension-mount-browser-check.mjs", faults: [
   { statement: "ext-mount-rp1", name: "skip the RP1 binding entry in the mount", expect: /no ue-node:Stool/,
     edits: [{ file: MOUNT, find: "  \"rp1-sneeze-call\": RP1_NODES,\n", replace: "" }] },
   { statement: "ext-mount-ue-core", name: "add nodes to the scene root instead of the carrying group", expect: /no ue-node:Box under the ue-box node group/,
-    edits: [{ file: MOUNT, find: "    record.group.add(container);", replace: "    let top = record.group;\n    while (top.parent) top = top.parent;\n    top.add(container);" }] },
+    edits: [{ file: ENTITIES, find: "      if (record.group) record.group.add(container);", replace: "      let top = record.group;\n      while (top.parent) top = top.parent;\n      top.add(container);" }] },
   { statement: "ext-integrity-visible", name: "skip the hash check", expect: /bad-hash/,
     edits: [{ file: HOST, find: "if (digest !== declaration.module.integrity)", replace: "if (false)" }] },
   { statement: "ext-cross-origin-refused", name: "drop the origin rule", expect: /refused at stage origin: 0 of 5/,
@@ -744,4 +918,16 @@ await finish({ checkFile: "src/wow-extension-mount-browser-check.mjs", faults: [
     edits: [{ file: MOUNT, find: "    if (!record.grant.includes(POINTER_TOKEN)) return false;\n", replace: "" }] },
   { statement: "panel-card-shown", name: "the mount ignores panel-set", expect: /the card is not shown/,
     edits: [{ file: MOUNT, find: "panel: (event) => panels.receive(key, event) }", replace: "panel: () => {} }" }] },
+  { statement: "world-glance-mark", name: "no entity is added for a glance", expect: /no glance mark entity for/,
+    edits: [{ file: MOUNT, find: "    addMarks();\n", replace: "" }] },
+  { statement: "world-glance-select", name: "any pick starts it", expect: /a pick that is not a select did something/,
+    edits: [{ file: MOUNT, find: "    if (!world || unmounted || !event || event.type !== \"select\" || !event.ref) return false;", replace: "    if (!world || unmounted || !event || !event.ref) return false;" }] },
+  { statement: "world-card-repaint", name: "the entity is removed and added again", expect: /the card entity was removed and added again/,
+    edits: [{ file: WORLD_PANEL, find: "    if (shownKey !== key) close();", replace: "    close();" }] },
+  { statement: "world-card-close", name: "the image is kept", expect: /the card's image is still in the Scene after close/,
+    edits: [{ file: ENTITIES, find: "        dropAsset(\"images\", id);\n", replace: "" }] },
+  { statement: "world-card-hostile", name: "the reduced document is painted", expect: /the surface shows \[208,24,24\]|the hostile card was not refused/,
+    edits: [{ file: "web/wow-extension-panel-filter.mjs", find: "if (!PANEL_ELEMENTS.includes(tag)) refuse(`element ${named(tag)} is not allowed`);", replace: "if (!PANEL_ELEMENTS.includes(tag)) continue;" }] },
+  { statement: "ext-objects-in-scene", name: "the mount builds Three.js objects", expect: /no ue-node entity for Box under ue-box/,
+    edits: [{ file: MOUNT, find: "  const drawing = scene\n", replace: "  const drawing = false\n" }] },
 ] });

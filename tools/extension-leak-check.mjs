@@ -20,6 +20,10 @@
 //    with a data: image and a button. From load through selection, start, the shown card and a click in it, the page
 //    may ask no origin but its own; the refusal shows in the Extensions panel.
 //
+// 4. world-leak (Lab packet QD-3B): the same panel world, in the world: from load through a mouse click on the glance's
+//    mark on the canvas (Interaction's select), the start, the card on a surface in the world and a mouse click on its
+//    button, the page may ask no origin but its own.
+//
 // The check prints the origins contacted. With OSL_UE_LEAK_SHOT_DIR set, it saves a screenshot of the Extensions panel
 // of the second world there. One Chrome for Testing (headless, puppeteer-core) and the static server of the extension
 // checks (src/fixtures/extension-host/check-server.mjs) on OSL_UE_LEAK_BROWSER_PORT (default 18355); its second port is
@@ -139,7 +143,7 @@ const clickGlance = (page, label) => page.evaluate((prefix) => {
 
 /** Loads the three worlds, records their requests, selects glances. Resolves { facts, place, panel, problem }, never rejects. */
 async function runPages() {
-  const facts = {}, place = {}, panel = {};
+  const facts = {}, place = {}, panel = {}, world = {};
   let servers = [], browser = null, problem = null;
   try {
     const pages = { "/worlds.json": { type: ".json", body: JSON.stringify(publicWorlds(loadWorlds())) } };
@@ -246,16 +250,47 @@ async function runPages() {
       panel.requests = requests.slice();
       await page.close();
     }
+
+    // 4. The panel world in the world: the glance's mark, the start, the card on a surface, a click on its button.
+    {
+      const { page, requests } = await openWorld(browser, page0, PANEL_PATH);
+      const markAt = await page.waitForFunction(() => {
+        const ext = window.__wowExtensions, marks = ext && ext.world ? [...ext.world.marks.values()] : [];
+        return marks.length ? ext.screenOf(marks[0], 0.5, 0.5) : null;
+      }, { timeout: EVENT_MS }).then((handle) => handle.jsonValue(), () => null);
+      world.atLoad = requests.length;
+      world.marked = !!markAt;
+      if (markAt) {
+        await page.mouse.click(markAt[0], markAt[1]);
+        world.card = await page.waitForFunction(() => {
+          const ext = window.__wowExtensions, card = ext && ext.world && ext.world.card && ext.world.card.shown();
+          return card ? card.id : null;
+        }, { timeout: EVENT_MS }).then((handle) => handle.jsonValue(), () => null);
+        await sleep(500);
+        const pressAt = world.card ? await page.evaluate((id) => {
+          const frame = document.querySelector('[data-testid="ue-world-card-frame"]');
+          const button = frame && frame.contentDocument && frame.contentDocument.getElementById("press");
+          if (!button) return null;
+          const box = button.getBoundingClientRect();
+          return window.__wowExtensions.screenOf(id, (box.left + box.width / 2) / 320, (box.top + box.height / 2 + 32) / 232);
+        }, world.card) : null;
+        world.pressed = !!pressAt;
+        if (pressAt) await page.mouse.click(pressAt[0], pressAt[1]);
+        await sleep(1500);
+      }
+      world.requests = requests.slice();
+      await page.close();
+    }
   } catch (error) {
     problem = oneLine(error);
   } finally {
     await stopBrowser(browser);
     for (const server of servers) await stopServer(server);
   }
-  return { facts, place, panel, problem };
+  return { facts, place, panel, world, problem };
 }
 
-const { facts, place, panel, problem } = await runPages();
+const { facts, place, panel, world, problem } = await runPages();
 const must = (value, message) => { if (!value) throw new Error(`${message}${problem ? ` (${problem})` : ""}`); };
 if (facts.before) console.log(`origins contacted before selection: ${origins(facts.before).join(", ") || "none"} (${facts.before.length} requests; page ${facts.pageOrigin}, maker ${facts.maker})`);
 if (facts.after) console.log(`origins contacted after selecting maker-box: ${origins(facts.after).join(", ") || "none"} (${facts.after.length} requests)`);
@@ -299,6 +334,17 @@ await check("leak-check-with-panel", "In the place world of a panel extension, f
   must((panel.log || []).some((line) => /^card panel refused: img src is not a data: URL/.test(line)), `the Extensions panel does not show the refused card: ${JSON.stringify(panel.log)}`);
 });
 
+if (world.requests) console.log(`world: origins contacted from load through a click on the card in the world: ${origins(world.requests).join(", ") || "none"} (${world.requests.length} requests, ${world.atLoad} at load)`);
+
+await check("world-leak", "In the place world of a panel extension, from load through a click on its glance's mark in the world, its start, its card on a surface and a click on that card, the page asks no origin but its own", () => {
+  must(world.requests, "the panel world did not load");
+  const elsewhere = world.requests.filter((url) => originOf(url) && originOf(url) !== facts.pageOrigin);
+  must(elsewhere.length === 0, `from load through a click on the card in the world the page asked another origin: ${elsewhere.map((url) => url.slice(0, 160)).join(" ")}`);
+  must(world.marked, "the glance has no mark in the world");
+  must(world.card, "no card on a surface after a click on the mark");
+  must(world.pressed, "the card in the world has no Press button on the screen");
+});
+
 await finish({ checkFile: "tools/extension-leak-check.mjs", faults: [
   { statement: "leak-check", name: "one extension's module is fetched at load", expect: /before selection the page asked the maker origin: http:\/\/127\.0\.0\.1:\d+\/fixtures\/extension-host\/world\/box-maker\.wasm/,
     edits: [{ file: "web/wow-extension-mount.mjs", find: "    record.status = \"not-started\";\n    record.selectable = true;\n",
@@ -308,4 +354,7 @@ await finish({ checkFile: "tools/extension-leak-check.mjs", faults: [
       replace: "    if (!loadExtension) return fail(record, \"worker\", \"no extension host injected\");\n    if (record.carrier && record.carrier.status_ref) await fetchModule(record.carrier.status_ref).catch(() => {});\n" }] },
   { statement: "leak-check-with-panel", name: "a panel image address is fetched", expect: /from load through a click in the card the page asked another origin: http:\/\/127\.0\.0\.1:\d+\/panel-beacon\.png/,
     edits: [{ file: "web/wow-extension-panel-filter.mjs", find: "if (name === \"src\") checkImage(value);", replace: "if (name === \"src\") { new win.Image().src = value; checkImage(value); }" }] },
+  { statement: "world-leak", name: "an extension's model is fetched at load (from beside its module on the maker)", expect: /from load through a click on the card in the world the page asked another origin: http:\/\/127\.0\.0\.1:\d+\/__ue-leak\/model\.glb/,
+    edits: [{ file: "web/wow-extension-mount.mjs", find: "    addMarks();\n",
+      replace: "    addMarks();\n    for (const record of records) if (record.selectable) void fetchModule(new URL(\"model.glb\", record.validation.effective.module.url).href).catch(() => {});\n" }] },
 ] });

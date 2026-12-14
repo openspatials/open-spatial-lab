@@ -14,6 +14,10 @@
 //
 // Every piece of extension-supplied text is inserted with textContent, never as markup. The DOM builder takes an
 // injected document. The ordering and the wording are PURE.
+//
+// In the world each glance also has a mark at the node that carries it (web/wow-extension-world-panel.mjs paints it,
+// web/wow-extension-mount.mjs adds it to the Scene): the same two lines, icon and state word (glanceState). Selecting
+// the mark is the same act as selecting the glance here: mounted.select(record), one select path, one start.
 import { PANEL_STYLE, panelElement as el } from "./wow-extension-consent.mjs";
 
 /** How many glances show at once. No number is fixed yet; fewer is better, and this one constant changes it. */
@@ -45,6 +49,16 @@ export function glanceOf(record) {
   return { line1: label, line2: "Extension", icon: DEFAULT_GLANCE_ICON, action: "Open", host_made: true };
 }
 
+/**
+ * The word a glance shows beside its lines: its action while its extension has not started, "<state> at <stage>" when
+ * it was refused or failed, and the state otherwise. `status` is mounted.stateOf(record) (or the record's status).
+ */
+export function glanceState(glance, record, status) {
+  if (status === "not started") return glance.action;
+  return status === "refused" || status === "failed" ? `${status} at ${record.stage}` : status;
+}
+const statusOf = (mounted, record) => (typeof mounted.stateOf === "function" ? mounted.stateOf(record) : record.status);
+
 const minutesOf = (time) => {
   const [hours, minutes] = String(time).split(":").map(Number);
   return hours * 60 + minutes;
@@ -57,8 +71,12 @@ export function hoursLine(hours, now = new Date()) {
   return open ? `until ${hours.closes}` : `opens ${hours.opens}`;
 }
 
-/** The world position of the node that carries a record ([x, y, z]), read from its group's world matrix. */
+/**
+ * The world position of the node that carries a record ([x, y, z]): from the Scene when the mount pass gives the record a
+ * worldPosition(), else read from its group's world matrix.
+ */
 export function positionOf(record) {
+  if (record && typeof record.worldPosition === "function") return record.worldPosition() || [0, 0, 0];
   const group = record && record.group;
   if (!group) return [0, 0, 0];
   if (typeof group.updateWorldMatrix === "function") group.updateWorldMatrix(true, false);
@@ -143,8 +161,8 @@ export function renderGlanceList({ document: doc, mounted, viewer = null, limit 
     for (const item of items) {
       if (!buttons.has(item.record)) buttons.set(item.record, buttonOf(item));
       const shown = buttons.get(item.record);
-      const status = typeof mounted.stateOf === "function" ? mounted.stateOf(item.record) : item.record.status;
-      const words = status === "not started" ? shown.action : status === "refused" || status === "failed" ? `${status} at ${item.record.stage}` : status;
+      const status = statusOf(mounted, item.record);
+      const words = glanceState(item.glance, item.record, status);
       shown.button.setAttribute("data-ue-glance-state", status);
       if (shown.state.textContent !== words) shown.state.textContent = words;
       order.push(shown.button);
@@ -167,4 +185,4 @@ export function renderGlanceList({ document: doc, mounted, viewer = null, limit 
   };
 }
 
-export default { renderGlanceList, glancesOf, glanceOf, orderGlances, hoursLine, positionOf, MAX_GLANCES, GLANCE_ICONS, GLANCE_OPENS_EVENT };
+export default { renderGlanceList, glancesOf, glanceOf, glanceState, orderGlances, hoursLine, positionOf, MAX_GLANCES, GLANCE_ICONS, GLANCE_OPENS_EVENT };

@@ -23,6 +23,12 @@
 // Keyboard and tall panels (Lab packet QD-3A2): before that, Enter on the coffee-stand glance (real keys), Escape,
 // Enter again, then Tab and Shift and Tab; the RP1 panel must open at the full size with its last element in view.
 // Two more screenshots: the card with focus on Order (ue-qd3a2-kb-ring) and the RP1 panel (ue-qd3a2-rp1-whole).
+//
+// In the world (Lab packet QD-3B): a fifth load of the panel world. Each glance has a mark in the Scene's extensions
+// layer; a real mouse click on the canvas at coffee-stand's mark starts it (Interaction's select) and its card appears
+// on a surface in the world; a click on the canvas at the card's Order button sends one click to coffee-stand. Three
+// screenshots: the marks (ue-qd3b-glance-marks), the card (ue-qd3b-card) and the card after the click
+// (ue-qd3b-card-clicked).
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -41,7 +47,14 @@ const PANEL_WORLD_PATH = "/fixtures/extension-host/world/extension-world-panel.j
 const MARKUP_GLANCE = { line1: "Pointer <b>listener</b>", line2: "Hi <img src=x onerror=__ueGlanceRan=1>", icon: "music", action: "Try it" };
 const WAIT_MS = 60000;
 const HOVER_IN_VIEW_MS = 30000;
-const SHOT_DIR = process.env.OSL_UE_PAGE_SHOT_DIR || "";
+// A copy run with a planted fault (OSL_PLANTED) saves no screenshot, so the pictures are from the clean run.
+const SHOT_DIR = process.env.OSL_PLANTED ? "" : process.env.OSL_UE_PAGE_SHOT_DIR || "";
+// How far the world load scrolls the camera towards the things (wheel units, 0.02 m each), so marks and card can be seen.
+const WORLD_CLOSER = 600;
+// Then the view turns to the marks and goes closer until a mark is WORLD_MARK_WIDTH pixels wide; once the card shows,
+// it turns to the card and goes closer until the card is WORLD_CARD_WIDTH pixels wide, so the pictures can be read.
+const WORLD_MARK_WIDTH = 110;
+const WORLD_CARD_WIDTH = 250;
 // The page reads its list of worlds at /worlds.json, as src/serve.js answers it.
 const { loadWorlds, publicWorlds } = createRequire(import.meta.url)("./worlds-config.js");
 const oneLine = (error) => String((error && error.message) || error).replace(/\s+/g, " ").trim();
@@ -105,6 +118,26 @@ window.__ueFocus = () => {
   return active.localName;
 };
 // The host's focus ring and the box of the panel control with this id on the page (the frame may be scaled).
+// The world's parts (Lab packet QD-3B): the marks and the card the mount added to the Scene, and where they are drawn.
+window.__ueWorld = () => {
+  const ext = window.__wowExtensions, world = ext && ext.world;
+  if (!world) return null;
+  const card = world.card && world.card.shown();
+  const canvas = [...document.querySelectorAll("canvas")].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+  const box = canvas ? canvas.getBoundingClientRect() : null;
+  const onCanvas = (at) => !!at && !!box && at[0] >= box.left && at[0] <= box.right && at[1] >= box.top && at[1] <= box.bottom;
+  const marks = [...world.marks.entries()].map(([key, id]) => ({ key, id, at: ext.screenOf(id, 0.5, 0.5) }));
+  return { layer: world.layer, marks: marks.map((mark) => ({ ...mark, onCanvas: onCanvas(mark.at) })), card: card ? { ...card, at: ext.screenOf(card.id, 0.5, 0.5) } : null };
+};
+// The screen point of the world card's control with this id: its box in the card painter's laid-out document, as a uv.
+window.__ueWorldControl = (id) => {
+  const world = window.__wowExtensions && window.__wowExtensions.world, card = world && world.card && world.card.shown();
+  const frame = document.querySelector('[data-testid="ue-world-card-frame"]');
+  const control = frame && frame.contentDocument && frame.contentDocument.getElementById(id);
+  if (!card || !control) return null;
+  const box = control.getBoundingClientRect();
+  return window.__wowExtensions.screenOf(card.id, (box.left + box.width / 2) / 320, (box.top + box.height / 2 + 32) / 232);
+};
 window.__ueRing = (id) => {
   const host = document.querySelector('[data-testid="ue-panel-host"]');
   const ring = host && host.querySelector('[data-testid="ue-panel-ring"]');
@@ -127,6 +160,54 @@ const selectGlance = (page, label) => page.evaluate((label) => {
   return true;
 }, label);
 const shot = async (page, name, prefix = "ue-qd1") => { if (SHOT_DIR) await page.screenshot({ path: join(SHOT_DIR, `${prefix}-${name}.png`) }); };
+/** Turns the view until the point `pointOf()` gives stands at [x, y], by dragging on empty ground (0.004 rad a
+ * pixel; about 858 pixels to the radian at the middle of a 1200 by 800 view). The point is read again after each drag. */
+async function turnTo(page, pointOf, x, y) {
+  for (let round = 0; round < 2; round += 1) {
+    const at = await pointOf();
+    if (!at) return;
+    const dx = (x - at[0]) / 3.43, dy = (y - at[1]) / 3.43;
+    await page.mouse.move(900, 300);
+    await page.mouse.down();
+    for (let step = 1; step <= 8; step += 1) await page.mouse.move(900 + step * dx / 8, 300 + step * dy / 8);
+    await page.mouse.up();
+    await sleep(200);
+  }
+}
+/** Goes closer along the view, a wheel step at a time, until `widthOf()` is at least `width` pixels. */
+async function closerUntil(page, widthOf, width) {
+  await page.mouse.move(600, 400);
+  for (let step = 0; step < 40; step += 1) {
+    const seen = await widthOf();
+    if (!(seen < width)) return;
+    await page.mouse.wheel({ deltaY: -25 });
+    await sleep(60);
+  }
+}
+/** For the pictures: the marks in the middle of the view and big enough to read. */
+async function lookAtMarks(page) {
+  const middle = () => page.evaluate(() => {
+    const world = window.__ueWorld(), at = world ? world.marks.map((mark) => mark.at).filter(Boolean) : [];
+    return at.length ? [at.reduce((sum, p) => sum + p[0], 0) / at.length, at.reduce((sum, p) => sum + p[1], 0) / at.length] : null;
+  });
+  await turnTo(page, middle, 600, 400);
+  await closerUntil(page, () => page.evaluate(() => {
+    const ext = window.__wowExtensions, world = ext && ext.world, id = world && [...world.marks.values()][0];
+    const left = id && ext.screenOf(id, 0, 0.5), right = id && ext.screenOf(id, 1, 0.5);
+    return left && right ? Math.hypot(right[0] - left[0], right[1] - left[1]) : null;
+  }), WORLD_MARK_WIDTH);
+}
+/** For the pictures: the card big enough to read, left of the page panel. */
+async function lookAtCard(page) {
+  const cardAt = () => page.evaluate(() => { const world = window.__ueWorld(); return world && world.card ? world.card.at : null; });
+  await turnTo(page, cardAt, 600, 400);
+  await closerUntil(page, () => page.evaluate(() => {
+    const ext = window.__wowExtensions, card = ext && ext.world && ext.world.card && ext.world.card.shown();
+    const left = card && ext.screenOf(card.id, 0, 0.5), right = card && ext.screenOf(card.id, 1, 0.5);
+    return left && right ? Math.hypot(right[0] - left[0], right[1] - left[1]) : null;
+  }), WORLD_CARD_WIDTH);
+  await turnTo(page, cardAt, 300, 300);
+}
 /** Waits until the panel host shows `size` for the extension `label`; resolves what it shows, or null. */
 const panelShown = (page, label, size) => page.waitForFunction((label, size) => {
   const shown = window.__uePanel();
@@ -344,6 +425,39 @@ async function runPage() {
     await sleep(300);
     if (facts.panel.rp1) await shot(page, "panel-rp1", "ue-qd3a");
     if (facts.panel.rp1) await shot(page, "rp1-whole", "ue-qd3a2");
+
+    // The world (Lab packet QD-3B): the panel world again, fresh; marks, a click on a mark, a click on the card.
+    await page.goto(pageUrl(PANEL_WORLD_PATH), { waitUntil: "load", timeout: WAIT_MS });
+    await page.waitForFunction(() => document.body.hasAttribute("data-wow-extensions"), { timeout: WAIT_MS });
+    await page.mouse.move(600, 420);
+    await page.mouse.wheel({ deltaY: -WORLD_CLOSER });
+    await sleep(300);
+    await page.waitForFunction(() => { const world = window.__ueWorld(); return world && world.marks.length && world.marks.every((mark) => mark.at); }, { timeout: 10000 }).catch(() => {});
+    await lookAtMarks(page);
+    facts.world = { marks: await page.waitForFunction(() => { const world = window.__ueWorld(); return world && world.marks.length && world.marks.every((mark) => mark.at) ? world : null; }, { timeout: 10000 }).then((handle) => handle.jsonValue(), () => page.evaluate(() => window.__ueWorld())) };
+    await sleep(500);
+    await shot(page, "glance-marks", "ue-qd3b");
+    const mark = facts.world.marks && facts.world.marks.marks.find((item) => /^coffee-stand#/.test(item.key));
+    if (mark && mark.at) {
+      await page.mouse.click(mark.at[0], mark.at[1]);
+      facts.world.card = await page.waitForFunction(() => { const world = window.__ueWorld(); return world && world.card && world.card.at ? world.card : null; }, { timeout: 15000 }).then((handle) => handle.jsonValue(), () => null);
+      facts.world.panel = await page.evaluate(() => window.__uePanel());
+      if (facts.world.card) await lookAtCard(page);
+      await sleep(500);
+      await shot(page, "card", "ue-qd3b");
+      const order = facts.world.card ? await page.evaluate(() => window.__ueWorldControl("order")) : null;
+      facts.world.orderAt = order;
+      if (order) {
+        const before = await page.evaluate(() => { const ext = window.__ueExt("panel-maker"); return ext ? ext.events.length : 0; });
+        await page.mouse.click(order[0], order[1]);
+        await sleep(1000);
+        facts.world.clicks = await page.evaluate((before) => {
+          const ext = window.__ueExt("panel-maker");
+          return ext ? ext.events.slice(before).filter((item) => item.event && item.event.type === "panel").map((item) => item.event) : null;
+        }, before);
+        await shot(page, "card-clicked", "ue-qd3b");
+      }
+    }
   } catch (error) {
     problem = oneLine(error);
   } finally {
@@ -424,6 +538,23 @@ await check("page-panel-shown", "On the Lab page: selecting coffee-stand shows i
   must(rp1 && rp1.label === "Camera card" && /Live capture from camera/.test(rp1.text) && rp1.images.length === 1 && rp1.images[0].startsWith("data:image/png;base64"), `the RP1 panel: ${JSON.stringify(rp1)}`);
 });
 
+await check("page-world-glance-marks", "In the world: each glance of the panel world has a mark in the Scene's extensions layer, drawn on the canvas", () => {
+  const marks = facts.world && facts.world.marks;
+  must(marks && marks.layer === "extensions", `the world has no extensions layer: ${JSON.stringify(marks)}`);
+  must(marks.marks.length === 2 && marks.marks.every((mark) => mark.onCanvas), `the marks: ${JSON.stringify(marks.marks)}`);
+});
+
+await check("page-world-card", "In the world: a mouse click on coffee-stand's mark starts it, and its card shows on a surface in the world and in the page panel", () => {
+  must(facts.world && facts.world.card && /^coffee-stand#/.test(facts.world.card.key), `no card in the world after a click on coffee-stand's mark: ${JSON.stringify(facts.world)}`);
+  must(facts.world.panel && /^coffee-stand#/.test(String(facts.world.panel.key)), `the page panel shows ${JSON.stringify(facts.world.panel)}`);
+});
+
+await check("page-world-card-click", "In the world: a mouse click at the card's Order button sends one click event to coffee-stand", () => {
+  const clicks = (facts.world && facts.world.clicks) || [];
+  must(facts.world && facts.world.orderAt, `the card's Order button has no place on the screen: ${JSON.stringify(facts.world)}`);
+  must(clicks.length === 1 && clicks[0].id === "order" && clicks[0].event === "click" && clicks[0].size === "card", `the click on the card's Order button sent ${JSON.stringify(clicks)}`);
+});
+
 await check("page-panel-keyboard", "On the Lab page: Enter on the coffee-stand glance opens its card with focus on Order; Escape closes it and focus is back on that glance; after Tab and Shift and Tab the host's ring covers Order; the RP1 camera card opens at 640 by 480 with its last element in view", () => {
   const kb = facts.kb || {};
   must(facts.kb, "the panel world did not load");
@@ -450,9 +581,14 @@ await finish({ checkFile: "src/wow-extension-page-browser-check.mjs", faults: [
     edits: [{ file: PAGE_FILE, find: "      actions.prepend(button);\n", replace: "" }] },
   { statement: "page-withdraw", name: "the panel gets a mount whose withdraw does nothing", expect: /after Withdraw the fetches returned/,
     edits: [{ file: PAGE_FILE, find: "          mounted,\n          focus,\n          onClose: () => {", replace: "          mounted: Object.create(mounted, { withdraw: { value: () => {} } }),\n          focus,\n          onClose: () => {" }] },
-  { statement: "page-pointer-click", name: "mountExtensionUi does not call attachExtensionPointer", expect: /no click reached the pointer listener/,
-    edits: [{ file: PAGE_FILE, find: "      const pointer = attachExtensionPointer({ THREE, camera: built.camera, scene: built.scene, canvas, mounted });\n      undo.push(() => pointer.dispose());\n",
-      replace: "" }] },
+  { statement: "page-pointer-click", name: "mountExtensionUi does not attach the select of the extensions' layer", expect: /no click reached the pointer listener/,
+    edits: [{ file: PAGE_FILE, find: "      if (mounted.world && engine) {\n", replace: "      if (false) {\n" }] },
+  { statement: "page-world-glance-marks", name: "the viewer gives the mount no Scene", expect: /the world has no extensions layer/,
+    edits: [{ file: PAGE_FILE, find: "      scene: worldScene,\n", replace: "" }] },
+  { statement: "page-world-card", name: "mountExtensionUi does not attach the select of the extensions' layer", expect: /no card in the world after a click/,
+    edits: [{ file: PAGE_FILE, find: "      if (mounted.world && engine) {\n", replace: "      if (false) {\n" }] },
+  { statement: "page-world-card-click", name: "the card in the world finds no control under a click", expect: /the click on the card's Order button sent \[\]/,
+    edits: [{ file: "web/wow-extension-world-panel.mjs", find: "      const control = painter.controlAt(point.x, point.y);", replace: "      const control = null;" }] },
   { statement: "page-panel-keyboard", name: "the glance does not say it opened the panel", expect: /focus after Enter on the glance is/,
     edits: [{ file: GLANCE_FILE, find: "      if (View && typeof View.CustomEvent === \"function\") button.dispatchEvent(", replace: "      if (false) button.dispatchEvent(" }] },
   { statement: "page-panel-shown", name: "mountExtensionUi does not draw the panel host", expect: /no card showed after selecting coffee-stand/,

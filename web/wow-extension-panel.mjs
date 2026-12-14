@@ -21,6 +21,8 @@
 //     change; the one text field takes focus and sends change once it loses it). The keyboard and assistive tools
 //     reach the same controls through the host's proxies (renderPanelHost). The host lays the panel out by the size
 //     rule of the profile and scrolls it. No hover, focus, scroll or time-in-view event reaches the extension.
+// The card on a surface in the world (web/wow-extension-world-panel.mjs) reads the same board (cardOf), builds the same
+// filtered description with buildPanel and finds the control under a point with the same hit test (controlAt).
 import { filterPanelDocument } from "./wow-extension-panel-filter.mjs";
 import { PANEL_FRAME_POLICY, PANEL_MAX_HEIGHTS, PANEL_MIN_SCALE, PANEL_RML_SIZE, PANEL_SIZES } from "./wow-extension-panel-profile.mjs";
 import { GLANCE_OPENS_EVENT } from "./wow-extension-glance.mjs";
@@ -56,7 +58,7 @@ export function createPanelBoard({ filter = null } = {}) {
   let selected = null;
   const changed = () => { for (const listener of [...listeners]) { try { listener(); } catch {} } };
   const entryOf = (key) => {
-    if (!entries.has(key)) entries.set(key, { key, label: String(key), extension: null, attachment: null, panels: {}, log: [], view: "card", unlocked: false });
+    if (!entries.has(key)) entries.set(key, { key, label: String(key), extension: null, attachment: null, panels: {}, refused: {}, sets: 0, log: [], view: "card", unlocked: false });
     return entries.get(key);
   };
   const note = (entry, line) => {
@@ -77,14 +79,18 @@ export function createPanelBoard({ filter = null } = {}) {
       const entry = entryOf(key);
       if (event.kind === "panel-close") {
         delete entry.panels[event.size];
+        delete entry.refused[event.size];
         if (event.size === "full") entry.view = "card";
       } else if (event.kind === "panel-set") {
         const result = typeof filter === "function" ? filter(event.document) : { ok: false, reason: "this page has no panel filter" };
+        entry.sets += 1;
         if (result.ok) {
           entry.panels[event.size] = { parts: result.parts };
+          delete entry.refused[event.size];
           if (event.size === "full" && entry.unlocked) entry.view = "full";
         } else {
           delete entry.panels[event.size];
+          entry.refused[event.size] = result.reason;
           note(entry, `${event.size} panel refused: ${result.reason}`);
         }
       } else return;
@@ -119,6 +125,16 @@ export function createPanelBoard({ filter = null } = {}) {
       const size = entry.view === "full" && entry.panels.full ? "full" : entry.panels.card ? "card" : null;
       return size ? { key: entry.key, label: entry.label, size, parts: entry.panels[size].parts } : null;
     },
+    /**
+     * The card of one extension, for a surface in the world: { key, label, parts, refused, sets } or null. `parts` is the
+     * filtered card (null when none was accepted), `refused` the reason the last card was refused (null when it was
+     * not) and `sets` counts the panel-sets the entry has taken, so a reader paints once for each.
+     */
+    cardOf(key) {
+      const entry = entries.get(key);
+      if (!entry) return null;
+      return { key: entry.key, label: entry.label, parts: entry.panels.card ? entry.panels.card.parts : null, refused: entry.refused.card || null, sets: entry.sets };
+    },
     send(key, { size, id, event, value }) {
       const entry = entries.get(key);
       if (!entry) return false;
@@ -152,9 +168,9 @@ export function createPanelBoard({ filter = null } = {}) {
 
 // ---- The host frame (DOM, injected document) ----
 
-const FRAME_BASE = "html{margin:0;padding:0;height:100%;overflow:hidden;}"
+export const FRAME_BASE = "html{margin:0;padding:0;height:100%;overflow:hidden;}"
   + "body{margin:0;padding:0;min-height:100%;font:14px/1.4 Inter,system-ui,sans-serif;color:#e9eef6;background:rgba(14,18,28,0.96);box-sizing:border-box;}";
-const FRAME_DOCUMENT = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PANEL_FRAME_POLICY}"><style>${FRAME_BASE}</style></head><body></body></html>`;
+export const FRAME_DOCUMENT = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PANEL_FRAME_POLICY}"><style>${FRAME_BASE}</style></head><body></body></html>`;
 /** The standard clip method: in Tab order and in the accessibility data, not on screen. */
 const VISUALLY_HIDDEN = "position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;";
 /** The focus mark: a ring of the host's over the panel control's own box (contrast above 3 to 1 on the panel). */
@@ -167,7 +183,7 @@ const PAGE_SHARE = 0.9;
 const FALLBACK_NAMES = Object.freeze({ button: "Button", checkbox: "Checkbox", range: "Slider", text: "Text" });
 
 /** Builds the filter's description into `target` ({ doc, root, head }): a style block set rule by rule, then the tree. */
-function buildPanel(target, parts) {
+export function buildPanel(target, parts) {
   const { doc, root, head } = target;
   const style = doc.createElement("style");
   style.setAttribute("data-ue-panel-style", "");
@@ -190,10 +206,19 @@ function buildPanel(target, parts) {
 }
 
 /** The kind of a panel control: button, checkbox, range or text. */
-function kindOf(control) {
+export function kindOf(control) {
   if (control.localName === "button") return "button";
   const type = (control.getAttribute("type") || "text").toLowerCase();
   return type === "button" ? "button" : type === "checkbox" || type === "range" ? type : "text";
+}
+/**
+ * The hit test of a panel: the control under the point (x, y) of a laid-out panel document, in its own pixels, or null.
+ * A label stands for its control. The page panel and the card in the world use this one test.
+ */
+export function controlAt(frameDoc, x, y) {
+  const hit = frameDoc ? frameDoc.elementFromPoint(x, y) : null;
+  const control = hit && typeof hit.closest === "function" ? hit.closest("button, input, label") : null;
+  return control && control.localName === "label" ? control.control || null : control;
 }
 const words = (text) => String(text || "").replace(/\s+/g, " ").trim();
 /** A proxy's accessible name: the control's text, its aria-label or its label's text; else the kind's own word. */
@@ -401,9 +426,7 @@ export function renderPanelHost({ document: doc, board, onHelp = null }) {
     const x = (event.clientX - rect.left) / view.scale, y = (event.clientY - rect.top) / view.scale;
     if (x < 0 || y < 0 || x * view.scale >= rect.width || y * view.scale >= rect.height) return;
     const { key, size } = shown;
-    const hit = frameDoc.elementFromPoint(x, y);
-    let control = hit && typeof hit.closest === "function" ? hit.closest("button, input, label") : null;
-    if (control && control.localName === "label") control = control.control || null;
+    const control = controlAt(frameDoc, x, y);
     if (control) actOn(control, x);
     if (size === "card") board.click(key);
   }
@@ -610,4 +633,4 @@ export function renderPanelHost({ document: doc, board, onHelp = null }) {
   };
 }
 
-export default { createPanelBoard, createPanelFilter, renderPanelHost };
+export default { createPanelBoard, createPanelFilter, renderPanelHost, buildPanel, controlAt, kindOf };

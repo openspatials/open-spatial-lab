@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Extension host browser check</title>
+<!-- The world card cases load web/ modules that name the scene description by the Lab page's import name. -->
+<script type="importmap">{"imports":{"#scene-description":"../../../runtime/scene-core/public/scene-description.mjs"}}</script>
 </head>
 <body>
 <pre id="out">running</pre>
@@ -14,8 +16,9 @@
 // ?net=<origin> names the check's test server for the network cases (another port of this host). The page sets a
 // cookie for this host first, so a request that carried credentials to the test server would show it there.
 // window.__ueInput, when the driving check exposes it (page-input.mjs), gives the cases the browser's own input.
+// ?part=host runs the host cases only, ?part=panel the panel cases only (isPanelCase); with no part, every case.
 import { loadExtension } from "../../../runtime/extension-host/extension-host.mjs";
-import { CASES, loadFixtures } from "./cases.mjs";
+import { CASES, isPanelCase, loadFixtures } from "./cases.mjs";
 
 const CASE_LIMIT_MS = 20000;
 const root = new URL("../../../", import.meta.url);
@@ -43,7 +46,8 @@ const report = (result) => {
   console.log(`extension-host-case ${JSON.stringify(result)}`);
 };
 
-const cases = CASES.filter((item) => item.only !== "node");
+const part = new URLSearchParams(location.search).get("part");
+const cases = CASES.filter((item) => item.only !== "node" && (part === "host" ? !isPanelCase(item) : part === "panel" ? isPanelCase(item) : true));
 let fixtures = null;
 let fixtureError = null;
 try {

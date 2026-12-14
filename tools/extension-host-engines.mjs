@@ -1,12 +1,14 @@
 // The extension host's browser cases in other engines: src/fixtures/extension-host/browser-check.html (every case of
 // cases.mjs that is not Node-only, each extension in its own module Web Worker) run once in WebKit and once in
 // Firefox through Playwright, one browser at a time, and reported pass or fail per case per engine. It plants no
-// faults and changes nothing: an engine difference is listed, not fixed. Chrome for Testing runs the same page in
-// src/extension-host-browser-check.mjs.
+// faults and changes nothing: an engine difference is listed, not fixed. Chrome for Testing runs the same page in two
+// steps, src/extension-host-browser-check.mjs (the host cases) and src/extension-host-panel-browser-check.mjs (the
+// panel cases, with the card on a surface in the world: world-card-paints and world-card-click, whose picture is an SVG
+// foreignObject from a data: URL read back from a canvas). This runner runs both parts unless --part names one.
 //
 // Usage:
 //   OSL_PLAYWRIGHT_MODULE=<folder of a playwright package> [PLAYWRIGHT_BROWSERS_PATH=<its browser cache>] \
-//     bash ../demo-servers/browser-run.sh node tools/extension-host-engines.mjs [webkit] [firefox] [--json=<file>]
+//     bash ../demo-servers/browser-run.sh node tools/extension-host-engines.mjs [webkit] [firefox] [--part=host|panel] [--json=<file>]
 //
 // The page, the host and the Lab's panel modules (web/, for the panel cases) are served on 127.0.0.1:OSL_UE_ENGINES_PORT
 // (default 18361) by the extension checks' static server (src/fixtures/extension-host/check-server.mjs), the network
@@ -17,7 +19,7 @@
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { CASES } from "../src/fixtures/extension-host/cases.mjs";
+import { CASES, isPanelCase } from "../src/fixtures/extension-host/cases.mjs";
 import { sleep, startServers, stopServer } from "../src/fixtures/extension-host/check-server.mjs";
 import { startNetServer } from "../src/fixtures/extension-host/net-server.mjs";
 import { exposePageInput } from "../src/fixtures/extension-host/page-input.mjs";
@@ -33,11 +35,13 @@ const oneLine = (error) => String((error && error.message) || error).replace(/\s
 
 const args = process.argv.slice(2);
 const jsonOut = (args.find((arg) => arg.startsWith("--json=")) || "").slice("--json=".length);
+const part = (args.find((arg) => arg.startsWith("--part=")) || "").slice("--part=".length);
+if (part && part !== "host" && part !== "panel") throw new Error(`unknown part ${part}; host or panel`);
 const engines = args.filter((arg) => !arg.startsWith("--"));
 for (const name of engines) if (!ENGINES.includes(name)) throw new Error(`unknown engine ${name}; one of ${ENGINES.join(", ")}`);
 if (!process.env.OSL_PLAYWRIGHT_MODULE) throw new Error("OSL_PLAYWRIGHT_MODULE must name the folder of a playwright package");
 const playwright = createRequire(import.meta.url)(resolve(process.env.OSL_PLAYWRIGHT_MODULE));
-const cases = CASES.filter((item) => item.only !== "node");
+const cases = CASES.filter((item) => item.only !== "node" && (part === "host" ? !isPanelCase(item) : part === "panel" ? isPanelCase(item) : true));
 
 /** Closes a browser server, and kills it when it does not close within 15 s. */
 async function stopEngine(server) {
@@ -68,7 +72,7 @@ async function runEngine(name, origin, netOrigin) {
       } else if (text === DONE_MARK) done = true;
     });
     page.on("pageerror", (error) => pageErrors.push(oneLine(error)));
-    const response = await page.goto(`${origin}${PAGE}?net=${encodeURIComponent(netOrigin)}`, { waitUntil: "load", timeout: 30000 });
+    const response = await page.goto(`${origin}${PAGE}?${part ? `part=${part}&` : ""}net=${encodeURIComponent(netOrigin)}`, { waitUntil: "load", timeout: 30000 });
     if (!response || !response.ok()) throw new Error(`the page answered HTTP ${response && response.status()}`);
     const started = Date.now();
     while (!done && Date.now() - lastAt < STALL_MS && Date.now() - started < TOTAL_MS) await sleep(100);
@@ -88,7 +92,7 @@ async function runEngine(name, origin, netOrigin) {
   return { version, results, problem };
 }
 
-const report = { page: PAGE, cases: cases.map((item) => item.id), engines: {} };
+const report = { page: PAGE, part: part || "all", cases: cases.map((item) => item.id), engines: {} };
 let servers = [], netServer = null;
 try {
   netServer = await startNetServer({ allowOrigin: `http://127.0.0.1:${PORT}` });

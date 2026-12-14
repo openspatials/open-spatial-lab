@@ -13,7 +13,11 @@
 // The panel cases (ue:host@0.3.0, ui) that need a page import the Lab's panel modules from web/ (the page serves the
 // code folder, so ../../../web/ from this file); they draw the panel host on the case's own page and dispose it. The
 // keyboard and tall-panel cases also take `input`, the browser's own keys, wheel and accessibility data
-// (page-input.mjs), given by the check that drives the page.
+// (page-input.mjs), given by the check that drives the page. The world card cases (Lab packet QD-3B) also import the
+// Scene (runtime/scene-core/public/scene/) and paint the card on a surface of a Scene of their own.
+//
+// The browser checks run the cases in two steps (isPanelCase): the host cases (src/extension-host-browser-check.mjs)
+// and the panel cases (src/extension-host-panel-browser-check.mjs). The engines runner runs both.
 import { TEST_MODULES, UE_TEST_MODULES } from "./test-modules.mjs";
 
 // ---- Assertions (no node:assert in a browser) ----
@@ -149,6 +153,32 @@ async function loadPanelMaker(loadExtension, { index = 1, data = {}, paths, time
   return loadExtension({ bytes, declaration, grant, attachment: { index, fabric: { Data: data } }, panel });
 }
 const cardOf = (document, size = "card") => ({ size, document });
+// The world card's test document: three blocks of known colours, the last with a button, and where to find them on the
+// card's picture (the host's strip is 32 pixels above the document).
+const WORLD_CARD_DOC = '<div style="height: 200px"><div style="height: 60px; background-color: #d01818"></div><div style="height: 60px; background-color: #18d018"></div>'
+  + '<div style="height: 80px; background-color: #1818d0"><button id="order" style="margin: 20px 0 0 100px; width: 120px; height: 40px; background-color: #f0f0f0; border-width: 0">Order</button></div></div>';
+const WORLD_CARD_POINTS = [["red", 40, 60, [208, 24, 24]], ["green", 280, 120, [24, 208, 24]], ["blue", 20, 220, [24, 24, 208]]];
+/** The uv of the middle of the test document's button: document (160, 160), picture (160, 192) of 320 by 232. */
+const WORLD_CARD_BUTTON_UV = [160 / 320, 192 / 232];
+/** A Scene with one carrying node, the extensions' drawing on it and the world card's modules (pages only). */
+async function worldPage() {
+  const at = (path) => import(new URL(path, import.meta.url).href);
+  const [{ createScene }, entities, kit] = await Promise.all([at("../../../runtime/scene-core/public/scene/scene.mjs"),
+    at("../../../web/wow-extension-world-entities.mjs"), at("../../../web/wow-extension-world-panel.mjs")]);
+  const scene = createScene();
+  const identity = { translation: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] };
+  scene.addLayer({ kind: "content", source: { uri: "test:world", format: "test" }, navigation: null, environment: null,
+    entities: [{ id: "stand", name: "stand", parent: null, transform: identity, components: {}, source: null, extras: {} }],
+    assets: { geometries: {}, materials: {}, textures: {}, images: {} } }, { name: "world" });
+  return { scene, kit, drawing: entities.createSceneDrawing({ scene }), carrier: { layer: "world", id: "stand" } };
+}
+const nearColour = (got, want) => got.every((value, at) => Math.abs(value - want[at]) <= 8);
+/** The world card of `board` on the world page's drawing, waiting until it shows; resolves { card, shown }. */
+async function worldCardShown(world, board) {
+  const card = world.kit.createWorldCard({ document, board, drawing: world.drawing, carrierOf: () => world.carrier });
+  const shown = await until(async () => { await card.ready(); return card.shown(); }, 5000);
+  return { card, shown };
+}
 /** A panel board and its host frame on this page, at the top right; end() disposes them. */
 async function panelPage(onHelp = null) {
   const kit = await panelKit();
@@ -1373,4 +1403,65 @@ export const CASES = [
       }
     } finally { end(); }
   } },
+
+  // ---- The card on a surface in the world (Lab packet QD-3B) ----
+
+  { id: "world-card-paints", only: "web", says: "After a panel-set, the card's surface in the world holds the card's known colours at three known points, painted through one writeImage", async run({ loadExtension }) {
+    const { board, end } = await panelPage();
+    const world = await worldPage();
+    let extension = null, card = null;
+    try {
+      extension = await loadPanelMaker(loadExtension, { data: { card: cardOf(WORLD_CARD_DOC) }, panel: (event) => board.receive("a#1", event) });
+      assert.equal(extension.ok, true, String(extension.error));
+      board.add("a#1", { label: "Coffee stand", extension, attachment: 1 });
+      board.select("a#1");
+      const made = await worldCardShown(world, board);
+      card = made.card;
+      assert(made.shown, `no card surface after the panel-set (${card.counts.paints} paint(s), ${card.counts.writes} write(s))`);
+      const image = world.scene.asset("extensions", "images", made.shown.image);
+      assert.deepEqual([image.width, image.height], [320, 232], "the card's picture size");
+      for (const [name, x, y, want] of WORLD_CARD_POINTS) {
+        const at = (y * image.width + x) * 4, got = [image.pixels[at], image.pixels[at + 1], image.pixels[at + 2]];
+        assert(nearColour(got, want), `the ${name} point (${x}, ${y}) of the card's picture is ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+      }
+      assert.equal(card.counts.writes, 1, `${card.counts.writes} image writes for one panel-set`);
+    } finally {
+      if (card) card.dispose();
+      if (extension) await extension.shutdown();
+      end();
+    }
+  } },
+
+  { id: "world-card-click", only: "web", says: "A select on the card's surface at the uv of its button sends one click event to the owning attachment, the same event a page click sends", async run({ loadExtension }) {
+    const { board, end } = await panelPage();
+    const world = await worldPage();
+    const loaded = [];
+    let card = null;
+    try {
+      for (const [key, index] of [["a#1", 1], ["b#2", 2]]) {
+        const extension = await loadPanelMaker(loadExtension, { index, data: { card: cardOf(WORLD_CARD_DOC) }, panel: (event) => board.receive(key, event) });
+        assert.equal(extension.ok, true, String(extension.error));
+        loaded.push(extension);
+        board.add(key, { label: key, extension, attachment: index });
+      }
+      board.select("a#1");
+      const made = await worldCardShown(world, board);
+      card = made.card;
+      assert(made.shown, "no card surface");
+      assert(card.press("a#1", WORLD_CARD_BUTTON_UV), "the press on the card did nothing");
+      const [a, b] = loaded;
+      const event = await until(() => panelEvents(a).find((item) => item.event === "click"), 2000);
+      assert.deepEqual(event, { type: "panel", attachment: 1, size: "card", id: "order", event: "click" }, `no click event reached the owning attachment for the press at uv ${JSON.stringify(WORLD_CARD_BUTTON_UV)}`);
+      await sleep(200);
+      assert.equal(panelEvents(a).length, 1, `a#1 got ${panelEvents(a).length} panel events for one press`);
+      assert.equal(panelEvents(b).length, 0, `the press reached another extension: ${JSON.stringify(panelEvents(b))}`);
+    } finally {
+      if (card) card.dispose();
+      for (const extension of loaded) await extension.shutdown();
+      end();
+    }
+  } },
 ];
+
+/** The panel cases: the second step of the browser check (src/extension-host-panel-browser-check.mjs). */
+export const isPanelCase = (item) => /^(panel-|kb-|tall-|wide-|world-)/.test(item.id) || item.id === "rp1-panels-shown";

@@ -5,6 +5,11 @@
 // mounted.pointer({ object, type, point }). The mount pass maps the object to the attachment that made it, checks
 // ue.input.pointer and throttles (web/wow-extension-mount.mjs); this file only casts the ray. THREE, the camera, the
 // scene and the canvas are injected.
+//
+// In the world drawn from the Scene, the extensions' layer gives select events only (contract section 15.4):
+// attachExtensionSelect turns the canvas's pointer down and up into rays for Interaction's select of that layer
+// (createSelect, injected), and hands each select event it gives to mounted.selectEvent. Pointer movement and hover
+// send nothing.
 
 const EVENTS = Object.freeze({ pointermove: "move", pointerdown: "down", pointerup: "up", click: "click" });
 
@@ -19,7 +24,8 @@ export function attachExtensionPointer({ THREE, camera, scene = null, canvas, mo
     for (let at = object; at; at = at.parent) if (typeof at.name === "string" && at.name.startsWith("ue-node:")) return true;
     return false;
   };
-  const roots = () => (mounted && Array.isArray(mounted.records) ? mounted.records.map((record) => record.container).filter(Boolean) : []);
+  // Only containers that are Three.js objects: with a Scene, an extension's nodes are entities, and select reaches them.
+  const roots = () => (mounted && Array.isArray(mounted.records) ? mounted.records.map((record) => record.container).filter((item) => item && item.isObject3D) : []);
 
   function hit(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
@@ -48,4 +54,46 @@ export function attachExtensionPointer({ THREE, camera, scene = null, canvas, mo
   };
 }
 
-export default { attachExtensionPointer };
+/** The ray from the camera through a point of the canvas, as Interaction takes it: { origin, direction }, or null. */
+export function rayThrough({ THREE, camera, canvas }, clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const caster = new THREE.Raycaster();
+  camera.updateMatrixWorld();
+  caster.setFromCamera(new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1), camera);
+  return { origin: caster.ray.origin.toArray(), direction: caster.ray.direction.toArray() };
+}
+
+/**
+ * attachExtensionSelect({ THREE, camera, canvas, select, mounted }) -> { dispose() }. `select` is Interaction's select
+ * for the extensions' layer ({ press(ray), release(ray), cancel() }): the main button going down presses, coming up
+ * releases, and a release on the entity that was pressed gives one select event, which goes to mounted.selectEvent.
+ */
+export function attachExtensionSelect({ THREE, camera, canvas, select, mounted }) {
+  const rayAt = (event) => rayThrough({ THREE, camera, canvas }, event.clientX, event.clientY);
+  const down = (event) => {
+    if (event.button !== 0) return;
+    const ray = rayAt(event);
+    if (ray) select.press(ray);
+  };
+  const up = (event) => {
+    if (event.button !== 0) return;
+    const ray = rayAt(event);
+    const found = ray ? select.release(ray) : (select.cancel(), null);
+    if (found && typeof mounted.selectEvent === "function") mounted.selectEvent(found);
+  };
+  const cancel = () => select.cancel();
+  canvas.addEventListener("pointerdown", down, { passive: true });
+  canvas.addEventListener("pointerup", up, { passive: true });
+  canvas.addEventListener("pointercancel", cancel, { passive: true });
+  return {
+    dispose() {
+      canvas.removeEventListener("pointerdown", down);
+      canvas.removeEventListener("pointerup", up);
+      canvas.removeEventListener("pointercancel", cancel);
+      try { select.dispose(); } catch {}
+    },
+  };
+}
+
+export default { attachExtensionPointer, attachExtensionSelect, rayThrough };

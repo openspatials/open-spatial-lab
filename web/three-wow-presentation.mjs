@@ -8,7 +8,8 @@ import { mountViewerPortals } from "./main-demo-viewer-portals.mjs";
 import { mountWowExtensions, readExtensionNodes, summarizeExtensionNodes } from "./wow-extension-mount.mjs";
 import { createAssetPlaceholder, createUnavailableAssetPlaceholder, parseOslPrimitive, validateFabricSubtreeContract } from "./wow-scene.mjs";
 import { createGrantStore, renderExtensionsPanel } from "./wow-extension-consent.mjs";
-import { attachExtensionPointer } from "./wow-extension-pointer.mjs";
+import { attachExtensionPointer, attachExtensionSelect } from "./wow-extension-pointer.mjs";
+import { EXTENSION_LAYER, includeResolver, METRES_PER_PIXEL } from "./wow-extension-world-entities.mjs";
 import { renderGlanceList } from "./wow-extension-glance.mjs";
 import { renderPanelHost } from "./wow-extension-panel.mjs";
 import { createFetchOnce, crowdCharacters, loadCrowdRecords, startAirportCrowd } from "./airport-crowd-controller.mjs";
@@ -18,10 +19,12 @@ import { createFetchOnce, crowdCharacters, loadCrowdRecords, startAirportCrowd }
 const EXTENSION_HOST_URL = new URL("./vendor/extension-host/extension-host.mjs", import.meta.url).href;
 
 // The engine parts the viewer loads a world through: the Scene Manager's host, the Web of Worlds and glTF importers, the
-// Scene and the Three.js module's revision 3 renderer. They are found beside #scene-manager (index.html's import map in
-// the browser, package.json's "imports" in Node), as the X3D document route finds them, and loaded once. The airport
-// crowd's parts (the assembly function, the humanoid motion driver and movement model) load only for a world that has one.
-const ENGINE_FILES = Object.freeze({ wow: "../import/wow/to-scene.mjs", gltf: "../import/gltf/to-scene.mjs", scene: "./scene.mjs", renderer: "../x3d/own-x3d-render-adapter.mjs" });
+// Scene and the Three.js module's revision 3 renderer; and, for the extensions' layer, Interaction's select and the Scene
+// Manager's include step. They are found beside #scene-manager (index.html's import map in the browser, package.json's
+// "imports" in Node), as the X3D document route finds them, and loaded once. The airport crowd's parts (the assembly
+// function, the humanoid motion driver and movement model) load only for a world that has one.
+const ENGINE_FILES = Object.freeze({ wow: "../import/wow/to-scene.mjs", gltf: "../import/gltf/to-scene.mjs", scene: "./scene.mjs", renderer: "../x3d/own-x3d-render-adapter.mjs",
+  sensors: "../interaction/sensors.mjs", includes: "./includes.mjs" });
 const CROWD_FILES = Object.freeze({ assembly: "../assembly/avatar-record.mjs", driver: "../animation/drivers/humanoid/driver.mjs", movement: "../navigation/humanoid/locomotion.mjs" });
 let engineLoading = null, engine = null;
 let crowdLoading = null;
@@ -35,9 +38,11 @@ function loadEngine() {
   engineLoading ??= (async () => {
     const manager = await import("#scene-manager");
     const at = (path) => import(new URL(path, import.meta.resolve("#scene-manager")).href);
-    const [wow, gltf, scene, renderer] = await Promise.all([at(ENGINE_FILES.wow), at(ENGINE_FILES.gltf), at(ENGINE_FILES.scene), at(ENGINE_FILES.renderer)]);
+    const [wow, gltf, scene, renderer, sensors, includes] = await Promise.all([at(ENGINE_FILES.wow), at(ENGINE_FILES.gltf), at(ENGINE_FILES.scene), at(ENGINE_FILES.renderer),
+      at(ENGINE_FILES.sensors), at(ENGINE_FILES.includes)]);
     engine = Object.freeze({ createSceneHost: manager.createSceneHost, wowImporter: wow.wowImporter, graphToLayer: wow.graphToLayer,
-      gltfImporter: gltf.gltfImporter, createScene: scene.createScene, SceneRenderer: renderer.OwnX3dRenderAdapter });
+      gltfImporter: gltf.gltfImporter, createScene: scene.createScene, SceneRenderer: renderer.OwnX3dRenderAdapter,
+      createSelect: sensors.createSelect, resolveIncludes: includes.resolveIncludes });
     return engine;
   })().catch((error) => { engineLoading = null; throw error; });
   return engineLoading;
@@ -340,6 +345,8 @@ export function createWowScenePresentation({
     height,
   };
   let built = null,
+    worldScene = null,
+    sceneFrame = null,
     host = null,
     sceneRenderer = null,
     terminal = null,
@@ -441,6 +448,7 @@ export function createWowScenePresentation({
     }
   }
   function build(renderAdapter, loaded) {
+    worldScene = loaded.state.scene;
     const description = sceneDescription(resolved.graph);
     built = drawLayer({ THREE, scene: loaded.state.scene, viewRoot: sceneRenderer.sceneRoot, width, height, source: resolved.source,
       lights: description?.lighting?.lights ?? [], ownsModel: (entity) => {
@@ -450,7 +458,7 @@ export function createWowScenePresentation({
       } });
     const scene = loaded.state.scene;
     const layer = { ...scene.layer(LAYER), entities: scene.find({ layer: LAYER }).map((ref) => scene.get(ref)).filter((entity) => built.node_groups.has(Number(entity.source?.id)) && !entity.id.includes("/")) };
-    built.extension_nodes = readExtensionNodes(layer, THREE, { groupOf: (entity) => built.node_groups.get(Number(entity.source.id)) });
+    built.extension_nodes = readExtensionNodes(layer);
     if (built.extension_nodes.length) built.render_summary.extensions = summarizeExtensionNodes(built.extension_nodes);
     terminal = mountAirportTerminalContent(resolved.graph, built, THREE, {
       document,
@@ -592,7 +600,20 @@ export function createWowScenePresentation({
     }
     if (!active()) return;
     const storage = pageStorage(view);
+    // An extension's model, read only after it has started, from the world file's own origin (the place), through the
+    // Scene Manager's include step.
+    const placeOrigin = worldHref ? new URL(worldHref).origin : view.location.origin;
+    const admitModel = async (uri, { signal } = {}) => {
+      const address = new URL(uri, worldHref || baseUrl).href;
+      if (new URL(address).origin !== placeOrigin) throw new Error(`${address} is not on the world file's origin`);
+      const response = await view.fetch(address, { signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return { uri: address, bytes: new Uint8Array(await response.arrayBuffer()), mediaType: response.headers.get("content-type") };
+    };
     const mounted = await mountWowExtensions(nodes, THREE, {
+      scene: worldScene,
+      include: includeResolver({ resolveIncludes: engine.resolveIncludes, resolve: admitModel, base: worldHref,
+        importers: Object.fromEntries(MODEL_TYPES.map((type) => [type, engine.gltfImporter])) }),
       loadExtension: host,
       worldUrl: worldHref,
       pageOrigin: view.location.origin,
@@ -607,10 +628,14 @@ export function createWowScenePresentation({
       return;
     }
     extensions = mounted;
+    startSceneFrame();
     extensionUi = mountExtensionUi(mounted);
     view.__wowExtensions = {
       get summary() { return mounted.summary; },
       discovery: built.render_summary.extensions,
+      get world() { return mounted.world; },
+      get scene() { return worldScene; },
+      screenOf: (id, u, v) => screenOf(id, u, v),
       unmount: () => mounted.unmount(),
     };
     const publishCounts = () => {
@@ -639,8 +664,55 @@ export function createWowScenePresentation({
         `wow extension ${pending.label}#${pending.index}: ${pending.tokens.join(", ")} ${pending.note}`
       );
   }
+  // The frame's owner syncs the Scene view once a frame when the Scene changed (contract section 13, item 5): the
+  // extension mount writes its layer and never calls a renderer. The view's billboards turn to the camera the stage is
+  // drawn with: the stage hands its draw to the view root's own hook (a nested scene's hook is not called by Three).
+  function startSceneFrame() {
+    if (sceneFrame || !worldScene || !sceneRenderer || !built) return;
+    let synced = -1, drawn = sceneRenderer.sceneRoot;
+    const stage = built.scene, before = stage.onBeforeRender;
+    stage.onBeforeRender = function (...args) {
+      before.apply(this, args);
+      const root = sceneRenderer?.sceneRoot;
+      if (root && typeof root.onBeforeRender === "function") root.onBeforeRender(...args);
+    };
+    const step = () => {
+      if (!active() || !sceneRenderer) return;
+      try {
+        if (worldScene.revision !== synced) {
+          sceneRenderer.syncScene();
+          synced = worldScene.revision;
+          if (sceneRenderer.sceneRoot !== drawn) {
+            built.root.remove(drawn);
+            built.root.add(sceneRenderer.sceneRoot);
+            drawn = sceneRenderer.sceneRoot;
+          }
+        }
+      } catch (error) {
+        logLine(`wow extensions: the Scene view did not sync: ${error?.message || error}`);
+      }
+      sceneFrame = view.requestAnimationFrame(step);
+    };
+    sceneFrame = view.requestAnimationFrame(step);
+  }
+  // Where a point (u, v) of a surface of the extensions' layer is on the screen, for the checks: [x, y] or null.
+  function screenOf(id, u, v) {
+    const canvas = runtime?._impl?.renderer?.domElement, camera = built?.camera;
+    if (!canvas || !camera || !worldScene || !sceneRenderer?.sceneRoot) return null;
+    let found = null;
+    sceneRenderer.sceneRoot.traverse((object) => { if (!found && object.userData?.ref?.layer === EXTENSION_LAYER && object.userData.ref.id === id) found = object; });
+    if (!found) return null;
+    const image = worldScene.asset(EXTENSION_LAYER, "images", id);
+    const w = image.width * METRES_PER_PIXEL, h = image.height * METRES_PER_PIXEL;
+    found.updateWorldMatrix(true, false);
+    const point = new THREE.Vector3(u * w - w / 2, h / 2 - v * h, 0).applyMatrix4(found.matrixWorld).project(camera);
+    const box = canvas.getBoundingClientRect();
+    return [box.left + ((point.x + 1) / 2) * box.width, box.top + ((1 - point.y) / 2) * box.height];
+  }
   // The glances, the panel of the selected extension (web/wow-extension-panel.mjs), the Extensions panel (opened from a
   // button in the world header, or at one extension from its panel's question mark) and pointer input on the canvas.
+  // In the world: the glance marks and the card are entities of the extensions' layer; Interaction's select for that
+  // layer turns a press and release on the canvas into one select event, which the mount hands to its extension.
   function mountExtensionUi(mounted) {
     const undo = [];
     let openExtensionsPanel = null;
@@ -664,6 +736,10 @@ export function createWowScenePresentation({
     if (canvas && built?.camera) {
       const pointer = attachExtensionPointer({ THREE, camera: built.camera, scene: built.scene, canvas, mounted });
       undo.push(() => pointer.dispose());
+      if (mounted.world && engine) {
+        const select = attachExtensionSelect({ THREE, camera: built.camera, canvas, mounted, select: engine.createSelect(worldScene, sceneRenderer, { layer: mounted.world.layer }) });
+        undo.push(() => select.dispose());
+      }
     }
     const actions = document?.querySelector?.('[data-testid="header-actions"]');
     if (actions && mounted.records.length) {
@@ -679,6 +755,7 @@ export function createWowScenePresentation({
       const closePanel = () => {
         if (panel) panel.close();
       };
+      mounted.onHelp = (key) => openExtensionsPanel?.(key);
       openExtensionsPanel = (focus = null) => {
         if (panel) return focus ? panel.focus(focus) : undefined;
         panel = renderExtensionsPanel({
@@ -790,6 +867,8 @@ export function createWowScenePresentation({
     if (disposed) return;
     disposed = true;
     loading.abort();
+    if (sceneFrame !== null) view.cancelAnimationFrame(sceneFrame);
+    sceneFrame = null;
     controls?.dispose();
     portals?.dispose();
     inclusions?.live.close();
