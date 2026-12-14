@@ -25,7 +25,7 @@ import { nodeChecks } from "../tools/behavior/node-checks.mjs";
 import { SHARED_CATALOG_ITEMS } from "../web/shared-catalog-items.mjs";
 import { createAvatarSelectorController } from "../web/avatar-selector-controller.mjs";
 import { NO_EQUIPMENT_CHOICE, applyNoEquipmentChoice } from "../web/no-equipment-choice.mjs";
-import { X3domGltfHumanoidProvider } from "../web/x3dom-gltf-humanoid-provider.mjs";
+import { anchorsFromBody, X3domGltfHumanoidProvider } from "../web/x3dom-gltf-humanoid-provider.mjs";
 
 register("../tools/renderer/node-fixture-loader.mjs", import.meta.url);
 const THREE = await import("three");
@@ -782,7 +782,7 @@ await check(
         groups.push(g);
         return g;
       },
-      setPosition() {},
+      setPosition(node, ...xyz) { node.position = xyz; },
       setRotationAxis() {},
       setVisible() {},
       setLocalMatrix() {},
@@ -791,8 +791,43 @@ await check(
       disposeNode() {},
     };
     const provider = new X3domGltfHumanoidProvider(fakeAdapter);
-    const spawned = provider.spawnAvatar({ url: "/assets/actionforge/characters/adam/adam.glb", position: [0, 0, 0] });
-    assert.ok(spawned.handle._x3domAnchors.upperChest, "X3D provider missing upperChest anchor preset");
+    const model = "assets/actionforge/characters/y-bot/y-bot";
+    const body = JSON.parse(readFileSync(new URL(model + ".body.json", WEB), "utf8"));
+    const measured = anchorsFromBody(body);
+    const { rest_pose: pose, roles } = body;
+    const [x, y, z] = pose[roles.head].position_m;
+    assert.deepEqual(measured.head, [x, y + body.volumes.head.max_m[1] - 0.26, z], "Y Bot hat seat");
+    for (const [role, side] of [["leftHand", "l"], ["rightHand", "r"]]) {
+      const bone = pose[roles[role]];
+      const grip = new THREE.Vector3().fromArray(body.hands[side].hollow.position_m)
+        .applyQuaternion(new THREE.Quaternion().fromArray(bone.rotation))
+        .add(new THREE.Vector3().fromArray(bone.position_m));
+      assert.ok(maxDiff(grip.toArray(), measured[role]) < 1e-6, role + " grip in avatar metres");
+    }
+    const originalFetch = globalThis.fetch;
+    const requests = [];
+    let spawned;
+    try {
+      globalThis.fetch = async url => {
+        requests.push(url);
+        return Response.json({ ...body, roles: { ...roles, upperChest: undefined } });
+      };
+      const url = "/" + model + ".glb?v=1";
+      spawned = provider.spawnAvatar({ url, position: [0, 0, 0] });
+      const peer = provider.spawnAvatar({ url });
+      for (const { handle } of [spawned, peer]) {
+        assert.ok(handle._x3domAnchors.upperChest, "X3D provider missing upperChest anchor preset");
+        await handle._x3domAnchorsPlaced;
+        for (const role of ["head", "leftHand", "rightHand"])
+          assert.deepEqual(handle._x3domAnchors[role].position, measured[role], role + " applied to group");
+        assert.deepEqual(handle._x3domAnchors.upperChest.position, [0, 1.22, 0.18], "missing chest keeps preset");
+      }
+      assert.deepEqual(requests, ["/" + model + ".body.json?v=1"]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    const [cx, cy, cz] = pose[roles.upperChest].position_m;
+    assert.deepEqual(measured.upperChest, [cx, cy, cz + 0.18], "upperChest preserves the front offset");
     provider.attachItem(spawned.handle, { url: "https://fixture.invalid/assets/actionforge/items/airport/badge.glb", attachmentPoint: "upperChest" });
     provider.attachItem(spawned.handle, { url: "https://fixture.invalid/assets/equip-hat.glb", attachmentPoint: "head" });
     const badgeAdd = adds.find(([, child]) => child.url?.endsWith("/badge.glb"));
@@ -865,6 +900,16 @@ await finish({
         file: "web/x3dom-gltf-humanoid-provider.mjs",
         find: "    upperChest: [0, 1.22, 0.18],\n",
         replace: "",
+      }],
+    },
+    {
+      statement: "multi-slot-selector-and-x3d-anchors",
+      name: "X3D hat floats above the measured head",
+      expect: /Y Bot hat seat/,
+      edits: [{
+        file: "web/x3dom-gltf-humanoid-provider.mjs",
+        find: "const HEAD_ITEM_SEAT_DROP_M = 0.26;",
+        replace: "const HEAD_ITEM_SEAT_DROP_M = 0;",
       }],
     },
   ],
