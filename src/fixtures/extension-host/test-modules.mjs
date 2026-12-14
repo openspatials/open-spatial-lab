@@ -359,6 +359,42 @@ const FETCHER_OPEN = (times, every = 0) => (text) => {
     END,
   ];
 };
+const TIMER_FETCHER_OPEN = (every = 600) => (text) => {
+  const path = text.add('{"path":"fetch"}'), dataTag = text.add("data.get");
+  const timer = { payload: text.add(`{"delay-ms":${every},"repeat":true}`), tag: text.add("timer.set") };
+  // locals: 3 data result i64, 4 payload length i32
+  return [
+    ...locals(I64, I32),
+    ...send(2, 2, path), ...op.tee(3), ...op.i64(0), 0x53, 0x04, 0x40,
+    ...logNum(dataTag)(op.get(3)),
+    0x05,
+    ...op.get(3), 0xa7, ...op.set(4),
+    ...op.i32(UE.FETCH_LEN), ...op.get(4), ...op.store32(0),
+    ...op.i32(UE.BUF2 + 8), ...op.get(3), ...op.i64(32), 0x88, 0xa7, ...op.get(4), ...op.call(F.append), 0x1a,
+    ...logNum(timer.tag)(send(5, 1, timer.payload)),
+    END,
+    END,
+  ];
+};
+const STORAGE_AND_FETCH_OPEN = (text) => {
+  const key = text.add('{"key":"note"}'), fetchPath = text.add('{"path":"fetch"}');
+  const getTag = text.add("get"), fetchTag = text.add("fetch");
+  // locals: 3 result i64, 4 payload length i32
+  return [
+    ...locals(I64, I32),
+    ...send(7, 1, key), ...op.tee(3), ...op.i64(0), 0x53, 0x04, 0x40,
+    ...logNum(getTag)(op.get(3)),
+    0x05,
+    ...unpack(3), ...op.call(F.logText),
+    END,
+    ...send(2, 2, fetchPath), ...op.tee(3), ...op.i64(0), 0x59, 0x04, 0x40,
+    ...op.get(3), 0xa7, ...op.set(4),
+    ...op.i32(UE.BUF2 + 8), ...op.get(3), ...op.i64(32), 0x88, 0xa7, ...op.get(4), ...op.call(F.append), 0x1a,
+    ...logNum(fetchTag)([...op.i32(6), ...op.i32(1), ...op.i32(UE.BUF2 + 8), ...op.get(4), ...op.call(F.send)]),
+    END,
+    END,
+  ];
+};
 const NOTIFIED = (text) => {
   const notified = text.add("notified");
   return [0x00, ...op.i32(notified.ptr), ...op.i32(notified.len), ...op.call(F.logText), ...op.i64(0), END];
@@ -460,6 +496,8 @@ export const UE_TEST_MODULES = Object.freeze({
   ueInitialPages2048: () => ueModule({ pages: 2048 }),
   ueGrowsMemory: () => ueModule({ init: returnsZero(GROW_UNTIL_REFUSED) }),
   ueFetcher: ({ times = 1, every = 0 } = {}) => ueModule({ open: FETCHER_OPEN(times, every), notify: every > 0 ? FETCH_AGAIN_NOTIFY : NOTIFIED }),
+  ueTimerFetcher: ({ every = 600 } = {}) => ueModule({ open: TIMER_FETCHER_OPEN(every), notify: FETCH_AGAIN_NOTIFY }),
+  ueStorageAndFetch: () => ueModule({ pages: 8, open: STORAGE_AND_FETCH_OPEN, notify: NOTIFIED }),
   uePointerListener: ({ resource = "assets/Box.glb" } = {}) => ueModule({ open: NODE_MAKER_OPEN(resource), notify: NOTIFIED }),
   ueStorageUser: () => ueModule({ pages: 8, open: STORAGE_USER_OPEN }),
   ueBusyTimer: ({ delayMs = 20, busyMs = 0, busyCalls = 0 } = {}) => ueModule({ open: BUSY_TIMER_OPEN(delayMs), notify: BUSY_NOTIFY(busyMs, busyCalls) }),

@@ -83,9 +83,9 @@ import { carrierReferencesOf, extensionTokensNeedingConsent, resolveAssetUri, va
 import { createSceneDrawing, createThreeDrawing, EXTENSION_LAYER } from "./wow-extension-world-entities.mjs";
 import { createWorldCard, paintGlance, WORLD_GLANCE } from "./wow-extension-world-panel.mjs";
 import { createConsentQueue, createGrantStore, placementKeyOf, POINTER_TOKEN, promptedTokens, purposeOf } from "./wow-extension-consent.mjs";
-import { createSharingStore, formatWhoKnowsBadge, makeQdPlacementKey } from "./wow-extension-sharing.mjs";
+import { buildQdPromptCard, createSharingStore, formatWhoKnowsBadge, makeQdPlacementKey } from "./wow-extension-sharing.mjs";
 import { readCarrierManifest } from "./wow-extension-manifest-adapter.mjs";
-import { createPlaceStore, readPlaceDeclarations, readWithdrawnList, withdrawnStatusOf, WITHDRAWN_STATUSES } from "./wow-extension-place-store.mjs";
+import { createPlaceStore, storeCopyName, readPlaceDeclarations, readWithdrawnList, withdrawnStatusOf, WITHDRAWN_STATUSES } from "./wow-extension-place-store.mjs";
 import { verifyManifestProfileA } from "./signing/um-signature-profile-a.mjs";
 import { createPanelBoard, createPanelFilter } from "./wow-extension-panel.mjs";
 import { glanceOf, glanceState } from "./wow-extension-glance.mjs";
@@ -110,6 +110,8 @@ const oneLine = (error) => String((error && error.message) || error).replace(/\s
 /** A glance mark sits this high above its node, and the marks of one node this far apart. */
 const MARK_HEIGHT = 1.15, MARK_STEP = 0.16;
 
+// Supply the store's page cache explicitly so a capped or failed read never clears a warning.
+const pageCopies = new Map();
 const isPlainObject = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 
 /**
@@ -208,14 +210,32 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
   const granted = new Set(EXTENSION_HOST_GRANTED_TOKENS);
   const syncMs = Number.isFinite(opts.syncMs) && opts.syncMs > 0 ? opts.syncMs : 100;
   const storage = opts.storage || null;
-  const grantStore = opts.grantStore || createGrantStore({ storage });
-  const consent = doc ? createConsentQueue(doc) : null;
+  const nowFn = typeof opts.now === "function" ? opts.now : () => Date.now();
+  const grantStore = opts.grantStore || createGrantStore({ storage, now: nowFn });
+  const sharingStore = opts.sharingStore || createSharingStore({ storage, now: nowFn });
+  const consent = doc
+    ? createConsentQueue(doc, { buildDialog: (d, request, onDecision) => buildQdPromptCard(d, { ...request, onDecision }) })
+    : null;
+  const extFetch = typeof opts.extensionFetch === "function" ? opts.extensionFetch : (url, init) => globalThis.fetch(url, init);
+  const toldMakers = new Set();
+  const toldPlacements = new Map();
   const view = doc && doc.defaultView ? doc.defaultView : null;
   const panels = createPanelBoard({ filter: view && typeof view.DOMParser === "function" ? createPanelFilter(view) : null });
-  const keyOf = (record) => `${record.label}#${record.index}`;
+  const keyOf = (record) => record.liveKey;
+  // The drawing adapter formats label#index itself. Keep the public slot numeric.
+  const drawingRecord = record => record.liveIndex === record.index ? record : { ...record, index: record.liveIndex };
+  let saveError = "", legacyForgotten = false;
+  function reportWrite(result) {
+    if (result?.ok === false) {
+      saveError = "Could not save this change. Earlier choices may still apply on reload.";
+      notifyChange();
+    }
+    return result;
+  }
+  const saveChoice = choice => reportWrite(sharingStore.setDecision(choice));
   const listeners = new Set();
   const notifyChange = () => { for (const listener of [...listeners]) { try { listener(); } catch {} } };
-  const originOf = (url) => { try { return new URL(url).origin; } catch { return null; } };
+  const originOf = (url) => { try { const parsed = new URL(url); return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.origin : null; } catch { return null; } };
   const worldOrigin = originOf(worldUrl);
   const scene = opts.scene && typeof opts.scene.addEntity === "function" ? opts.scene : null;
   const drawing = scene
@@ -225,10 +245,13 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
   const records = [];
   const addRecord = (node, index, declaration, validation, carrier = null) => records.push({
     node_id: node.node_id, label: node.label, index, node, group: node.group,
+    nodeKey: String(Number.isFinite(node.node_id) ? node.node_id : node.carrier_ref?.id ?? nodes.indexOf(node)),
+    codeActive: false, codeUntil: null, controller: null,
     declaration, validation, carrier,
-    status: "pending", stage: null, error: null, selectable: false, starting: null,
-    extension: null, attachment: null, module_url: null, codeSource: null, code_url: null, grant: [], host_grant: [], needs_consent: [], placement_key: null,
-    pointer: { times: [] }, overruns: 0,
+    status: "pending", stage: null, error: null, selectable: false, starting: null, tellsMakerAtSelect: false,
+    extension: null, attachment: null, module_url: null, codeSource: null, code_url: null, grant: [], host_grant: [], needs_consent: [], placement_key: null, qd_placement_key: null,
+    deadlines: new Map(), refusedItems: new Set(),
+    pointer: { times: [] }, overruns: 0, seenRefusals: 0, askedTokens: new Set(), plannedNeedPrompt: new Set(),
     container: null, marker: null, objects: new Map(),
     ...(scene && node.carrier_ref ? { worldPosition: () => { const m = scene.worldMatrix(node.carrier_ref); return m ? [m[12], m[13], m[14]] : null; } } : {}),
   });
@@ -255,9 +278,15 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
     Promise.all(nodes.map((node) => Promise.all(carrierRefs(node).map((ref) => readCarrier(node, ref))))),
     withdrawnList,
   ]);
+  const copies = opts.placeCopies instanceof Map ? opts.placeCopies : pageCopies;
   const store = placeServes && place.storeUrl
-    ? createPlaceStore({ storeUrl: place.storeUrl, fetch: fetchModule, capBytes: opts.advanceFetchCapBytes, ...(opts.placeCopies instanceof Map ? { copies: opts.placeCopies } : {}) })
+    ? createPlaceStore({ storeUrl: place.storeUrl, fetch: fetchModule, capBytes: opts.advanceFetchCapBytes, copies })
     : null;
+  function needsMakerWarning(record) {
+    if (!record.makerCap) return false;
+    const name = storeCopyName(record.validation.effective.module.integrity);
+    return !store || !name || !copies.has(new URL(name, place.storeUrl).href);
+  }
   nodes.forEach((node, at) => {
     let index = node.validations.length;
     for (const read of carried[at]) {
@@ -267,6 +296,17 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
       }
     }
   });
+  // Preserve the existing selector for unambiguous names. Colliding label/slot pairs
+  // get a node suffix that cannot be mistaken for a numeric slot.
+  const byKey = new Map();
+  const counts = new Map();
+  const displayKey = rec => `${rec.label}#${rec.index}`;
+  for (const rec of records) counts.set(displayKey(rec), (counts.get(displayKey(rec)) || 0) + 1);
+  for (const rec of records) {
+    rec.liveIndex = counts.get(displayKey(rec)) > 1 ? `${rec.index}@${encodeURIComponent(rec.nodeKey)}` : rec.index;
+    rec.liveKey = `${rec.label}#${rec.liveIndex}`;
+    byKey.set(rec.liveKey, rec);
+  }
   const needsConsent = [];
   let attachments = 0;
   let unmounted = false;
@@ -276,7 +316,7 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
 
   function markStage(record, status, stage, detail) {
     const prefix = status === "refused" ? "ue-refused" : "ue-failed";
-    record.marker = drawing.marker(record, `${prefix}:${stage}:${record.label}#${record.index}`, { status, stage, detail, index: record.index });
+    record.marker = drawing.marker(drawingRecord(record), `${prefix}:${stage}:${keyOf(record)}`, { status, stage, detail, index: record.index });
   }
   const placeNode = (object, node) => drawing.place(object, node);
   const changed = (object, node) => drawing.changed(object, node);
@@ -296,7 +336,7 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
       waiting = waiting.filter((node) => {
         const blocked = !isRoot(node) && !record.objects.has(String(node.parent)) && seen.has(String(node.parent)) && pass < list.length;
         if (blocked) return true;
-        const object = drawing.node(record, node, parentFor(node));
+        const object = drawing.node(drawingRecord(record), node, parentFor(node));
         record.objects.set(node.composed, object);
         made.add(node.composed);
         void drawing.resource(record, object, node);
@@ -352,82 +392,258 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
       record.carrier.revocationStatus = status.revocationStatus;
       record.carrier.revocationReason = status.reason;
     }
+    const moduleUrl = resolveAssetUri(effective.module.url, record.carrier ? record.carrier.manifest_url : worldUrl);
+    record.module_url = moduleUrl;
+    const moduleOrigin = originOf(moduleUrl);
+    if (!moduleOrigin && !/^(data|blob):/i.test(moduleUrl)) return refuse(record, "origin", "Invalid module destination");
+    record.makerCap = moduleOrigin && moduleOrigin !== pageOrigin ? `ue.code.maker:${moduleOrigin}` : null;
+    record.tellsMakerAtSelect = needsMakerWarning(record);
     record.status = "not-started";
     record.selectable = true;
     return record;
   }
 
+  // Both code and live-data capabilities include the origin. Keep their clocks separate.
+  function markMakerTold(record, { capability, origin }) {
+    toldMakers.add(origin);
+    const id = JSON.stringify([record.qd_placement_key, capability]);
+    const previous = toldPlacements.get(id);
+    if (previous && previous.endedAt == null) return;
+    const key = previous?.key ?? `${keyOf(record)}:${toldPlacements.size}`;
+    toldPlacements.set(id, {
+      key, id: key, record, placementKey: record.qd_placement_key, label: glanceOf(record).line1,
+      makerNumber: [...toldMakers].indexOf(origin) + 1,
+      capabilities: [capability], since: nowFn(),
+    });
+    notifyChange();
+  }
+
+  function endAccess(record, capability, at = nowFn(), expired = false) {
+    const entry = toldPlacements.get(JSON.stringify([record.qd_placement_key, capability]));
+    if (entry && entry.endedAt == null) {
+      entry.endedAt = at;
+      entry.expired = expired;
+    }
+    if (capability && capability === record.makerCap) {
+      record.codeActive = false;
+      record.codeUntil = null;
+      record.controller?.abort();
+    }
+  }
+
   // At selection: the module (the place's copy, or the maker's), the host and the worker.
-  async function startOne(record) {
+  async function startOne(record, signal) {
+    const cancelled = () => {
+      record.status = "not-started";
+      return record;
+    };
     const effective = record.validation.effective;
     // Panel documents the extension sends (from Open on) go to its entry of the panel board.
     const key = keyOf(record);
-    const loadExtension = hostLoad && ((args) => hostLoad({ ...args, panel: (event) => panels.receive(key, event) }));
+    const trackedFetch = async (url, init) => {
+      const origin = originOf(url);
+      const capability = `ue.network.fetch:${origin}`;
+      expireGrants(record);
+      if (signal.aborted || !origin || unmounted || !record.grant.includes(capability)) {
+        if (effective.requests.includes(capability)) handleFirstUse(record, capability);
+        throw new Error("Network permission required");
+      }
+      markMakerTold(record, { capability, origin });
+      // During Open the host cannot yet receive setGrant. Keep its own aborts too.
+      if (record.status === "starting") {
+        const combined = init?.signal ? AbortSignal.any([signal, init.signal]) : signal;
+        return extFetch(url, { ...init, signal: combined });
+      }
+      return extFetch(url, init);
+    };
+    const loadExtension = hostLoad && ((args) => hostLoad({ fetch: trackedFetch, ...args, panel: (event) => panels.receive(key, event) }));
     if (!loadExtension) return fail(record, "worker", "no extension host injected");
 
-    // A carrier's module.url resolves against the carrier manifest's URL.
-    const moduleUrl = resolveAssetUri(effective.module.url, record.carrier ? record.carrier.manifest_url : worldUrl);
-    record.module_url = moduleUrl;
-    let bytes;
-    // The place's copy when it has one; the maker's address only when the store has no copy, or there is no store. A
-    // copy that fails to load is a failure, never a reason to ask the maker.
-    const code = store ? await store.codeOf(effective.module.integrity) : { source: "maker" };
-    if (code.error) return fail(record, "fetch", `${code.url}: ${code.error}`);
-    record.codeSource = code.source;
-    if (code.source === "place") {
-      record.code_url = code.url;
-      bytes = code.bytes.slice();
-    } else {
-      if (typeof opts.confirmMakerFetch === "function") {
-        const approvedMakerFetch = await opts.confirmMakerFetch(record, moduleUrl);
-        if (!approvedMakerFetch) return fail(record, "fetch", `maker fetch cancelled before requesting ${moduleUrl}`);
-      }
-      record.code_url = moduleUrl;
-      try {
-        const response = await fetchModule(moduleUrl);
-        if (!response || !response.ok) throw new Error(`HTTP ${response && response.status}`);
-        bytes = new Uint8Array(await response.arrayBuffer());
-      } catch (error) {
-        return fail(record, "fetch", `${moduleUrl}: ${oneLine(error)}`);
-      }
-    }
-
-    // Host policy: only the attachment-confined tokens, and only where requested; with the prompted tokens a current
-    // grant record holds for this placement.
-    const requested = effective.requests;
-    const grant = requested.filter((token) => granted.has(token));
-    record.host_grant = [...grant];
-    const placement = record.carrier ? { world: "", node: record.carrier.placement } : { world: worldUrl, node: String(record.node_id) };
-    record.placement_key = placementKeyOf({ ...placement, integrity: effective.module.integrity, attach: effective.attach });
+    const node = record.nodeKey;
+    // Version the storage partition. Old shared data cannot be attributed to one slot.
+    const placement = { world: worldUrl, node: JSON.stringify([node, record.index, record.carrier?.placement ?? null]) };
+    const slot = record.index ? JSON.stringify([node, record.index]) : node;
+    const grantNode = record.carrier ? JSON.stringify([slot, record.carrier.placement]) : slot;
+    record.placement_key = placementKeyOf({ world: worldUrl, node: grantNode, integrity: effective.module.integrity, attach: effective.attach });
     record.qd_placement_key = makeQdPlacementKey({
       world: worldUrl,
       subject: record.carrier ? record.carrier.subject : record.label,
       carrierKeySpkiB64: record.carrier ? record.carrier.key : "",
       integrity: effective.module.integrity,
       attach: effective.attach,
-      node: String(record.node_id),
+      node: slot,
     });
-    for (const token of grantStore.granted(record.placement_key, effective)) if (!grant.includes(token)) grant.push(token);
+
+    // A carrier's module.url resolves against the carrier manifest's URL.
+    const moduleUrl = resolveAssetUri(effective.module.url, record.carrier ? record.carrier.manifest_url : worldUrl);
+    record.module_url = moduleUrl;
+    const moduleOrigin = originOf(moduleUrl);
+    if (!moduleOrigin && !/^(data|blob):/i.test(moduleUrl)) return refuse(record, "origin", "Invalid module destination");
+    const isExternalCode = !!moduleOrigin && moduleOrigin !== pageOrigin;
+    record.makerCap = isExternalCode ? `ue.code.maker:${moduleOrigin}` : null;
+    let bytes;
+    // The place's copy when it has one; the maker's address only when the store has no copy, or there is no store. A
+    // copy that fails to load is a failure, never a reason to ask the maker.
+    const code = store ? await store.codeOf(effective.module.integrity) : { source: "maker" };
+    if (signal.aborted) return cancelled();
+    if (code.error) return fail(record, "fetch", `${code.url}: ${code.error}`);
+    record.codeSource = code.source;
+    record.tellsMakerAtSelect = isExternalCode && code.source === "maker";
+    if (code.source === "place") {
+      record.code_url = code.url;
+      bytes = code.bytes.slice();
+    } else {
+      if (isExternalCode && (!consent || record.refusedItems.has(record.makerCap))) {
+        record.status = "not-started";
+        return record;
+      }
+      let savedCode = false;
+      if (isExternalCode && consent) {
+        const label = glanceOf(record).line1;
+        const makerCap = record.makerCap;
+        const prior = sharingStore.getDecision({ worldUrl, placementKey: record.qd_placement_key, capability: makerCap, now: nowFn() });
+        savedCode = prior.decision === "share";
+        if (prior.decision === "deny") {
+          record.status = "not-started";
+          return record;
+        }
+        if (prior.decision !== "share") {
+          const makerAnswer = await consent.ask({
+            extension: key,
+            extensionLabel: label,
+            capability: makerCap,
+            purpose: "Download this extension's code from its maker.",
+            items: [{ capability: makerCap, purpose: "Download this extension's code from its maker." }],
+            promptMode: "first-use",
+            makerNotice: true,
+            ...(record.carrier ? { carrierSubject: record.carrier.subject, signerFingerprint: record.carrier.fingerprint } : {}),
+          });
+          if (signal.aborted || unmounted || !makerAnswer) {
+            record.status = "not-started";
+            return record;
+          }
+          if (makerAnswer.decision === "deny" && makerAnswer.persist) {
+            saveChoice({
+              worldUrl,
+              placementKey: record.qd_placement_key,
+              capability: makerCap,
+              purpose: "Download this extension's code from its maker.",
+              decision: "deny",
+              extensionLabel: label,
+              now: nowFn(),
+            });
+            record.status = "not-started";
+            return record;
+          }
+          if (!makerAnswer.allowed) {
+            record.refusedItems.add(makerCap);
+            record.status = "not-started";
+            return record;
+          }
+          if (makerAnswer.persist && makerAnswer.decision === "share") {
+            savedCode = saveChoice({
+              worldUrl,
+              placementKey: record.qd_placement_key,
+              capability: makerCap,
+              purpose: "Download this extension's code from its maker.",
+              decision: "share",
+              preset: makerAnswer.preset || "30d",
+              extensionLabel: label,
+              now: nowFn(),
+            }).ok;
+          }
+        }
+      }
+      if (signal.aborted || unmounted || !shouldMount()) return cancelled();
+      if (typeof opts.confirmMakerFetch === "function") {
+        const approvedMakerFetch = await opts.confirmMakerFetch(record, moduleUrl);
+        if (!approvedMakerFetch) return fail(record, "fetch", `maker fetch cancelled before requesting ${moduleUrl}`);
+      }
+      // A confirmation hook may have yielded while a grant expired or was withdrawn.
+      const current = isExternalCode && sharingStore.getDecision({
+        worldUrl, placementKey: record.qd_placement_key, capability: record.makerCap, now: nowFn(),
+      });
+      if (signal.aborted || unmounted || !shouldMount() || current?.decision === "deny" || (savedCode && current.decision !== "share")) {
+        record.status = "not-started";
+        return record;
+      }
+      if (isExternalCode) {
+        record.codeActive = true;
+        record.codeUntil = current.record?.expiresAt ?? null;
+        if (record.codeUntil != null) ensureTimer();
+        markMakerTold(record, { capability: record.makerCap, origin: moduleOrigin });
+      }
+      if (signal.aborted) return cancelled();
+      record.code_url = moduleUrl;
+      try {
+        const response = await fetchModule(moduleUrl, { signal, redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
+        if (signal.aborted) return cancelled();
+        if (response?.redirected || (response?.url && originOf(response.url) !== moduleOrigin)) throw new Error("Unexpected module destination");
+        if (!response || !response.ok) throw new Error(`HTTP ${response && response.status}`);
+        bytes = new Uint8Array(await response.arrayBuffer());
+        expireGrants(record);
+        if (signal.aborted || !shouldMount()) return cancelled();
+      } catch (error) {
+        if (signal.aborted) return cancelled();
+        return fail(record, "fetch", `${moduleUrl}: ${oneLine(error)}`);
+      }
+    }
+
+    // Migrate disk choices once. Only explicit in-memory session grants may supplement Ask.
+    const requested = effective.requests;
+    const grant = requested.filter((token) => granted.has(token));
+    record.host_grant = [...grant];
+    const label = glanceOf(record).line1;
+    if (storage && !legacyForgotten) {
+      sharingStore.migrateLegacyGrants({
+        legacyStorage: storage,
+        worldUrl,
+        placementKey: record.qd_placement_key,
+        legacyPlacementKey: record.placement_key,
+        subject: record.carrier ? record.carrier.subject : record.label,
+        extensionLabel: label,
+        now: nowFn(),
+      });
+    }
+    const promptedList = promptedTokens(effective);
+    const plan = sharingStore.planEngagePrompt({
+      worldUrl,
+      placementKey: record.qd_placement_key,
+      requestedItems: promptedList.map((token) => ({ capability: token, purpose: purposeOf(effective, token) })),
+      now: nowFn(),
+    });
+    for (const item of plan.autoShare) {
+      if (item.record.purpose !== purposeOf(effective, item.capability)) continue;
+      grant.push(item.capability);
+      record.deadlines.set(item.capability, item.record.expiresAt);
+    }
+    const session = legacyForgotten ? [] : grantStore.granted(record.placement_key, effective, { sessionOnly: true });
+    for (const { capability } of plan.needPrompt) {
+      if (session.includes(capability) && !sharingStore.getDecision({ worldUrl, placementKey: record.qd_placement_key, capability }).record) grant.push(capability);
+    }
     record.grant = grant;
     record.needs_consent = extensionTokensNeedingConsent(effective).filter((token) => !grant.includes(token));
     record.attachment = { index: (attachments += 1), fabric: { Data: effective.data || {} }, placement };
+    record.seenRefusals = 0;
+    record.askedTokens = new Set();
+    record.plannedNeedPrompt = new Set(plan.needPrompt.map((item) => item.capability));
 
-    const label = glanceOf(record).line1;
+    if (record.deadlines.size) ensureTimer();
     panels.add(key, { label });
     const extension = await loadExtension({ bytes, declaration: effective, grant, attachment: record.attachment, ...(storage ? { storage } : {}) });
-    record.extension = extension || null;
-    if (!extension || !extension.ok) return failure(record, extension);
-    panels.add(key, { label, extension, attachment: record.attachment.index });
-    if (unmounted || !shouldMount()) {
-      try { await extension.shutdown(); } catch {}
-      record.status = "cancelled";
-      return record;
+    expireGrants(record);
+    if (signal.aborted || unmounted || !shouldMount()) {
+      try { await extension?.shutdown(); } catch {}
+      return cancelled();
     }
+    if (!extension || !extension.ok) return failure(record, extension);
+    record.extension = extension;
+    panels.add(key, { label, extension, attachment: record.attachment.index });
     if (record.needs_consent.length) {
       needsConsent.push({ node_id: record.node_id, label: record.label, index: record.index, tokens: record.needs_consent, note: EXTENSION_CONSENT_NOTE });
     }
     record.status = "mounted";
-    record.container = drawing.container(record);
+    record.container = drawing.container(drawingRecord(record));
     sync(record);
     return record;
   }
@@ -436,7 +652,13 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
   for (const record of records) settleAtLoad(record);
   // Advance fetch: the store copies of the extensions waiting for selection, in their order, up to the cap.
   const advanceFetchDone = store && opts.advanceFetch !== false
-    ? store.prefetch(records.filter((record) => record.status === "not-started").map((record) => record.validation.effective.module.integrity)).catch(() => null)
+    ? store.prefetch(records.filter((record) => record.status === "not-started").map((record) => record.validation.effective.module.integrity)).then(result => {
+      if (!unmounted) {
+        for (const record of records) if (record.status === "not-started") record.tellsMakerAtSelect = needsMakerWarning(record);
+        notifyChange();
+      }
+      return result;
+    }).catch(() => null)
     : Promise.resolve(null);
 
   // A node's "not mounted yet" placeholder goes once none of its declarations waits for selection or is starting.
@@ -455,15 +677,18 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
     if (unmounted || record.status !== "not-started") return Promise.resolve(record);
     record.status = "starting";
     notifyChange();
-    record.starting = startOne(record).catch((error) => fail(record, "worker", oneLine(error))).then(() => {
+    record.controller = new AbortController();
+    record.starting = startOne(record, record.controller.signal).catch((error) => fail(record, "worker", oneLine(error))).then(() => {
+      record.controller = null;
       if (record.status === "starting") record.status = "cancelled";
+      if (record.status === "not-started") record.starting = null;
       // An extension that did not start shows no panel.
       if (record.status !== "mounted") panels.remove(keyOf(record));
       clearPlaceholders();
       if (record.status === "mounted" && !unmounted) {
         ensureTimer();
         if (isHidden() && record.extension && typeof record.extension.setPaused === "function") record.extension.setPaused(true);
-        if (consent) consentDone = consentDone.then(() => askConsent(record)).catch(() => {});
+        checkRefusals(record);
       }
       notifyChange();
       return record;
@@ -471,10 +696,32 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
     return record.starting;
   }
 
-  // ---- Consent, withdrawal and pointer input ----
+  // ---- Consent (first-use QD-4), withdrawal and pointer input ----
 
   const promptedOf = (record) => record.grant.filter((token) => !record.host_grant.includes(token));
+  function expireGrants(record) {
+    const at = nowFn();
+    if (record.codeUntil != null && at >= record.codeUntil) {
+      endAccess(record, record.makerCap, record.codeUntil, true);
+      notifyChange();
+    }
+    if (!record.deadlines.size) return;
+    const expired = new Set();
+    for (const [token, until] of record.deadlines) {
+      if (at < until) continue;
+      record.deadlines.delete(token);
+      record.askedTokens.delete(token);
+      record.plannedNeedPrompt.add(token);
+      endAccess(record, token, until, true);
+      expired.add(token);
+    }
+    if (expired.size) void applyGrant(record, record.grant.filter(token => !expired.has(token)));
+  }
   async function applyGrant(record, grant) {
+    // A starting worker may have copied the previous grant. Discard it on revocation.
+    if (record.status === "starting" && record.grant.some(token => !grant.includes(token))) {
+      record.controller?.abort();
+    }
     record.grant = grant;
     record.needs_consent = extensionTokensNeedingConsent(record.validation.effective).filter((token) => !grant.includes(token));
     if (record.extension && typeof record.extension.setGrant === "function" && record.status === "mounted") {
@@ -482,29 +729,185 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
     }
     notifyChange();
   }
-  // One dialog per extension that requests prompted tokens it does not hold yet, in the records' order.
-  async function askConsent(record) {
-    const effective = record.validation.effective;
-    const asked = promptedTokens(effective).filter((token) => !record.grant.includes(token));
-    if (!asked.length) return;
-    const answer = await consent.ask({
-      extension: `${record.label}#${record.index}`, label: record.label, moduleUrl: record.module_url, integrity: effective.module.integrity,
-      tokens: asked, purposes: Object.fromEntries(asked.map((token) => [token, purposeOf(effective, token)])),
-      ...(record.carrier ? { carrier: { subject: record.carrier.subject, fingerprint: record.carrier.fingerprint } } : {}),
-    });
-    if (unmounted || record.status !== "mounted" || !answer.allowed.length) return;
-    const allowed = asked.filter((token) => answer.allowed.includes(token));
-    grantStore.grant(record.placement_key, effective, allowed, { remember: answer.remember });
-    await applyGrant(record, [...new Set([...record.grant, ...allowed])]);
+  function checkRefusals(record) {
+    if (!record || record.status !== "mounted" || !record.extension || !Array.isArray(record.extension.refusals)) return;
+    const list = record.extension.refusals;
+    const allowedPrompted = promptedTokens(record.validation.effective);
+    while (record.seenRefusals < list.length) {
+      const entry = list[record.seenRefusals++];
+      if (!entry || typeof entry.token !== "string") continue;
+      if (record.grant.includes(entry.token)) continue;
+      if (!allowedPrompted.includes(entry.token)) continue;
+      handleFirstUse(record, entry.token);
+    }
   }
-  // Consent comes after start, one dialog at a time, in the order the extensions were selected.
+  function handleFirstUse(record, token) {
+    if (unmounted || !consent || !record || record.status !== "mounted") return;
+    if (!token || record.grant.includes(token)) return;
+    if (record.askedTokens.has(token)) return;
+    const stored = sharingStore.getDecision({ worldUrl, placementKey: record.qd_placement_key, capability: token, now: nowFn() });
+    if (stored.decision === "deny") {
+      record.askedTokens.add(token);
+      return;
+    }
+    if (stored.decision === "share" && stored.record.purpose === purposeOf(record.validation.effective, token) && !record.plannedNeedPrompt.has(token)) {
+      record.deadlines.set(token, stored.record.expiresAt);
+      record.askedTokens.add(token);
+      void applyGrant(record, [...new Set([...record.grant, token])]);
+      return;
+    }
+    record.askedTokens.add(token);
+    const pendingAsk = askFirstUse(record, token).catch(() => {});
+    consentDone = consentDone.then(() => pendingAsk);
+  }
+  // One question at a time, at first use, once per item per visit.
+  async function askFirstUse(record, token) {
+    if (unmounted || record.status !== "mounted" || record.grant.includes(token)) return;
+    const effective = record.validation.effective;
+    const label = glanceOf(record).line1;
+    const purpose = purposeOf(effective, token);
+    const answer = await consent.ask({
+      extension: keyOf(record),
+      extensionLabel: label,
+      capability: token,
+      purpose,
+      items: [{ capability: token, purpose }],
+      promptMode: "first-use",
+      ...(record.carrier ? { carrierSubject: record.carrier.subject, signerFingerprint: record.carrier.fingerprint } : {}),
+    });
+    if (sharingStore.getDecision({ worldUrl, placementKey: record.qd_placement_key, capability: token }).decision === "deny") return;
+    if (unmounted || record.status !== "mounted" || !answer || answer.cleared || record.refusedItems.has(token)) return;
+    if (answer.decision === "deny" && answer.persist) {
+      saveChoice({
+        worldUrl,
+        placementKey: record.qd_placement_key,
+        capability: token,
+        purpose,
+        decision: "deny",
+        extensionLabel: label,
+        now: nowFn(),
+      });
+      notifyChange();
+      return;
+    }
+    if (!answer.allowed) {
+      record.refusedItems.add(token);
+      notifyChange();
+      return;
+    }
+    record.plannedNeedPrompt.delete(token);
+    if (answer.persist && answer.decision === "share") {
+      const saved = saveChoice({
+        worldUrl,
+        placementKey: record.qd_placement_key,
+        capability: token,
+        purpose,
+        decision: "share",
+        preset: answer.preset || "30d",
+        extensionLabel: label,
+        now: nowFn(),
+      });
+      if (saved.ok) record.deadlines.set(token, saved.record.expiresAt);
+    }
+    await applyGrant(record, [...new Set([...record.grant, token])]);
+  }
   let consentDone = Promise.resolve();
 
-  function withdraw(record) {
+  function withdraw(target) {
+    if (typeof target === "string") target = recordOfKey(target) || [...toldPlacements.values()].find(entry => entry.key === target);
+    const record = target?.record ?? target;
     if (!record || !record.placement_key) return false;
-    const withdrawnAt = grantStore.withdraw(record.placement_key);
+    const item = target?.capabilities?.[0];
+    const withdrawnAt = nowFn();
+    grantStore.withdraw(record.placement_key, item);
+    reportWrite(sharingStore.withdrawPlacement(worldUrl, record.qd_placement_key, item));
+    if (!item || item === record.makerCap) {
+      if (record.codeActive && record.status === "starting") record.refusedItems.add(record.makerCap);
+      endAccess(record, record.makerCap, withdrawnAt);
+    }
+    for (const token of promptedOf(record)) {
+      if (item && item !== token) continue;
+      endAccess(record, token, withdrawnAt);
+      record.deadlines.delete(token);
+      record.askedTokens.add(token);
+      record.refusedItems.add(token);
+    }
+    if (item && promptedOf(record).some(token => token !== item)) {
+      void applyGrant(record, record.grant.filter(token => token !== item));
+      return withdrawnAt;
+    }
     void applyGrant(record, [...record.host_grant]);
     return withdrawnAt;
+  }
+  async function allowForVisit(record, token) {
+    if (unmounted || !consent || !records.includes(record) || !record.refusedItems.delete(token)) return false;
+    if (token === record.makerCap && record.status === "not-started") {
+      await select(record);
+      return record.status === "mounted";
+    }
+    if (record.status !== "mounted" || !promptedTokens(record.validation.effective).includes(token)) return false;
+    record.askedTokens.delete(token);
+    handleFirstUse(record, token);
+    await consentDone;
+    return record.grant.includes(token);
+  }
+  function whoKnowsEntries() {
+    const at = nowFn();
+    return [...toldPlacements.values()].map(({ endedAt, ...entry }) => {
+      const rec = entry.record;
+      const [cap] = entry.capabilities;
+      const code = cap === rec.makerCap;
+      const deadline = code ? rec.codeUntil : rec.deadlines.get(cap);
+      const expired = entry.expired || (endedAt == null && deadline != null && at >= deadline);
+      return {
+        ...entry, expired, until: endedAt ?? deadline ?? null,
+        label: toldMakers.size > 1 ? `${entry.label} · Maker ${entry.makerNumber}` : entry.label,
+        canWithdraw: endedAt == null && !expired && (code ? rec.codeActive : rec.grant.includes(cap)),
+      };
+    });
+  }
+  function savedChoices() {
+    return sharingStore.listWorldGrants(worldUrl, nowFn());
+  }
+  function setChoice({ placementKey, capability, decision = "ask", preset = "30d", purpose = "", extensionLabel = "" } = {}) {
+    if (!placementKey || !capability) return { ok: false };
+    const res = saveChoice({
+      worldUrl,
+      placementKey,
+      capability,
+      purpose,
+      decision,
+      preset,
+      extensionLabel,
+      now: nowFn(),
+    });
+    if (!res.ok && (decision === "share" || res.reasonCode !== "um:reason:consent:storage")) return res;
+    for (const rec of records) {
+      if (rec.qd_placement_key !== placementKey) continue;
+      if (decision === "share" && capability !== rec.makerCap && purpose !== purposeOf(rec.validation.effective, capability)) continue;
+      if (decision !== "share") endAccess(rec, capability);
+      else if (capability === rec.makerCap && rec.codeActive) rec.codeUntil = res.record.expiresAt;
+      rec.refusedItems.delete(capability);
+      rec.deadlines.delete(capability);
+      if (decision === "ask") rec.askedTokens.delete(capability);
+      if (decision === "share") {
+        const prior = toldPlacements.get(JSON.stringify([placementKey, capability]));
+        if (prior?.endedAt != null && capability !== rec.makerCap) {
+          prior.since = res.record.grantedAt;
+          delete prior.endedAt;
+          delete prior.expired;
+        }
+        rec.plannedNeedPrompt.delete(capability);
+        if (capability !== rec.makerCap) rec.deadlines.set(capability, res.record.expiresAt);
+      }
+      if (decision !== "share" && rec.grant.includes(capability)) {
+        void applyGrant(rec, rec.grant.filter(t => t !== capability));
+      } else if (decision === "share" && rec.status === "mounted" && !rec.grant.includes(capability) && promptedTokens(rec.validation.effective).includes(capability)) {
+        void applyGrant(rec, [...new Set([...rec.grant, capability])]);
+      }
+    }
+    notifyChange();
+    return res;
   }
   function stateOf(record) {
     if (record.status === "refused" || record.status === "failed") return record.status;
@@ -536,7 +939,13 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
   function sendPointer(target, event, point) {
     const { record } = target;
     if (record.status !== "mounted" || !record.extension || typeof record.extension.notify !== "function") return false;
-    if (!record.grant.includes(POINTER_TOKEN)) return false;
+    expireGrants(record);
+    if (!record.grant.includes(POINTER_TOKEN)) {
+      if (event === "click" && promptedTokens(record.validation.effective).includes(POINTER_TOKEN)) {
+        handleFirstUse(record, POINTER_TOKEN);
+      }
+      return false;
+    }
     const now = Date.now();
     const times = record.pointer.times.filter((at) => now - at < 1000);
     record.pointer.times = times;
@@ -564,23 +973,32 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
   }
 
   clearPlaceholders();
-  const live = () => records.filter((record) => record.status === "mounted");
   // Each sync also tells the panel when an extension's count of overruns changed.
   const syncAll = () => {
     let slower = false;
-    for (const record of live()) {
+    let active = false;
+    for (const record of records) {
+      if (record.status !== "starting" && record.status !== "mounted") continue;
+      active = true;
+      expireGrants(record);
+      if (record.status !== "mounted") continue;
       sync(record);
+      checkRefusals(record);
       const overruns = (record.extension && record.extension.overruns) || 0;
       if (overruns !== record.overruns) {
         record.overruns = overruns;
         slower = true;
       }
     }
+    if (!active && timer) {
+      clearInterval(timer);
+      timer = null;
+    }
     if (slower) notifyChange();
   };
-  // The sync timer runs once an extension is mounted.
+  // Dated grants can expire before the module or its host finishes loading.
   function ensureTimer() {
-    if (!timer && !unmounted && live().length) timer = setInterval(syncAll, syncMs);
+    if (!timer && !unmounted) timer = setInterval(syncAll, syncMs);
   }
   const withStatus = (status) => records.filter((record) => record.status === status);
   const summaryOf = () => ({
@@ -597,11 +1015,11 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
   // ---- The world: glance marks, the card and select events (only with a Scene and a document) ----
 
   const world = scene && doc && drawing.kind === "scene" ? { marks: new Map(), card: null } : null;
-  const recordOfKey = (key) => records.find((record) => keyOf(record) === key) || null;
+  const recordOfKey = key => byKey.get(key) || null;
   /** The mark's words: the glance's two lines, its icon, and the state word the page glance shows. */
   const markOf = (record) => {
     const glance = glanceOf(record);
-    return { line1: glance.line1, line2: glance.line2, icon: glance.icon, state: glanceState(glance, record, stateOf(record)) };
+    return { line1: glance.line1, line2: record.tellsMakerAtSelect ? "Tells maker on open" : glance.line2, icon: glance.icon, state: glanceState(glance, record, stateOf(record)) };
   };
   function addMarks() {
     const perNode = new Map();
@@ -652,9 +1070,9 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
     return false;
   }
 
-  const sharingStore = opts.sharingStore || createSharingStore({ storage, now: opts.now || (() => Date.now()) });
   const result = {
     records,
+    worldUrl,
     get mounted() { return withStatus("mounted"); },
     get refused() { return withStatus("refused"); },
     get failed() { return withStatus("failed"); },
@@ -663,15 +1081,28 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
     get summary() { return summaryOf(); },
     grantStore,
     sharingStore,
-    whoKnowsCount() {
-      const activeKeys = withStatus("mounted").map((r) => r.qd_placement_key || r.placement_key).filter(Boolean);
-      return sharingStore.countWhoKnows(worldUrl, { activePlacementKeys: activeKeys });
-    },
-    whoKnowsBadge() {
-      return formatWhoKnowsBadge(result.whoKnowsCount());
-    },
+    whoKnowsCount() { return toldMakers.size; },
+    whoKnowsBadge() { return formatWhoKnowsBadge(result.whoKnowsCount()); },
+    whoKnowsEntries,
+    get saveError() { return saveError; },
+    savedChoices,
+    setChoice,
+    allowForVisit,
     forgetWorld() {
-      return sharingStore.forgetWorld(worldUrl);
+      consent?.clear();
+      legacyForgotten = true;
+      const legacy = grantStore.forgetWorld(worldUrl);
+      const out = sharingStore.forgetWorld(worldUrl);
+      for (const rec of records) {
+        endAccess(rec, rec.makerCap);
+        for (const token of promptedOf(rec)) endAccess(rec, token);
+        rec.deadlines.clear();
+        rec.askedTokens.clear();
+        rec.refusedItems.clear();
+        if (promptedOf(rec).length) void applyGrant(rec, [...rec.host_grant]);
+      }
+      notifyChange();
+      return reportWrite(legacy ? out : { ok: false, forgotten: false });
     },
     get consentDone() { return consentDone; },
     advanceFetchDone,
@@ -691,10 +1122,15 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    sync() { for (const record of live()) sync(record); },
+    sync: syncAll,
     async unmount() {
       if (unmounted) return;
       unmounted = true;
+      for (const record of records) {
+        record.controller?.abort();
+        endAccess(record, record.makerCap);
+        for (const token of promptedOf(record)) endAccess(record, token);
+      }
       if (timer) clearInterval(timer);
       if (watchesVisibility && typeof doc.removeEventListener === "function") doc.removeEventListener("visibilitychange", applyVisibility);
       if (consent) consent.clear();

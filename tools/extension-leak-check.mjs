@@ -36,6 +36,7 @@ import { join } from "node:path";
 import { nodeChecks } from "./behavior/node-checks.mjs";
 import { findBrowser } from "./find-browser.mjs";
 import { sleep, startServers, stopBrowser, stopServer } from "../src/fixtures/extension-host/check-server.mjs";
+import { startNetServer } from "../src/fixtures/extension-host/net-server.mjs";
 import { carrierManifest, newCarrierKey } from "../src/fixtures/extension-host/carrier.mjs";
 import { UE_TEST_MODULES } from "../src/fixtures/extension-host/test-modules.mjs";
 import { integrityOf } from "../runtime/extension-host/extension-host.mjs";
@@ -55,6 +56,10 @@ const BOX = { file: "/fixtures/extension-host/world/box-maker.wasm", integrity: 
 const BUSY_FILE = "/__ue-leak/busy-timer.wasm";
 const PANEL_PATH = "/__ue-leak/panel/world.json";
 const PANEL_MAKER_FILE = "/__ue-leak/panel-maker.wasm";
+const ENGAGE_PLACE_PATH = "/__ue-leak/engage-place/world.json";
+const ENGAGE_NOCOPY_PATH = "/__ue-leak/engage-nocopy/world.json";
+const FETCHER_FILE = "/fixtures/extension-host/world/fetcher.wasm";
+const FETCHER_INTEGRITY = "sha256-/lIx2dN+jhWK6B2SzlMpZqdtvo4rwmGYYu78Y7bXzUg=";
 // A 1 x 1 PNG, the card's own data: image.
 const DOT_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mN4+P8/AAX6AvpkK9hWAAAAAElFTkSuQmCC";
 const { loadWorlds, publicWorlds } = createRequire(import.meta.url)("../src/worlds-config.js");
@@ -118,6 +123,49 @@ function panelWorld(maker, panelMaker) {
   };
 }
 
+/** The engage place world: store on page origin; two fetchers pointing to two distinct maker origins. */
+function engagePlaceWorld(maker1, maker2) {
+  const fetcherDecl = (makerOrigin, line1) => ({
+    module: { url: `${makerOrigin}${FETCHER_FILE}`, integrity: FETCHER_INTEGRITY, binding: "ue-core/0" },
+    interface: "ue:host@0.2.0",
+    attach: { kind: "world-node" },
+    requests: ["ue.console.log", "ue.data.read", "ue.clock.timer", `ue.network.fetch:${makerOrigin}`],
+    purposes: { [`ue.network.fetch:${makerOrigin}`]: "Fetch live status." },
+    limits: {},
+    data: { fetch: { url: `${makerOrigin}/slow`, method: "GET", headers: [], body: null } },
+    glance: { line1, line2: "Live data", icon: "food", action: "Open" },
+  });
+  return {
+    spatialID: "extension-leak-engage-place", title: "Extension leak engage place", root: 0,
+    webofworlds_extension: { extension_store: { url: "store/" } },
+    nodes: [
+      { id: 0, label: "extension-leak-engage-place", children: [1, 2], localTransform: I },
+      { id: 1, parent: 0, label: "cafe-one", localTransform: at(-1.5, -2), webofworlds_extension: { universal_extensions: [fetcherDecl(maker1, "Cafe One")] } },
+      { id: 2, parent: 0, label: "cafe-two", localTransform: at(1.5, -2), webofworlds_extension: { universal_extensions: [fetcherDecl(maker2, "Cafe Two")] } },
+    ],
+  };
+}
+
+/** The engage no-copy world: no place store; two extensions whose code sits on two distinct maker origins. */
+function engageNoCopyWorld(maker1, maker2) {
+  const boxDecl = (makerOrigin, line1) => ({
+    module: { url: `${makerOrigin}${BOX.file}`, integrity: BOX.integrity, binding: BOX.binding },
+    interface: "ue:host@0.1.0",
+    attach: { kind: "world-node" },
+    requests: ["ue.console.log", "ue.scene.nodes"],
+    limits: {},
+    glance: { line1, line2: "No place copy", icon: "shop", action: "Open" },
+  });
+  return {
+    spatialID: "extension-leak-engage-nocopy", title: "Extension leak engage no-copy", root: 0,
+    nodes: [
+      { id: 0, label: "extension-leak-engage-nocopy", children: [1, 2], localTransform: I },
+      { id: 1, parent: 0, label: "maker-one", localTransform: at(-1.5, -2), webofworlds_extension: { universal_extensions: [boxDecl(maker1, "Maker One")] } },
+      { id: 2, parent: 0, label: "maker-two", localTransform: at(1.5, -2), webofworlds_extension: { universal_extensions: [boxDecl(maker2, "Maker Two")] } },
+    ],
+  };
+}
+
 const originOf = (url) => { try { const { protocol, origin } = new URL(url); return protocol === "http:" || protocol === "https:" ? origin : null; } catch { return null; } };
 const hostOf = (url) => { try { return new URL(url).host; } catch { return null; } };
 const origins = (urls) => [...new Set(urls.map(originOf).filter(Boolean))];
@@ -143,13 +191,16 @@ const clickGlance = (page, label) => page.evaluate((prefix) => {
 
 /** Loads the three worlds, records their requests, selects glances. Resolves { facts, place, panel, problem }, never rejects. */
 async function runPages() {
-  const facts = {}, place = {}, panel = {}, world = {};
-  let servers = [], browser = null, problem = null;
+  const facts = {}, place = {}, panel = {}, world = {}, engage = {};
+  let servers = [], net1 = null, net2 = null, browser = null, problem = null;
   try {
     const pages = { "/worlds.json": { type: ".json", body: JSON.stringify(publicWorlds(loadWorlds())) } };
     servers = await startServers({ port: PORT, netOrigin: "http://127.0.0.1:9", pages });
     const page0 = `http://127.0.0.1:${PORT}`, maker = `http://127.0.0.1:${servers[1].address().port}`;
+    net1 = await startNetServer({ allowOrigin: page0 });
+    net2 = await startNetServer({ allowOrigin: page0 });
     Object.assign(facts, { pageOrigin: page0, maker });
+    Object.assign(engage, { pageOrigin: page0, maker1: net1.origin, maker2: net2.origin, codeMaker1: maker, codeMaker2: net2.origin });
     pages[WORLD_PATH] = { type: ".json", body: JSON.stringify(leakWorld(maker)) };
     pages[CARRIER_PATH] = { type: ".json", body: JSON.stringify(carrierManifest({
       key: newCarrierKey(), subject: "urn:osl:check:world-node:carried-box",
@@ -185,6 +236,12 @@ async function runPages() {
     pages[PANEL_PATH] = { type: ".json", body: JSON.stringify(panelWorld(maker, panelMaker)) };
     pages[`/__ue-leak/panel/store/${storeCopyName(panelMaker.integrity)}`] = { type: ".wasm", body: panelBytes };
 
+    // The engage worlds (place world + no-copy world).
+    const fetcherBytes = await readFile(new URL(`../src${FETCHER_FILE}`, import.meta.url));
+    pages[ENGAGE_PLACE_PATH] = { type: ".json", body: JSON.stringify(engagePlaceWorld(net1.origin, net2.origin)) };
+    pages[`/__ue-leak/engage-place/store/${storeCopyName(FETCHER_INTEGRITY)}`] = { type: ".wasm", body: fetcherBytes };
+    pages[ENGAGE_NOCOPY_PATH] = { type: ".json", body: JSON.stringify(engageNoCopyWorld(maker, net2.origin)) };
+
     const { default: puppeteer } = await import("puppeteer-core");
     browser = await puppeteer.launch({ executablePath: findBrowser(), headless: true, args: ["--no-first-run", "--no-default-browser-check"] });
 
@@ -193,8 +250,11 @@ async function runPages() {
       const { page, requests } = await openWorld(browser, page0, WORLD_PATH);
       facts.glances = await glancesOn(page);
       facts.before = requests.slice();
-      // The moment of selection: a click on the maker-box glance.
+      // The moment of selection: a click on the maker-box glance asks first; then Allow fetches from the maker.
       facts.clicked = await clickGlance(page, "maker-box");
+      const dialog = await page.waitForSelector('[data-qd-prompt-card="true"]', { timeout: 5000 }).then(() => true, () => false);
+      facts.beforeAllow = requests.slice();
+      if (dialog) await page.click('[data-qd-prompt-card="true"] [data-qd-allow="true"]');
       const end = Date.now() + 10000;
       while (Date.now() < end && !requests.slice(facts.before.length).some((url) => hostOf(url) === hostOf(maker))) await sleep(100);
       await sleep(500);
@@ -281,16 +341,63 @@ async function runPages() {
       world.requests = requests.slice();
       await page.close();
     }
+
+    // 5. Engage leak check: (a) place world with two live-data makers; (b) no-copy world with two code makers.
+    {
+      const { page, requests } = await openWorld(browser, page0, ENGAGE_PLACE_PATH);
+      await clickGlance(page, "cafe-one");
+      await clickGlance(page, "cafe-two");
+      const hasQ1 = await page.waitForSelector('[data-qd-prompt-card="true"]', { timeout: 6000 }).then(() => true, () => false);
+      await sleep(600);
+      engage.placeBeforeAllow = requests.slice();
+      engage.placeQuestionShown = hasQ1;
+      if (hasQ1) {
+        // Answer cafe-one with Allow and cafe-two with Not now.
+        for (let step = 0; step < 2; step += 1) {
+          const dialog = await page.waitForSelector('[data-qd-prompt-card="true"]', { timeout: 4000 }).then(() => true, () => false);
+          if (!dialog) break;
+          await page.evaluate(() => {
+            const d = document.querySelector('[data-qd-prompt-card="true"]');
+            if (!d) return;
+            const ext = d.getAttribute("data-ue-extension") || "";
+            const btn = ext.startsWith("cafe-one#") ? d.querySelector('[data-qd-allow="true"]') : d.querySelector('[data-qd-not-now="true"]');
+            if (btn) btn.click();
+          });
+          await sleep(150);
+        }
+      }
+      const end = Date.now() + 8000;
+      while (Date.now() < end && !requests.some((url) => originOf(url) === net1.origin)) await sleep(100);
+      await sleep(1000);
+      engage.placeAfterAllow = requests.slice();
+      await page.close();
+    }
+    {
+      const { page, requests } = await openWorld(browser, page0, ENGAGE_NOCOPY_PATH);
+      await clickGlance(page, "maker-one");
+      const hasQ = await page.waitForSelector('[data-qd-prompt-card="true"]', { timeout: 5000 }).then(() => true, () => false);
+      await sleep(400);
+      engage.noCopyBeforeAllow = requests.slice();
+      engage.noCopyQuestionShown = hasQ;
+      if (hasQ) await page.click('[data-qd-prompt-card="true"] [data-qd-allow="true"]');
+      const end = Date.now() + 8000;
+      while (Date.now() < end && !requests.some((url) => originOf(url) === maker)) await sleep(100);
+      await sleep(500);
+      engage.noCopyAfterAllow = requests.slice();
+      await page.close();
+    }
   } catch (error) {
     problem = oneLine(error);
   } finally {
     await stopBrowser(browser);
     for (const server of servers) await stopServer(server);
+    if (net1) await net1.close();
+    if (net2) await net2.close();
   }
-  return { facts, place, panel, world, problem };
+  return { facts, place, panel, world, engage, problem };
 }
 
-const { facts, place, panel, world, problem } = await runPages();
+const { facts, place, panel, world, engage, problem } = await runPages();
 const must = (value, message) => { if (!value) throw new Error(`${message}${problem ? ` (${problem})` : ""}`); };
 if (facts.before) console.log(`origins contacted before selection: ${origins(facts.before).join(", ") || "none"} (${facts.before.length} requests; page ${facts.pageOrigin}, maker ${facts.maker})`);
 if (facts.after) console.log(`origins contacted after selecting maker-box: ${origins(facts.after).join(", ") || "none"} (${facts.after.length} requests)`);
@@ -345,6 +452,24 @@ await check("world-leak", "In the place world of a panel extension, from load th
   must(world.pressed, "the card in the world has no Press button on the screen");
 });
 
+await check("leak-check-engage", "In the place world and in the no-copy world, before Allow the page contacts only its own origin; after Allow it contacts that maker's origin and no other", () => {
+  must(engage.placeBeforeAllow && engage.noCopyBeforeAllow, "the engage leak worlds did not load");
+  must(engage.placeQuestionShown, "the place engage world showed no first-use question");
+  must(engage.noCopyQuestionShown, "the no-copy engage world showed no tells-the-maker question");
+  const placeLeakBefore = engage.placeBeforeAllow.filter((url) => originOf(url) && originOf(url) !== engage.pageOrigin);
+  must(placeLeakBefore.length === 0, `in the place world before Allow the page contacted another origin: ${placeLeakBefore.join(" ")}`);
+  const placeOriginsAfter = origins(engage.placeAfterAllow);
+  must(placeOriginsAfter.includes(engage.maker1), `in the place world after Allow for cafe-one, maker1 (${engage.maker1}) was not contacted: ${JSON.stringify(placeOriginsAfter)}`);
+  const placeOther = placeOriginsAfter.filter((o) => o !== engage.pageOrigin && o !== engage.maker1);
+  must(placeOther.length === 0, `in the place world after one Allow, a second maker origin was contacted: ${JSON.stringify(placeOther)}`);
+  const noCopyLeakBefore = engage.noCopyBeforeAllow.filter((url) => originOf(url) && originOf(url) !== engage.pageOrigin);
+  must(noCopyLeakBefore.length === 0, `in the no-copy world before Allow the page contacted another origin: ${noCopyLeakBefore.join(" ")}`);
+  const noCopyOriginsAfter = origins(engage.noCopyAfterAllow);
+  must(noCopyOriginsAfter.includes(engage.codeMaker1), `in the no-copy world after Allow for maker-one, codeMaker1 (${engage.codeMaker1}) was not contacted: ${JSON.stringify(noCopyOriginsAfter)}`);
+  const noCopyOther = noCopyOriginsAfter.filter((o) => o !== engage.pageOrigin && o !== engage.codeMaker1);
+  must(noCopyOther.length === 0, `in the no-copy world after one Allow, a second maker origin was contacted: ${JSON.stringify(noCopyOther)}`);
+});
+
 await finish({ checkFile: "tools/extension-leak-check.mjs", faults: [
   { statement: "leak-check", name: "one extension's module is fetched at load", expect: /before selection the page asked the maker origin: http:\/\/127\.0\.0\.1:\d+\/fixtures\/extension-host\/world\/box-maker\.wasm/,
     edits: [{ file: "web/wow-extension-mount.mjs", find: "    record.status = \"not-started\";\n    record.selectable = true;\n",
@@ -357,4 +482,7 @@ await finish({ checkFile: "tools/extension-leak-check.mjs", faults: [
   { statement: "world-leak", name: "an extension's model is fetched at load (from beside its module on the maker)", expect: /from load through a click on the card in the world the page asked another origin: http:\/\/127\.0\.0\.1:\d+\/__ue-leak\/model\.glb/,
     edits: [{ file: "web/wow-extension-mount.mjs", find: "    addMarks();\n",
       replace: "    addMarks();\n    for (const record of records) if (record.selectable) void fetchModule(new URL(\"model.glb\", record.validation.effective.module.url).href).catch(() => {});\n" }] },
+  { statement: "leak-check-engage", name: "a second maker is contacted after one Allow", expect: /after one Allow, a second maker origin was contacted/,
+    edits: [{ file: "web/wow-extension-mount.mjs", find: "    await applyGrant(record, [...new Set([...record.grant, token])]);",
+      replace: "    await applyGrant(record, [...new Set([...record.grant, token])]);\n    for (const other of withStatus(\"mounted\")) if (other !== record) void applyGrant(other, [...new Set([...other.grant, ...promptedTokens(other.validation.effective)])]);" }] },
 ] });

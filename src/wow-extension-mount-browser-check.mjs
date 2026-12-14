@@ -33,6 +33,8 @@ import { findBrowser } from "../tools/find-browser.mjs";
 import { startNetServer } from "./fixtures/extension-host/net-server.mjs";
 import { sleep, startServers, stopBrowser, stopServer } from "./fixtures/extension-host/check-server.mjs";
 import { carrierManifest, newCarrierKey } from "./fixtures/extension-host/carrier.mjs";
+import { UE_TEST_MODULES } from "./fixtures/extension-host/test-modules.mjs";
+import { integrityOf } from "../runtime/extension-host/extension-host.mjs";
 
 const { check, finish } = nodeChecks("wow-extension-mount-browser");
 const PORT = Number(process.env.OSL_UE_MOUNT_BROWSER_PORT) || 18351;
@@ -254,7 +256,7 @@ await run("manifest-extension-runs", async () => {
 });
 
 
-// ---- The consent dialog of a carrier extension: its "Signed by" line (subject and key fingerprint, as text) ----
+// ---- The consent dialog of a carrier extension: its "Signed by" line on the ? detail screen (subject and key fingerprint, as text) ----
 await run("manifest-signed-by", async () => {
   const expected = await (await fetch("/__ue-carrier/signed-by-expected.json", { cache: "no-store" })).json();
   const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -271,13 +273,15 @@ await run("manifest-signed-by", async () => {
   const record = found ? { status: found.status, stage: found.stage, error: found.error } : null;
   let dialog = null;
   for (const end = performance.now() + 6000; !dialog && performance.now() < end;) {
-    dialog = document.querySelector('[data-testid="ue-consent-dialog"][data-ue-extension^="signed-box#"]');
+    dialog = document.querySelector('[data-qd-prompt-card="true"][data-ue-extension^="signed-box#"]');
     if (!dialog) await sleep(50);
   }
-  const line = dialog ? [...dialog.querySelectorAll("div")].find((div) => /^Signed by: /.test(div.textContent)) : null;
+  const detailBtn = dialog && dialog.querySelector('[data-qd-detail-toggle="true"]');
+  if (detailBtn) detailBtn.click();
+  const line = dialog ? dialog.querySelector('[data-qd-signed-by="true"]') : null;
   const seen = line ? { text: line.textContent, elements: line.querySelectorAll("*").length, markup: line.querySelectorAll("i, b, img, script").length } : null;
-  const deny = dialog && dialog.querySelector('[data-ue-action="deny"]');
-  if (deny) deny.click();
+  const notNow = dialog && dialog.querySelector('[data-qd-not-now="true"]');
+  if (notNow) notNow.click();
   await result.unmount();
   assert(record && record.status === "mounted", "the carrier's extension did not run: " + JSON.stringify(record || "no record"));
   assert(dialog, "no consent dialog was shown for the carrier extension");
@@ -287,15 +291,12 @@ await run("manifest-signed-by", async () => {
   assert(seen.elements === 2 && seen.markup === 0, 'the "Signed by" line holds ' + seen.elements + " element(s), " + seen.markup + " from the subject's markup");
 });
 
-// ---- Step 5a: the consent prompt, network fetch, storage and pointer input, with the 5a test world ----
-//
-// Five mount passes of extension-world-5a.json, each a fresh mountWowExtensions with this page's localStorage, as a
-// reload would be: A answers every dialog with Deny, B allows with "Remember" on the fetcher, C is a reload, D is a
-// reload with another module.integrity for the fetcher, E withdraws the fetcher in the Extensions panel. The facts of
-// each pass are kept and the cases read them.
-const { renderExtensionsPanel, GRANT_PREFIX } = await import("/wow-extension-consent.mjs");
+// ---- Step 5a & QD-4 engage: first-use question, three states, network fetch, storage and pointer input ----
+const { renderExtensionsPanel } = await import("/wow-extension-consent.mjs");
+const { SHARING_STORAGE_PREFIX, buildWhoKnowsPanel } = await import("/wow-extension-sharing.mjs");
 const { attachExtensionPointer } = await import("/wow-extension-pointer.mjs");
 const WORLD_5A = "/fixtures/extension-host/world/extension-world-5a.json";
+const WORLD_ENGAGE = "/__ue-qd4/world-engage.json";
 const net = new URLSearchParams(location.search).get("net");
 const shots = new URLSearchParams(location.search).get("shots") === "1";
 const FETCH_TOKEN = "ue.network.fetch:" + net;
@@ -308,19 +309,29 @@ const shot = async (name) => {
   console.log("ue-mount-shot " + name);
   await waitFor(() => window.__ueShotTaken, 10000);
 };
-for (const key of Object.keys(localStorage)) if (key.startsWith("ue-grants:") || key.startsWith("ue-storage:")) localStorage.removeItem(key);
+const clearConsentStorage = () => {
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith("ue-grants:") || key.startsWith("ue-storage:") || key.startsWith(SHARING_STORAGE_PREFIX)) localStorage.removeItem(key);
+  }
+};
+clearConsentStorage();
 const world5a = await (await fetch(WORLD_5A, { cache: "no-store" })).json();
 const world5aUrl = new URL(WORLD_5A, location.href).href;
+const worldEngage = await (await fetch(WORLD_ENGAGE, { cache: "no-store" })).json();
+const worldEngageUrl = new URL(WORLD_ENGAGE, location.href).href;
 const facts = {};
 const failures = {};
 const note = (id, error) => { if (!failures[id]) failures[id] = oneLine(error); };
 
-async function mountPass(world) {
+async function mountPass(world, { url = world5aUrl, select = true, now = undefined } = {}) {
   const scene = buildWowScene(world, THREE, { source: "ue-mount-check-5a", width: 480, height: 320 });
   learn(scene);
   view = scene;
-  const result = await mountWowExtensions(scene.extension_nodes, THREE, { loadExtension: wrapped, worldUrl: world5aUrl, pageOrigin: location.origin, loadGltf, fetch: countingFetch, document, storage: localStorage });
-  await selectAll(result);
+  const result = await mountWowExtensions(scene.extension_nodes, THREE, {
+    loadExtension: wrapped, worldUrl: url, pageOrigin: location.origin, loadGltf, fetch: countingFetch, document, storage: localStorage,
+    ...(now ? { now } : {}),
+  });
+  if (select) await selectAll(result);
   const pointer = renderer ? attachExtensionPointer({ THREE, camera: scene.camera, scene: scene.scene, canvas: renderer.domElement, mounted: result }) : null;
   return {
     scene, mounted: result, pointer,
@@ -329,19 +340,29 @@ async function mountPass(world) {
     async end() { if (pointer) pointer.dispose(); await result.unmount(); },
   };
 }
-const dialogs = () => [...document.querySelectorAll('[data-testid="ue-consent-dialog"]')];
+const dialogs = () => [...document.querySelectorAll('[data-qd-prompt-card="true"], [data-testid="ue-consent-dialog"]')];
 const labelOf = (dialog) => String(dialog.getAttribute("data-ue-extension") || "").replace(/#\\d+$/, "");
-const inspect = (dialog) => ({
-  rows: [...dialog.querySelectorAll("[data-ue-token]")].map((row) => ({
-    token: row.getAttribute("data-ue-token"),
-    tokenText: (row.querySelector(".ue-consent-token") || {}).textContent,
-    purpose: (row.querySelector(".ue-consent-purpose") || {}).textContent,
-  })),
-  elements: dialog.querySelectorAll("img, script, iframe, svg").length,
-  text: dialog.textContent,
-});
-// Answers the dialogs as they come, one at a time, until each label in plan was seen or none shows for quietMs.
-// plan[label](dialog) returns "allow", "allow-remember", "deny" or "close".
+const inspect = (dialog) => {
+  const detailBtn = dialog.querySelector('[data-qd-detail-toggle="true"]');
+  const detailBox = dialog.querySelector('[data-qd-detail-screen="true"]');
+  const wasHidden = detailBox ? detailBox.hidden : true;
+  if (detailBtn && detailBox && detailBox.hidden) detailBtn.click();
+  const info = {
+    isQdCard: dialog.getAttribute("data-qd-prompt-card") === "true",
+    capability: dialog.getAttribute("data-qd-capability") || "",
+    question: (dialog.querySelector('[data-qd-question="true"]') || {}).textContent || "",
+    questionChildren: dialog.querySelector('[data-qd-question="true"]') ? dialog.querySelector('[data-qd-question="true"]').querySelectorAll("*").length : 0,
+    purpose: (dialog.querySelector('[data-qd-purpose="true"]') || {}).textContent || "",
+    showsAddress: detailBox ? detailBox.getAttribute("data-shows-address") : null,
+    buttons: [...dialog.querySelectorAll('[data-qd-allow="true"], [data-qd-not-now="true"], [data-qd-detail-toggle="true"]')].map((b) => b.textContent),
+    elements: dialog.querySelectorAll("img, script, iframe, svg").length,
+    text: dialog.textContent,
+  };
+  if (detailBtn && detailBox && wasHidden && !detailBox.hidden) detailBtn.click();
+  return info;
+};
+// Answers the QD-4 first-use dialogs as they come, one at a time.
+// plan[label](dialog) returns "allow", "always", "always:1d", "never", "not-now", or "escape".
 async function answerDialogs(plan, quietMs) {
   const seen = {};
   const wanted = Object.keys(plan);
@@ -351,10 +372,32 @@ async function answerDialogs(plan, quietMs) {
     dialog.__ueAnswered = true;
     const label = labelOf(dialog);
     seen[label] = inspect(dialog);
-    const choose = plan[label] || (() => "deny");
+    const choose = plan[label] || (() => "not-now");
     const action = await choose(dialog);
-    if (action === "allow-remember") dialog.querySelector("[data-ue-remember]").checked = true;
-    dialog.querySelector('[data-ue-action="' + (action === "allow-remember" ? "allow" : action) + '"]').click();
+    if (action === "escape") {
+      dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    } else if (action === "always" || action.startsWith("always:")) {
+      const detailBtn = dialog.querySelector('[data-qd-detail-toggle="true"]');
+      const detailBox = dialog.querySelector('[data-qd-detail-screen="true"]');
+      if (detailBtn && detailBox && detailBox.hidden) detailBtn.click();
+      const preset = action.includes(":") ? action.split(":")[1] : "30d";
+      const sel = dialog.querySelector('[data-qd-preset-select="true"]');
+      if (sel) { sel.value = preset; sel.dispatchEvent(new Event("change", { bubbles: true })); }
+      const btn = dialog.querySelector('[data-qd-always="true"]');
+      if (btn) btn.click();
+    } else if (action === "never") {
+      const detailBtn = dialog.querySelector('[data-qd-detail-toggle="true"]');
+      const detailBox = dialog.querySelector('[data-qd-detail-screen="true"]');
+      if (detailBtn && detailBox && detailBox.hidden) detailBtn.click();
+      const btn = dialog.querySelector('[data-qd-never="true"]');
+      if (btn) btn.click();
+    } else if (action === "allow") {
+      const btn = dialog.querySelector('[data-qd-allow="true"]') || dialog.querySelector('[data-ue-action="allow"]');
+      if (btn) btn.click();
+    } else {
+      const btn = dialog.querySelector('[data-qd-not-now="true"]') || dialog.querySelector('[data-ue-action="deny"]');
+      if (btn) btn.click();
+    }
     if (wanted.every((name) => seen[name])) { await sleep(150); if (!dialogs().some((item) => !item.__ueAnswered)) break; }
   }
   return seen;
@@ -376,12 +419,12 @@ async function clickNode(pass, label) {
   canvas.dispatchEvent(new PointerEvent("pointerdown", init));
   canvas.dispatchEvent(new PointerEvent("pointerup", init));
   canvas.dispatchEvent(new MouseEvent("click", init));
-  await sleep(500);
+  await sleep(300);
   return [x, y];
 }
 const otherPointerEvents = (pass) => ["fetcher", "storage-user"].flatMap((label) => pointerEvents(pass.extension(label)).map(() => label));
 
-// Pass A: every dialog is answered with Deny (the storage user's with the close button).
+// Pass A: fetcher and storage-user ask at first use; pointer-listener asks only when its node is clicked!
 try {
   await netReset();
   const A = await mountPass(world5a);
@@ -391,13 +434,13 @@ try {
       await waitFor(() => fetchLines(A.extension("fetcher")).includes("fetch -2"), 3000);
       facts.A.fetchWhileOpen = fetchLines(A.extension("fetcher"));
       await shot("consent-dialog-fetcher");
-      return "deny";
+      return "not-now";
     },
-    "storage-user": () => "close",
-    "pointer-listener": () => "deny",
-  });
+    "storage-user": () => "escape",
+  }, 1500);
   facts.A.seen = seen;
-  await sleep(1500);
+  facts.A.pointerAskedAtStart = !!seen["pointer-listener"];
+  await sleep(1200);
   facts.A.fetchAfterDeny = fetchLines(A.extension("fetcher"));
   facts.A.resultsAfterDeny = fetchResults(A.extension("fetcher")).length;
   facts.A.netAfterDeny = (await netSeen()).length;
@@ -405,35 +448,41 @@ try {
   try {
     facts.A.clickedAt = await clickNode(A, "pointer-listener");
     facts.A.pointerWithoutGrant = pointerEvents(A.extension("pointer-listener")).map((item) => item.event.event);
+    const pSeen = await answerDialogs({ "pointer-listener": () => "not-now" }, 2000);
+    facts.A.pointerAskedOnClick = !!pSeen["pointer-listener"];
   } catch (error) { note("ext-pointer-events", error); }
   await A.end();
 } catch (error) { for (const id of ["ext-consent-prompt", "ext-consent-text-safe", "ext-pointer-events"]) note(id, error); }
 
-// Pass B: the fetcher is allowed with "Remember", the other two for this page session.
+// Pass B: fetcher is set to Always (30d), storage-user is Allow (this visit), pointer-listener asks on click -> Allow -> second click arrives.
 try {
   await netReset();
   const B = await mountPass(world5a);
   facts.B = {};
-  facts.B.seen = await answerDialogs({ fetcher: () => "allow-remember", "storage-user": () => "allow", "pointer-listener": () => "allow" });
+  facts.B.seen = await answerDialogs({ fetcher: () => "always", "storage-user": () => "allow" }, 2000);
   const fetcher = B.extension("fetcher");
   facts.B.okResult = await waitFor(() => fetchResults(fetcher).find((item) => item.event.status === 200 && !item.event.error), 6000);
   facts.B.okResult = facts.B.okResult ? facts.B.okResult.event : null;
   facts.B.fetchLines = fetchLines(fetcher);
   try {
     await clickNode(B, "pointer-listener");
+    const pSeen = await answerDialogs({ "pointer-listener": () => "allow" }, 2000);
+    facts.B.pointerAsked = !!pSeen["pointer-listener"];
+    await clickNode(B, "pointer-listener");
     facts.B.pointer = pointerEvents(B.extension("pointer-listener")).map((item) => ({ attachment: item.attachment, event: item.event.event, node: item.event.node, point: item.event.point }));
     facts.B.pointerAttachment = B.record("pointer-listener").attachment.index;
     facts.B.others = otherPointerEvents(B);
   } catch (error) { note("ext-pointer-events", error); }
-  facts.B.record = localStorage.getItem(GRANT_PREFIX + B.record("fetcher").placement_key);
+  facts.B.storedWorld = localStorage.getItem(SHARING_STORAGE_PREFIX + world5aUrl);
+  facts.B.fetcherKey = B.record("fetcher").qd_placement_key;
   await B.end();
 } catch (error) { for (const id of ["ext-consent-prompt", "ext-consent-remembered", "ext-pointer-events"]) note(id, error); }
 
-// Pass C: a reload. The fetcher's grant was remembered: no dialog, and its fetch goes through.
+// Pass C: a reload. The fetcher's Always (30d) grant was kept: no dialog, and its fetch goes through.
 try {
   await netReset();
   const C = await mountPass(world5a);
-  facts.C = { seen: await answerDialogs({ "storage-user": () => "deny", "pointer-listener": () => "deny" }, 2500) };
+  facts.C = { seen: await answerDialogs({ "storage-user": () => "not-now" }, 1500) };
   const result = await waitFor(() => fetchResults(C.extension("fetcher")).find((item) => item.event.status === 200 && !item.event.error), 6000);
   facts.C.ok = !!result;
   facts.C.fetchLines = fetchLines(C.extension("fetcher"));
@@ -454,15 +503,15 @@ try {
   declaration.module.url = "data:application/wasm;base64," + btoa(binary);
   declaration.module.integrity = "sha256-" + btoa(hash);
   const D = await mountPass(world);
-  facts.D = { status: D.record("fetcher").status, seen: await answerDialogs({ fetcher: () => "deny" }, 4000) };
+  facts.D = { status: D.record("fetcher").status, seen: await answerDialogs({ fetcher: () => "not-now", "storage-user": () => "not-now" }, 3000) };
   await D.end();
 } catch (error) { note("ext-consent-remembered", error); }
 
-// Pass E: a reload; the fetcher runs with its remembered grant, and Withdraw in the Extensions panel takes it back.
+// Pass E: a reload; the fetcher runs with its Always grant, and Withdraw in the Extensions panel takes it back.
 try {
   await netReset();
   const E = await mountPass(world5a);
-  facts.E = { seen: await answerDialogs({ "storage-user": () => "deny", "pointer-listener": () => "deny" }, 2500) };
+  facts.E = { seen: await answerDialogs({ "storage-user": () => "not-now" }, 1500) };
   const fetcher = E.extension("fetcher");
   const inFlight = await waitFor(async () => (await netSeen()).some((record) => record.path === "/slow" && !record.completed && !record.aborted), 4000);
   facts.E.inFlight = !!inFlight;
@@ -485,70 +534,228 @@ try {
   facts.E.after = fetchLines(fetcher).slice(before);
   facts.E.resultsAfter = fetchResults(fetcher).length - resultsAt;
   facts.E.slow = (await netSeen()).filter((record) => record.path === "/slow");
-  const stored = localStorage.getItem(GRANT_PREFIX + E.record("fetcher").placement_key);
-  facts.E.record = stored ? JSON.parse(stored) : null;
+  facts.E.storedAfter = localStorage.getItem(SHARING_STORAGE_PREFIX + world5aUrl);
+  facts.E.fetcherKey = E.record("fetcher").qd_placement_key;
   panel.close();
   await E.end();
 } catch (error) { note("ext-consent-withdraw", error); }
 
 const mustFacts = (id, ...names) => { if (failures[id]) throw new Error(failures[id]); for (const name of names) assert(facts[name], "pass " + name + " did not run"); };
-const rowOf = (seen, token) => seen && seen.rows.find((row) => row.token === token);
 
 await run("ext-consent-prompt", async () => {
   mustFacts("ext-consent-prompt", "A", "B");
   const dialog = facts.A.seen && facts.A.seen.fetcher;
-  assert(dialog, "no consent dialog was shown for the fetcher (" + JSON.stringify(Object.keys(facts.A.seen || {})) + ")");
-  const row = rowOf(dialog, FETCH_TOKEN);
+  assert(dialog && dialog.isQdCard, "no QD-4 question was shown for the fetcher (" + JSON.stringify(Object.keys(facts.A.seen || {})) + ")");
   const purpose = world5a.nodes.find((node) => node.label === "fetcher").webofworlds_extension.universal_extensions[0].purposes[FETCH_TOKEN];
-  assert(row && row.tokenText === FETCH_TOKEN, "the fetcher's dialog does not list " + FETCH_TOKEN + ": " + JSON.stringify(dialog.rows));
-  assert(row.purpose === purpose, "the fetcher's dialog shows the purpose " + JSON.stringify(row.purpose));
+  assert(dialog.question === "Fetcher will know someone is here.", "the fetcher's question is " + JSON.stringify(dialog.question));
+  assert(dialog.purpose === purpose, "the fetcher's detail shows the purpose " + JSON.stringify(dialog.purpose));
   assert((facts.A.fetchWhileOpen || []).includes("fetch -2"), "while the dialog was open the fetch returned " + JSON.stringify(facts.A.fetchWhileOpen));
-  assert(facts.A.fetchAfterDeny.length > 0 && facts.A.fetchAfterDeny.every((line) => line === "fetch -2"), "after Deny the fetches returned " + JSON.stringify(facts.A.fetchAfterDeny));
-  assert(facts.A.resultsAfterDeny === 0 && facts.A.netAfterDeny === 0, "after Deny " + facts.A.resultsAfterDeny + " fetch results arrived and the test server saw " + facts.A.netAfterDeny + " requests");
-  assert(facts.B.seen && facts.B.seen.fetcher, "no consent dialog was shown for the fetcher in pass B");
+  assert(facts.A.fetchAfterDeny.length > 0 && facts.A.fetchAfterDeny.every((line) => line === "fetch -2"), "after Not now the fetches returned " + JSON.stringify(facts.A.fetchAfterDeny));
+  assert(facts.A.resultsAfterDeny === 0 && facts.A.netAfterDeny === 0, "after Not now " + facts.A.resultsAfterDeny + " fetch results arrived and the test server saw " + facts.A.netAfterDeny + " requests");
+  assert(facts.B.seen && facts.B.seen.fetcher, "no QD-4 question was shown for the fetcher in pass B");
   assert(facts.B.okResult && facts.B.okResult.status === 200 && facts.B.okResult.body === "slow", "after Allow the fetch did not succeed: " + JSON.stringify(facts.B.okResult) + " " + JSON.stringify(facts.B.fetchLines));
 });
 
 await run("ext-consent-text-safe", async () => {
   mustFacts("ext-consent-text-safe", "A");
   const dialog = facts.A.seen && facts.A.seen["storage-user"];
-  assert(dialog, "no consent dialog was shown for the storage user");
+  assert(dialog && dialog.isQdCard, "no QD-4 question was shown for the storage user");
   const declared = world5a.nodes.find((node) => node.label === "storage-user").webofworlds_extension.universal_extensions[0].purposes["ue.storage.local"];
-  const row = rowOf(dialog, "ue.storage.local");
-  assert(row && row.purpose === declared, "the purpose does not show as its text: " + JSON.stringify(row && row.purpose));
+  assert(dialog.purpose === declared, "the purpose does not show as its text: " + JSON.stringify(dialog.purpose));
   assert(dialog.elements === 0, "the purpose made " + dialog.elements + " element(s) in the dialog");
   assert(facts.A.scriptRan === undefined, "the purpose's markup ran a script");
 });
 
 await run("ext-consent-remembered", async () => {
   mustFacts("ext-consent-remembered", "B", "C", "D");
-  const record = facts.B.record ? JSON.parse(facts.B.record) : null;
-  assert(record && record.tokens.includes(FETCH_TOKEN) && record.expiresAt - record.grantedAt === 30 * 24 * 3600 * 1000, "the remembered grant record is " + facts.B.record);
+  const storedMap = facts.B.storedWorld ? JSON.parse(facts.B.storedWorld) : null;
+  const record = storedMap && storedMap[facts.B.fetcherKey + "::" + FETCH_TOKEN];
+  assert(record && record.decision === "share" && record.expiresAt - record.grantedAt === 30 * 24 * 3600 * 1000, "the remembered sharing record is " + JSON.stringify(record));
   assert(!(facts.C.seen && facts.C.seen.fetcher), "the reload showed the fetcher's dialog again");
   assert(facts.C.ok, "after the reload the fetch did not go through: " + JSON.stringify(facts.C.fetchLines));
   assert(facts.D.status === "mounted", "the fetcher with the changed module.integrity did not run: " + facts.D.status);
-  assert(facts.D.seen && facts.D.seen.fetcher && rowOf(facts.D.seen.fetcher, FETCH_TOKEN), "a changed module.integrity did not show the dialog again");
+  assert(facts.D.seen && facts.D.seen.fetcher && facts.D.seen.fetcher.capability === FETCH_TOKEN, "a changed module.integrity did not show the dialog again");
 });
 
 await run("ext-consent-withdraw", async () => {
   mustFacts("ext-consent-withdraw", "E");
-  assert(!(facts.E.seen && facts.E.seen.fetcher), "pass E showed the fetcher's dialog; its grant was not remembered");
+  assert(!(facts.E.seen && facts.E.seen.fetcher), "pass E showed the fetcher's dialog; its Always grant was not remembered");
   assert(facts.E.inFlight, "no request of the fetcher was in flight before Withdraw");
   assert(facts.E.panelRows.length === 3, "the Extensions panel lists " + facts.E.panelRows.length + " extensions");
   assert(facts.E.after.length > 0 && facts.E.after.every((line) => line === "fetch -2"), "after Withdraw the fetches returned " + JSON.stringify(facts.E.after) + "; Withdraw took effect only on reload");
   assert(facts.E.slow.some((record) => record.aborted), "Withdraw did not abort the request in flight: " + JSON.stringify(facts.E.slow));
   assert(facts.E.resultsAfter === 0, facts.E.resultsAfter + " fetch results reached the fetcher after Withdraw");
-  assert(facts.E.record && typeof facts.E.record.withdrawnAt === "number", "the grant record has no withdrawnAt: " + JSON.stringify(facts.E.record));
+  const afterMap = facts.E.storedAfter ? JSON.parse(facts.E.storedAfter) : {};
+  assert(!afterMap[facts.E.fetcherKey + "::" + FETCH_TOKEN], "the Always grant was still stored after Withdraw: " + JSON.stringify(afterMap));
 });
 
 await run("ext-pointer-events", async () => {
   mustFacts("ext-pointer-events", "A", "B");
-  assert(facts.A.seen && facts.A.seen["pointer-listener"], "no consent dialog was shown for the pointer listener");
+  assert(!facts.A.pointerAskedAtStart, "pointer-listener asked at start instead of on first click");
   assert(Array.isArray(facts.A.pointerWithoutGrant) && facts.A.pointerWithoutGrant.length === 0, "without ue.input.pointer the listener got pointer events: " + JSON.stringify(facts.A.pointerWithoutGrant));
+  assert(facts.A.pointerAskedOnClick, "no first-use question was shown when pointer-listener's node was clicked");
+  assert(facts.B.pointerAsked, "no first-use question for pointer-listener in pass B");
   const clicks = (facts.B.pointer || []).filter((item) => item.event === "click");
   assert(clicks.length === 1, "the click on the listener's node reached it " + clicks.length + " time(s): " + JSON.stringify(facts.B.pointer));
   assert(clicks[0].attachment === facts.B.pointerAttachment && typeof clicks[0].node === "number" && Array.isArray(clicks[0].point) && clicks[0].point.length === 3, "the click event is " + JSON.stringify(clicks[0]));
   assert(facts.B.others.length === 0, "pointer events reached other extensions: " + JSON.stringify(facts.B.others));
+});
+
+// ---- QD-4 engage checks 1 to 5: first use, plain text with no address, this visit, always until, never ----
+let firstUseInspect = null;
+await run("engage-at-first-use", async () => {
+  clearConsentStorage();
+  await netReset();
+  const pass = await mountPass(worldEngage, { url: worldEngageUrl, select: false });
+  try {
+    const rec = pass.record("timer-fetcher");
+    await pass.mounted.select(rec);
+    assert(rec.status === "mounted", "timer-fetcher did not start: " + rec.status + " " + rec.error);
+    await sleep(150);
+    assert(dialogs().length === 0, "the question showed at start before the timer fetched");
+    const dialog = await waitFor(() => dialogs()[0], 2500);
+    assert(dialog, "no question showed when timer-fetcher made its first fetch");
+    firstUseInspect = inspect(dialog);
+    // QD-3A2 keyboard check on the question card: focus ring visible + Escape acts as Not now.
+    const allowBtn = dialog.querySelector('[data-qd-allow="true"]');
+    const detailBtn = dialog.querySelector('[data-qd-detail-toggle="true"]');
+    assert(allowBtn && detailBtn, "missing Allow or ? button on question");
+    detailBtn.focus();
+    const detailFocusOutline = getComputedStyle(detailBtn).outlineStyle;
+    assert(detailFocusOutline && detailFocusOutline !== "none", "the ? button has no visible focus mark: " + detailFocusOutline);
+    dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await sleep(100);
+    assert(dialogs().length === 0, "Escape did not dismiss the question as Not now");
+    await sleep(800);
+    assert(dialogs().length === 0, "after Not now the question asked again in the same visit");
+    assert((await netSeen()).length === 0, "after Escape (Not now) a request still reached the test server");
+  } finally {
+    await pass.end();
+  }
+});
+
+await run("engage-text", async () => {
+  assert(firstUseInspect && firstUseInspect.isQdCard, "no QD-4 question was inspected in engage-at-first-use");
+  assert(firstUseInspect.question === "Gate 12 Coffee will know someone is here.", "the question sentence is " + JSON.stringify(firstUseInspect.question));
+  assert(firstUseInspect.questionChildren === 0, "the question heading is not plain text");
+  assert(firstUseInspect.buttons.includes("Allow") && firstUseInspect.buttons.includes("Not now") && firstUseInspect.buttons.includes("?"), "buttons are " + JSON.stringify(firstUseInspect.buttons));
+  assert(firstUseInspect.showsAddress === "false", "detail screen showsAddress is " + JSON.stringify(firstUseInspect.showsAddress));
+  assert(!/https?:\\/\\//i.test(firstUseInspect.text), "the question or detail screen leaked a URL scheme: " + JSON.stringify(firstUseInspect.text));
+  const netHost = new URL(net).hostname;
+  assert(!firstUseInspect.text.includes(netHost) && !firstUseInspect.text.includes("ue.network.fetch:"), "the question or detail screen leaked the address or raw token: " + JSON.stringify(firstUseInspect.text));
+});
+
+await run("engage-this-visit", async () => {
+  clearConsentStorage();
+  await netReset();
+  const p1 = await mountPass(worldEngage, { url: worldEngageUrl });
+  try {
+    const seen1 = await answerDialogs({ "timer-fetcher": () => "allow" }, 3000);
+    assert(seen1["timer-fetcher"], "pass 1 showed no question for timer-fetcher");
+    const ok1 = await waitFor(() => fetchResults(p1.extension("timer-fetcher")).find((item) => item.event.status === 200 && !item.event.error), 5000);
+    assert(ok1, "after Allow the fetch did not go through");
+  } finally {
+    await p1.end();
+  }
+  // A new page session MUST ask again because Allow is for this visit only.
+  await netReset();
+  const p2 = await mountPass(worldEngage, { url: worldEngageUrl });
+  try {
+    const dialog2 = await waitFor(() => dialogs().find((item) => labelOf(item) === "timer-fetcher"), 2500);
+    assert(dialog2, "the Allow answer was kept across page sessions instead of asking again");
+    assert((await netSeen()).length === 0, "the next visit contacted the maker before asking again");
+    const notNow = dialog2.querySelector('[data-qd-not-now="true"]');
+    assert(notNow, "the next visit did not offer Not now for timer-fetcher");
+    notNow.click();
+    await sleep(800);
+    assert((await netSeen()).length === 0, "the next visit reused Allow after Not now");
+  } finally {
+    await p2.end();
+  }
+});
+
+await run("engage-always-until", async () => {
+  clearConsentStorage();
+  await netReset();
+  let fakeNow = Date.now();
+  const clock = () => fakeNow;
+  const p1 = await mountPass(worldEngage, { url: worldEngageUrl, now: clock });
+  try {
+    const seen1 = await answerDialogs({ "timer-fetcher": () => "always:1d" }, 3000);
+    assert(seen1["timer-fetcher"], "pass 1 showed no question for timer-fetcher");
+    const ok1 = await waitFor(() => fetchResults(p1.extension("timer-fetcher")).find((item) => item.event.status === 200 && !item.event.error), 5000);
+    assert(ok1, "after Always (1 day) the fetch did not succeed");
+  } finally {
+    await p1.end();
+  }
+  // Before 1 day passes: kept across sessions with no question.
+  const p2 = await mountPass(worldEngage, { url: worldEngageUrl, now: clock });
+  try {
+    const ok2 = await waitFor(() => fetchResults(p2.extension("timer-fetcher")).find((item) => item.event.status === 200 && !item.event.error), 5000);
+    assert(ok2, "within 1 day the Always grant did not let the fetch through");
+    assert(dialogs().length === 0, "within 1 day a second session asked again");
+  } finally {
+    await p2.end();
+  }
+  // Move the clock past 1 day: asks again!
+  fakeNow += 24 * 60 * 60 * 1000 + 5000;
+  const p3 = await mountPass(worldEngage, { url: worldEngageUrl, now: clock });
+  try {
+    const dialog3 = await waitFor(() => dialogs()[0], 2500);
+    assert(dialog3, "after the 1 day end date elapsed the extension did not ask again (no end date applied)");
+    const notNow = dialog3.querySelector('[data-qd-not-now="true"]');
+    if (notNow) notNow.click();
+  } finally {
+    await p3.end();
+  }
+});
+
+await run("engage-never", async () => {
+  clearConsentStorage();
+  await netReset();
+  const p1 = await mountPass(worldEngage, { url: worldEngageUrl });
+  try {
+    const seen1 = await answerDialogs({ "timer-fetcher": () => "never" }, 3000);
+    assert(seen1["timer-fetcher"], "pass 1 showed no question for timer-fetcher");
+    await sleep(900);
+    assert((await netSeen()).length === 0, "after Never in this world a request reached the test server");
+  } finally {
+    await p1.end();
+  }
+  // Reload: Never in this world shows NO question, refuses the call, and can be changed on the Who knows page.
+  const p2 = await mountPass(worldEngage, { url: worldEngageUrl });
+  try {
+    await waitFor(() => fetchLines(p2.extension("timer-fetcher")).includes("fetch -2"), 2500);
+    await sleep(300);
+    assert(dialogs().length === 0, "after reload Never in this world was forgotten and showed a question");
+    assert((await netSeen()).length === 0, "after reload Never in this world allowed a request");
+    const wk = buildWhoKnowsPanel(document, {
+      worldUrl: worldEngageUrl,
+      sharingStore: p2.mounted.sharingStore,
+      activeRecords: p2.mounted.whoKnowsEntries ? p2.mounted.whoKnowsEntries() : [],
+      savedChoices: p2.mounted.savedChoices ? p2.mounted.savedChoices() : [],
+      onChangeChoice: (rec, decision, preset) => p2.mounted.setChoice({ ...rec, decision, preset }),
+      onForgetWorld: () => p2.mounted.forgetWorld(),
+    });
+    document.body.append(wk.element);
+    const select = wk.element.querySelector('[data-qd-choice-select="true"]');
+    assert(select && select.value === "deny", "the Who knows page did not list the Never choice: " + (select && select.value));
+    select.value = "ask";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    wk.element.remove();
+  } finally {
+    await p2.end();
+  }
+  // Reload after changing Never back to Ask every time: asks again!
+  const p3 = await mountPass(worldEngage, { url: worldEngageUrl });
+  try {
+    const dialog3 = await waitFor(() => dialogs()[0], 2500);
+    assert(dialog3, "after changing Never to Ask on Who knows, reload did not ask again");
+    const notNow = dialog3.querySelector('[data-qd-not-now="true"]');
+    if (notNow) notNow.click();
+  } finally {
+    await p3.end();
+  }
 });
 
 // ---- Panels (ue:host@0.3.0): the panel test world, with this page's document ----
@@ -772,11 +979,38 @@ const SIGNED_BY_KEY = newCarrierKey();
 const SIGNED_BY_SUBJECT = "urn:osl:check:world-node:signed-by<i>x</i>";
 const SIGNED_BY_CARRIER = carrierManifest({
   key: SIGNED_BY_KEY, subject: SIGNED_BY_SUBJECT,
-  module: { url: "/fixtures/extension-host/world/box-maker.wasm", integrity: "sha256-J+MEtqq8G4EwEbY5a6uiiQeUFTAXd9T4aSX6AiMsHqk=", binding: "ue-core/0" },
+  module: { url: "/fixtures/extension-host/world/storage-user.wasm", integrity: "sha256-TX9uK+tiLOEoCoJMP+b1qDjK7TmKBg5iYe4FhhJQ+bI=", binding: "ue-core/0" },
   attach: { kind: "world-node", anchor: "1" },
-  requests: [{ capability: "ue.scene.nodes", purpose: "draw the box" }, { capability: "ue.input.pointer", purpose: "react to a click" }],
+  requests: [{ capability: "ue.console.log", purpose: "log" }, { capability: "ue.storage.local", purpose: "keep signed notes" }],
 });
 const SIGNED_BY_FINGERPRINT = createHash("sha256").update(SIGNED_BY_KEY.publicKey.export({ type: "spki", format: "der" })).digest("hex").slice(0, 16).match(/.{4}/g).join(" ");
+
+const TIMER_FETCHER_BYTES = UE_TEST_MODULES.ueTimerFetcher({ every: 600 });
+const TIMER_FETCHER_INTEGRITY = await integrityOf(TIMER_FETCHER_BYTES);
+const engageWorld = (netOrigin) => ({
+  spatialID: "extension-qd4-engage-world",
+  title: "Extension QD-4 engage world",
+  root: 0,
+  nodes: [
+    { id: 0, label: "extension-qd4-engage-world", children: [1], localTransform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
+    {
+      id: 1, parent: 0, label: "timer-fetcher", children: [],
+      localTransform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -2, 1],
+      webofworlds_extension: {
+        universal_extensions: [{
+          module: { url: "/__ue-qd4/timer-fetcher.wasm", integrity: TIMER_FETCHER_INTEGRITY, binding: "ue-core/0" },
+          interface: "ue:host@0.2.0",
+          attach: { kind: "world-node" },
+          requests: ["ue.console.log", "ue.data.read", "ue.clock.timer", `ue.network.fetch:${netOrigin}`],
+          purposes: { [`ue.network.fetch:${netOrigin}`]: "Fetch today's coffee wait time." },
+          limits: {},
+          data: { fetch: { url: `${netOrigin}/slow`, method: "GET", headers: [], body: null } },
+          glance: { line1: "Gate 12 Coffee", line2: "Live menu", icon: "food", action: "Open" },
+        }],
+      },
+    },
+  ],
+});
 
 /** The static server (fixtures/extension-host/check-server.mjs), with this check's page. */
 const startCheckServers = (netOrigin) => startServers({ port: PORT, netOrigin, pages: {
@@ -785,6 +1019,8 @@ const startCheckServers = (netOrigin) => startServers({ port: PORT, netOrigin, p
   "/__ue-carrier/box-carrier.json": { type: ".json", body: JSON.stringify(BOX_CARRIER) },
   "/__ue-carrier/signed-by-carrier.json": { type: ".json", body: JSON.stringify(SIGNED_BY_CARRIER) },
   "/__ue-carrier/signed-by-expected.json": { type: ".json", body: JSON.stringify({ subject: SIGNED_BY_SUBJECT, fingerprint: SIGNED_BY_FINGERPRINT }) },
+  "/__ue-qd4/timer-fetcher.wasm": { type: ".wasm", body: TIMER_FETCHER_BYTES },
+  "/__ue-qd4/world-engage.json": { type: ".json", body: JSON.stringify(engageWorld(netOrigin)) },
 } });
 
 /** Runs the page once. Resolves { results: Map(id -> { id, ok, detail }), problem }, never rejects. */
@@ -852,11 +1088,16 @@ const CASES = [
   ["ext-transform-follows", "A node-set-transform from an extension moves its object"],
   ["ext-world-survives", "runaway is ended by the watchdog and shown as failed at init; the other nodes render and the page draws frames"],
   ["ext-unmount-clean", "After unmount() no extension worker is alive and no ue-node: object remains"],
-  ["ext-consent-prompt", "The fetcher's dialog lists ue.network.fetch:<test origin> with its purpose; Deny leaves its fetch at -2, Allow lets it succeed"],
-  ["ext-consent-text-safe", "A purpose holding <img src=x onerror=...> shows as text: no element is made and nothing runs"],
-  ["ext-consent-remembered", "With Remember checked a reload grants without a dialog; a changed module.integrity shows the dialog again"],
-  ["ext-consent-withdraw", "Withdraw in the Extensions panel makes the next fetch return -2, aborts the request in flight and writes withdrawnAt"],
-  ["ext-pointer-events", "Clicking the pointer listener's node sends click to that extension only; without ue.input.pointer no event arrives"],
+  ["ext-consent-prompt", "The fetcher's first-use question shows its plain sentence and purpose behind ?; Not now leaves its fetch at -2, Allow lets it succeed"],
+  ["ext-consent-text-safe", "A purpose holding <img src=x onerror=...> shows as text on the ? detail screen: no element is made and nothing runs"],
+  ["ext-consent-remembered", "With Always (30 days) a reload grants without a question; a changed module.integrity asks again"],
+  ["ext-consent-withdraw", "Withdraw in the Extensions panel makes the next fetch return -2, aborts the request in flight and removes the saved choice"],
+  ["ext-pointer-events", "Clicking the pointer listener's node triggers its first-use question; after Allow a click reaches that extension only; without grant no event arrives"],
+  ["engage-at-first-use", "An extension that fetches on a timer shows no question at start and one question at its first fetch, with keyboard focus and Escape as Not now"],
+  ["engage-text", "The question holds the extension's label and the plain sentence, and holds no address (no scheme, no host name)"],
+  ["engage-this-visit", "Allow lets the fetch through for this visit; a new page session asks again"],
+  ["engage-always-until", "Always with a 1 day end date is kept across page sessions, and asks again after the date"],
+  ["engage-never", "Never in this world shows no question on reload, refuses the call, and can be changed on the Who knows page"],
   ["panel-card-shown", "After its glance is selected, coffee-stand's card shows at 320 by 200 inside the host frame with its text and label; nothing shows before"],
   ["world-glance-mark", "With a Scene, each glance has one entity in the extensions layer, recorded as entity-added, attached to its node, facing the viewer, selectable, its picture holding the glance's two lines"],
   ["world-glance-select", "A select on a glance mark starts that extension and no other; a pick that is not a select starts nothing and fetches nothing"],
@@ -880,6 +1121,7 @@ const ENTITIES = "web/wow-extension-world-entities.mjs";
 const WORLD_PANEL = "web/wow-extension-world-panel.mjs";
 const HOST = "runtime/extension-host/extension-host.mjs";
 const CONSENT = "web/wow-extension-consent.mjs";
+const SHARING = "web/wow-extension-sharing.mjs";
 await finish({ checkFile: "src/wow-extension-mount-browser-check.mjs", faults: [
   { statement: "ext-mount-rp1", name: "skip the RP1 binding entry in the mount", expect: /no ue-node:Stool/,
     edits: [{ file: MOUNT, find: "  \"rp1-sneeze-call\": RP1_NODES,\n", replace: "" }] },
@@ -891,8 +1133,8 @@ await finish({ checkFile: "src/wow-extension-mount-browser-check.mjs", faults: [
     edits: [{ file: MOUNT, find: "    if (worldOrigin !== pageOrigin) return refuse(record, \"origin\",", replace: "    if (false) return refuse(record, \"origin\"," }] },
   { statement: "manifest-extension-runs", name: "the mount ignores universal_extension_manifests", expect: /the carrier's extension did not run/,
     edits: [{ file: MOUNT, find: "const carrierRefs = (node) => (Array.isArray(node.manifest_refs) ? node.manifest_refs : []);", replace: "const carrierRefs = (node) => [];" }] },
-  { statement: "manifest-signed-by", name: "the dialog omits the \"Signed by\" line", expect: /the dialog has no "Signed by" line/,
-    edits: [{ file: CONSENT, find: "    carrier ? el(doc, \"div\", {}, [doc.createTextNode(\"Signed by: \"),", replace: "    false ? el(doc, \"div\", {}, [doc.createTextNode(\"Signed by: \")," }] },
+  { statement: "manifest-signed-by", name: "the detail screen omits the \"Signed by\" line", expect: /the dialog has no "Signed by" line/,
+    edits: [{ file: SHARING, find: "  if (carrierSubject && signerFingerprint) {", replace: "  if (false) {" }] },
   { statement: "ext-consent-pending", name: "grant every requested token", expect: /ue\.input\.pointer was granted/,
     edits: [{ file: MOUNT, find: "const grant = requested.filter((token) => granted.has(token));", replace: "const grant = requested;" }] },
   { statement: "ext-transform-follows", name: "ignore node updates", expect: /did not move/,
@@ -900,22 +1142,35 @@ await finish({ checkFile: "src/wow-extension-mount-browser-check.mjs", faults: [
   { statement: "ext-world-survives", name: "let a failure throw out of the mount pass (out of select)", expect: /the mount pass threw/,
     edits: [
       { file: MOUNT, find: "    if (!extension || !extension.ok) return failure(record, extension);", replace: "    if (!extension || !extension.ok) throw new Error(`${record.label}: ${extension && extension.error}`);" },
-      { file: MOUNT, find: "    record.starting = startOne(record).catch((error) => fail(record, \"worker\", oneLine(error))).then(() => {",
-        replace: "    record.starting = startOne(record).then(() => {" },
+      { file: MOUNT, find: "    record.starting = startOne(record, record.controller.signal).catch((error) => fail(record, \"worker\", oneLine(error))).then(() => {",
+        replace: "    record.starting = startOne(record, record.controller.signal).then(() => {" },
     ] },
   { statement: "ext-unmount-clean", name: "skip shutdown() in unmount()", expect: /still alive after unmount/,
     edits: [{ file: MOUNT, find: "      try { await record.extension.shutdown(); } catch {}", replace: "" }] },
-  { statement: "ext-consent-prompt", name: "auto-allow every prompted token", expect: /no consent dialog was shown for the fetcher/,
-    edits: [{ file: MOUNT, find: "    const answer = await consent.ask({", replace: "    const answer = { allowed: asked, remember: false } || await consent.ask({" }] },
-  { statement: "ext-consent-text-safe", name: "insert the purpose with innerHTML", expect: /does not show as its text/,
-    edits: [{ file: CONSENT, find: "        el(doc, \"span\", { style: purpose ? \"\" : STYLE.dim, text: purpose || \"No purpose given.\", attrs: { class: \"ue-consent-purpose\" } }),",
-      replace: "        (() => { const span = el(doc, \"span\", { attrs: { class: \"ue-consent-purpose\" } }); span.innerHTML = purpose; return span; })()," }] },
-  { statement: "ext-consent-remembered", name: "key grants without the module hash", expect: /did not show the dialog again/,
-    edits: [{ file: MOUNT, find: "integrity: effective.module.integrity, attach: effective.attach });", replace: "integrity: \"\", attach: effective.attach });" }] },
+  { statement: "ext-consent-prompt", name: "auto-allow every prompted token on first use", expect: /no QD-4 question was shown for the fetcher/,
+    edits: [{ file: MOUNT, find: "    const answer = await consent.ask({", replace: "    const answer = { allowed: true, persist: false, decision: \"ask\", preset: \"30d\" } || await consent.ask({" }] },
+  { statement: "ext-consent-text-safe", name: "insert the purpose with innerHTML", expect: /does not show as its text|made [1-9]/,
+    edits: [{ file: SHARING, find: "  if (purposeText) detailBox.append(el(doc, \"div\", { style: \"margin:6px 0;color:#e2e8f0;\", text: purposeText, attrs: { \"data-qd-purpose\": \"true\" } }));",
+      replace: "  if (purposeText) { const p = el(doc, \"div\", { attrs: { \"data-qd-purpose\": \"true\" } }); p.innerHTML = purposeText; detailBox.append(p); }" }] },
+  { statement: "ext-consent-remembered", name: "key sharing grants without the module hash", expect: /did not show the dialog again/,
+    edits: [{ file: MOUNT, find: "      integrity: effective.module.integrity,", replace: "      integrity: \"\"," }] },
   { statement: "ext-consent-withdraw", name: "withdraw only on reload", expect: /Withdraw took effect only on reload/,
     edits: [{ file: MOUNT, find: "    void applyGrant(record, [...record.host_grant]);\n", replace: "" }] },
   { statement: "ext-pointer-events", name: "send pointer events without the grant", expect: /without ue\.input\.pointer the listener got pointer events/,
-    edits: [{ file: MOUNT, find: "    if (!record.grant.includes(POINTER_TOKEN)) return false;\n", replace: "" }] },
+    edits: [{ file: MOUNT, find: "    if (!record.grant.includes(POINTER_TOKEN)) {", replace: "    if (false) {" }] },
+  { statement: "engage-at-first-use", name: "the question shows at start", expect: /the question showed at start/,
+    edits: [{ file: MOUNT, find: "        if (isHidden() && record.extension && typeof record.extension.setPaused === \"function\") record.extension.setPaused(true);",
+      replace: "        if (isHidden() && record.extension && typeof record.extension.setPaused === \"function\") record.extension.setPaused(true);\n        for (const token of record.needs_consent) handleFirstUse(record, token);" }] },
+  { statement: "engage-text", name: "the token text with its address is shown", expect: /leaked a URL scheme|leaked the address or raw token/,
+    edits: [{ file: SHARING, find: "  const heading = el(doc, \"h3\", {",
+      replace: "  if (items.length && items[0] && (items[0].capability || typeof items[0] === \"string\")) card.append(el(doc, \"div\", { text: String(items[0].capability || items[0]) }));\n  const heading = el(doc, \"h3\", {" }] },
+  { statement: "engage-this-visit", name: "the Allow answer is kept across page sessions", expect: /the Allow answer was kept across page sessions/,
+    edits: [{ file: MOUNT, find: "    if (answer.persist && answer.decision === \"share\") {", replace: "    if (answer.allowed) {" }] },
+  { statement: "engage-always-until", name: "no end date is applied", expect: /no end date applied/,
+    edits: [{ file: SHARING, find: "    const expiresAt = Number.isFinite(expiresAtOverride) ? expiresAtOverride : at + ttlMs;",
+      replace: "    const expiresAt = Number.isFinite(expiresAtOverride) ? expiresAtOverride : (preset === \"1d\" ? Number.MAX_SAFE_INTEGER : at + ttlMs);" }] },
+  { statement: "engage-never", name: "never is forgotten on reload", expect: /Never in this world was forgotten/,
+    edits: [{ file: SHARING, find: "    if (decision === \"ask\") {", replace: "    if (decision === \"ask\" || decision === \"deny\") {" }] },
   { statement: "panel-card-shown", name: "the mount ignores panel-set", expect: /the card is not shown/,
     edits: [{ file: MOUNT, find: "panel: (event) => panels.receive(key, event) }", replace: "panel: () => {} }" }] },
   { statement: "world-glance-mark", name: "no entity is added for a glance", expect: /no glance mark entity for/,

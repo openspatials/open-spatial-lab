@@ -9,11 +9,11 @@
  * - Three sharing states: `share` (with `1d` | `30d` | `1y` expiry), `deny`, `ask`
  * - `ue.device.actuate.*` permanent `ask`-only floor (`share` persistence refused)
  * - Capability addition delta ("asks-for-more") under unchanged SRI; full re-prompt on SRI change
- * - Zero site URLs/origins/public-key tokens in main prompt text; `?` detail `showsAddress: false`
+ * - Zero site URLs/origins/public-key tokens in main prompt text; `?` detail `showsAddress: false` by default
  * - "Who knows" count accuracy ("Private" / "1 knows" / "<N> know"), instant withdraw + forget
  */
 
-import { panelElement as el, placementKeyOf, isPromptedToken } from "./wow-extension-consent.mjs";
+import { panelElement as el, placementKeyOf, isPromptedToken, sanitizePromptLabel, describeCapability, isActuatorCapability } from "./wow-extension-consent.mjs";
 
 export const QD_ENGAGE_CONSENT_SCHEMA = "qd-engage-consent/1";
 export const SHARING_STORAGE_PREFIX = "qd-sharing-v1:";
@@ -25,15 +25,29 @@ export const SHARE_PRESETS_MS = Object.freeze({
 export const SHARING_DECISIONS = Object.freeze(["share", "deny", "ask"]);
 export const DEFAULT_PROMPT_BUTTONS = Object.freeze(["Allow", "Not now"]);
 export const WITHDRAW_RECALL_NOTICE =
-  "Extensions that received data before you stopped them may still hold copies.";
+  "Withdrawing stops future requests and cuts requests in flight; it cannot recall what was already sent.";
 export const MAKER_FETCH_NOTICE =
   "This extension isn't hosted by this world. Opening it tells the maker.";
 
-const RE_ACTUATOR = /^ue\.device\.actuate(?:\.|$)/;
-const RE_URL_TOKEN = /https?:\/\/\S+/gi;
+export { sanitizePromptLabel, isActuatorCapability, describeCapability };
+
+const FOCUS_CSS =
+  '[data-qd-prompt-card="true"] button:focus,[data-qd-prompt-card="true"] select:focus,' +
+  '[data-qd-who-knows-panel="true"] button:focus,[data-qd-who-knows-panel="true"] select:focus,' +
+  '[data-testid="ue-who-knows-count"]:focus{outline:2px solid #ffd166 !important;outline-offset:2px !important;}';
 
 function isPlainObject(v) {
   return Boolean(v) && typeof v === "object" && !Array.isArray(v);
+}
+
+/**
+ * Install high-contrast focus ring styles once per real HTML document (QD-3A2 keyboard floor).
+ */
+export function ensureQdFocusStyles(doc) {
+  if (!doc || !doc.head || typeof doc.querySelector !== "function") return;
+  if (doc.querySelector('[data-qd-focus-styles="true"]')) return;
+  const style = el(doc, "style", { text: FOCUS_CSS, attrs: { "data-qd-focus-styles": "true" } });
+  doc.head.append(style);
 }
 
 /**
@@ -49,24 +63,29 @@ export function normalizeWorldUrl(worldUrl) {
     return String(worldUrl || "").split("#")[0].split("?")[0];
   }
 }
-
-/**
- * Strip any accidental URL or address substring from human-facing prompt labels.
- */
-export function sanitizePromptLabel(label) {
-  const cleaned = String(label || "This extension").replace(RE_URL_TOKEN, "").replace(/\s+/g, " ").trim();
-  return cleaned || "This extension";
-}
-
-export function isActuatorCapability(capability) {
-  return typeof capability === "string" && RE_ACTUATOR.test(capability);
-}
-
 export function formatWhoKnowsBadge(activeCount) {
   const n = Number.isInteger(activeCount) && activeCount > 0 ? activeCount : 0;
   if (n === 0) return "Private";
   if (n === 1) return "1 knows";
   return `${n} know`;
+}
+
+function formatShortTime(ts) {
+  if (!Number.isFinite(ts)) return "";
+  try {
+    return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return new Date(ts).toISOString().slice(11, 16);
+  }
+}
+
+function formatShortDate(ts) {
+  if (!Number.isFinite(ts)) return "";
+  try {
+    return new Date(ts).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+  } catch {
+    return new Date(ts).toISOString().slice(0, 10);
+  }
 }
 
 /**
@@ -76,6 +95,7 @@ export function makeQdPlacementKey({ world = "", subject = "", carrierKeySpkiB64
   const principal = subject || node || carrierKeySpkiB64 || "inline";
   return JSON.stringify({
     world: normalizeWorldUrl(world),
+    node: String(node),
     subject: principal,
     key: carrierKeySpkiB64 || "",
     integrity: integrity || "",
@@ -86,7 +106,7 @@ export function makeQdPlacementKey({ world = "", subject = "", carrierKeySpkiB64
 function unversionedPlacementKey(placementKey) {
   try {
     const parsed = JSON.parse(placementKey);
-    return JSON.stringify([parsed.world || "", parsed.subject || "", parsed.key || "", parsed.attach || null]);
+    return JSON.stringify([parsed.world || "", parsed.node || "", parsed.subject || "", parsed.key || "", parsed.attach || null]);
   } catch {
     return placementKey;
   }
@@ -96,7 +116,7 @@ function defaultMemoryStorage() {
   const map = new Map();
   return {
     getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => { map.set(k, String(v)); },
+    setItem: (k, v) => { map.set(String(k), String(v)); },
     removeItem: (k) => { map.delete(k); },
     keys: () => [...map.keys()],
   };
@@ -105,11 +125,15 @@ function defaultMemoryStorage() {
 /**
  * Holder-local per-world sharing persistence store (`qd-engage-consent/1`).
  */
-export function createSharingStore({ storage = null, now = () => Date.now() } = {}) {
-  const store = storage || defaultMemoryStorage();
+export function createSharingStore({ storage: store = defaultMemoryStorage(), now = () => Date.now() } = {}) {
   const storageKeyOf = (worldUrl) => `${SHARING_STORAGE_PREFIX}${normalizeWorldUrl(worldUrl)}`;
 
+  const failed = { ok: false, reasonCode: "um:reason:consent:storage", detail: "Choice not saved. Earlier choices may still apply on reload." };
+  // Keep restrictive changes in force this visit even if device storage is unavailable.
+  const pending = new Map();
   function readWorldMap(worldUrl) {
+    const local = pending.get(storageKeyOf(worldUrl));
+    if (local) return { ...local };
     try {
       const raw = store.getItem(storageKeyOf(worldUrl));
       if (!raw) return {};
@@ -121,11 +145,27 @@ export function createSharingStore({ storage = null, now = () => Date.now() } = 
   }
 
   function writeWorldMap(worldUrl, map) {
+    const key = storageKeyOf(worldUrl);
+    const value = JSON.stringify(map);
     try {
-      store.setItem(storageKeyOf(worldUrl), JSON.stringify(map));
-    } catch {
-      // Storage failure stays local and leaves existing grants conservatively unset.
+      store.setItem(key, value);
+      if (store.getItem(key) !== value) return false;
+      pending.delete(key);
+      return true;
+    } catch { return false; }
+  }
+
+  function saveRestriction(worldUrl, map, previous, itemKey) {
+    if (writeWorldMap(worldUrl, map)) return true;
+    // A smaller write or removing the only old share can still work when quota is full.
+    if (previous?.decision === "share") {
+      const remaining = { ...map };
+      delete remaining[itemKey];
+      if (Object.keys(remaining).length) writeWorldMap(worldUrl, remaining);
+      else try { store.removeItem(storageKeyOf(worldUrl)); } catch {}
     }
+    pending.set(storageKeyOf(worldUrl), map);
+    return false;
   }
 
   function recordKeyOf(placementKey, capability) {
@@ -152,11 +192,12 @@ export function createSharingStore({ storage = null, now = () => Date.now() } = 
     worldUrl,
     placementKey,
     capability,
-    purpose = "",
+    purpose,
     decision = "ask",
     preset = "30d",
     extensionLabel = "",
     now: nowOverride,
+    expiresAt: expiresAtOverride,
   }) {
     const at = Number.isFinite(nowOverride) ? nowOverride : now();
     if (!SHARING_DECISIONS.includes(decision)) {
@@ -186,13 +227,15 @@ export function createSharingStore({ storage = null, now = () => Date.now() } = 
     }
 
     const rKey = recordKeyOf(placementKey, capability);
+    const previous = map[rKey];
     if (decision === "ask") {
       delete map[rKey];
-      writeWorldMap(worldUrl, map);
+      if (!saveRestriction(worldUrl, map, previous, rKey)) return failed;
       return { ok: true, decision: "ask", record: null };
     }
 
     const ttlMs = SHARE_PRESETS_MS[preset] ?? SHARE_PRESETS_MS["30d"];
+    const expiresAt = Number.isFinite(expiresAtOverride) ? expiresAtOverride : at + ttlMs;
     const record = {
       schema: QD_ENGAGE_CONSENT_SCHEMA,
       worldUrl: normalizeWorldUrl(worldUrl),
@@ -201,13 +244,14 @@ export function createSharingStore({ storage = null, now = () => Date.now() } = 
       integrity: currentIntegrity,
       extensionLabel: sanitizePromptLabel(extensionLabel),
       capability,
-      purpose: String(purpose || ""),
+      ...(purpose !== undefined ? { purpose: String(purpose || "") } : {}),
       decision,
       grantedAt: at,
-      ...(decision === "share" ? { preset: SHARE_PRESETS_MS[preset] ? preset : "30d", expiresAt: at + ttlMs } : {}),
+      ...(decision === "share" ? { preset: SHARE_PRESETS_MS[preset] ? preset : "30d", expiresAt } : {}),
     };
     map[rKey] = record;
-    writeWorldMap(worldUrl, map);
+    const saved = decision === "deny" ? saveRestriction(worldUrl, map, previous, rKey) : writeWorldMap(worldUrl, map);
+    if (!saved) return failed;
     return { ok: true, decision, record };
   }
 
@@ -262,7 +306,7 @@ export function createSharingStore({ storage = null, now = () => Date.now() } = 
         continue;
       }
       const stored = !sriChanged ? map[recordKeyOf(placementKey, capability)] : null;
-      if (stored?.decision === "share") autoShare.push({ capability, purpose, record: stored });
+      if (stored?.decision === "share" && (stored.purpose === undefined || stored.purpose === purpose)) autoShare.push({ capability, purpose, record: stored });
       else if (stored?.decision === "deny") denied.push({ capability, purpose });
       else needPrompt.push({ capability, purpose, askOnly: false });
     }
@@ -281,7 +325,8 @@ export function createSharingStore({ storage = null, now = () => Date.now() } = 
     const at = Number.isFinite(nowOverride) ? nowOverride : now();
     const map = readWorldMap(worldUrl);
     if (pruneExpired(map, at)) writeWorldMap(worldUrl, map);
-    return Object.values(map);
+    const rows = Object.values(map);
+    return pending.has(storageKeyOf(worldUrl)) ? rows.map(row => ({ ...row, unconfirmed: true })) : rows;
   }
 
   function countWhoKnows(worldUrl, { activePlacementKeys = [], now: nowOverride } = {}) {
@@ -294,52 +339,81 @@ export function createSharingStore({ storage = null, now = () => Date.now() } = 
     return subjects.size;
   }
 
-  function withdrawPlacement(worldUrl, placementKey) {
+  function withdrawPlacement(worldUrl, placementKey, capability = null) {
     const map = readWorldMap(worldUrl);
     let removed = 0;
     for (const [k, rec] of Object.entries(map)) {
-      if (rec?.placementKey === placementKey) {
+      if (rec?.placementKey === placementKey && (!capability || rec.capability === capability) && rec.decision === "share") {
         delete map[k];
         removed += 1;
       }
     }
-    writeWorldMap(worldUrl, map);
-    return { removed, disclaimer: WITHDRAW_RECALL_NOTICE };
+    if (removed && !writeWorldMap(worldUrl, map)) {
+      if (!Object.keys(map).length) try { store.removeItem(storageKeyOf(worldUrl)); } catch {}
+      pending.set(storageKeyOf(worldUrl), map);
+      return { ...failed, removed: 0, disclaimer: WITHDRAW_RECALL_NOTICE };
+    }
+    return { ok: true, removed, disclaimer: WITHDRAW_RECALL_NOTICE };
   }
 
   function forgetWorld(worldUrl) {
+    const key = storageKeyOf(worldUrl);
+    if (!store) {
+      pending.delete(key);
+      return { ok: true, forgotten: true, worldUrl: normalizeWorldUrl(worldUrl) };
+    }
     try {
-      store.removeItem(storageKeyOf(worldUrl));
+      store.removeItem(key);
+      if (store.getItem(key) == null) {
+        pending.delete(key);
+        return { ok: true, forgotten: true, worldUrl: normalizeWorldUrl(worldUrl) };
+      }
     } catch {}
-    return { forgotten: true, worldUrl: normalizeWorldUrl(worldUrl) };
+    pending.set(key, {});
+    return { ...failed, forgotten: false, worldUrl: normalizeWorldUrl(worldUrl) };
   }
 
   /**
-   * Migrate valid legacy `ue-grants:` entries into `qd-sharing-v1:` while stripping any actuator grants.
+   * Migrate valid legacy `ue-grants:` entries into `qd-sharing-v1:` while stripping any actuator grants
+   * and preserving each remembered grant's present end date (QD-4 Decision 12).
    */
-  function migrateLegacyGrants({ legacyStorage, worldUrl, placementKey, subject = "", now: nowOverride }) {
+  function migrateLegacyGrants({
+    legacyStorage,
+    worldUrl,
+    placementKey,
+    legacyPlacementKey = "",
+    subject = "",
+    extensionLabel = "",
+    now: nowOverride,
+  }) {
     if (!legacyStorage || typeof legacyStorage.getItem !== "function") return 0;
     const at = Number.isFinite(nowOverride) ? nowOverride : now();
-    const legacyKey = `ue-grants:${placementKeyOf({ world: normalizeWorldUrl(worldUrl), node: subject, integrity: "", attach: null })}`;
+    // Only the standalone legacy-map API uses the subject fallback. Mounts supply an exact key.
+    const key = legacyPlacementKey || placementKeyOf({ world: normalizeWorldUrl(worldUrl), node: subject, integrity: "", attach: null });
+    const legacyKey = `ue-grants:${key}`;
     let migrated = 0;
     try {
-      const raw = legacyStorage.getItem(legacyKey);
-      if (!raw) return 0;
-      const parsed = JSON.parse(raw);
-      for (const [cap, rec] of Object.entries(parsed || {})) {
-        if (isActuatorCapability(cap)) continue;
-        if (!rec || !Number.isFinite(rec.expiresAt) || at >= rec.expiresAt) continue;
+      const parsed = JSON.parse(legacyStorage.getItem(legacyKey) || "null");
+      if (!isPlainObject(parsed)) return 0;
+      const existing = readWorldMap(worldUrl);
+      const tokens = Array.isArray(parsed.tokens) ? parsed.tokens : Object.keys(parsed);
+      if (Array.isArray(parsed.tokens) && parsed.placementKey !== key) return 0;
+      for (const cap of new Set(tokens)) {
+        if (!isPromptedToken(cap) || isActuatorCapability(cap) || existing[recordKeyOf(placementKey, cap)]) continue;
+        const rec = Array.isArray(parsed.tokens) ? parsed : parsed[cap];
+        if (!rec || rec.withdrawnAt != null || !Number.isFinite(rec.expiresAt) || at >= rec.expiresAt) continue;
+        const purpose = rec === parsed ? rec.purposes?.[cap] : rec.purpose ?? "";
+        if (typeof purpose !== "string") continue;
         const res = setDecision({
-          worldUrl,
-          placementKey,
-          capability: cap,
-          decision: "share",
-          preset: "30d",
-          now: at,
+          worldUrl, placementKey, capability: cap, purpose, decision: "share",
+          extensionLabel: extensionLabel || subject, now: at, expiresAt: rec.expiresAt,
         });
-        if (res.ok) migrated += 1;
+        if (!res.ok) return migrated;
+        migrated += 1;
       }
-    } catch {}
+      // Retire even an entirely superseded row so changing Never to Ask cannot revive it.
+      legacyStorage.removeItem?.(legacyKey);
+    } catch { /* Legacy storage is optional. Never fall back to reading it as a grant. */ }
     return migrated;
   }
 
@@ -356,17 +430,27 @@ export function createSharingStore({ storage = null, now = () => Date.now() } = 
 }
 
 /**
- * Accessible plain-text QD-4 sharing prompt card. Zero URLs in main question or `?` detail screen.
+ * Accessible plain-text QD-4 sharing prompt card.
+ * One sentence on the main card, two short buttons ("Not now", "Allow"), and `?` opening the detail screen.
+ * Section 9 requires address-free text even when a caller requests a destination line.
  */
 export function buildQdPromptCard(doc, {
+  extension = "",
   extensionLabel,
+  capability = "",
+  purpose = "",
   items = [],
   promptMode = "first-use",
   makerNotice = false,
+  carrierSubject = "",
   signerFingerprint = "",
   onDecision,
 } = {}) {
+  ensureQdFocusStyles(doc);
   const cleanLabel = sanitizePromptLabel(extensionLabel);
+  const normalizedItems = items.length ? items : (capability ? [{ capability, purpose }] : []);
+  const primaryCap = String(capability || (normalizedItems[0] && (normalizedItems[0].capability || normalizedItems[0])) || "");
+  const purposeText = sanitizePromptLabel(purpose || (normalizedItems[0] && normalizedItems[0].purpose) || "", "");
   const questionText = promptMode === "reprompt-code-changed"
     ? `${cleanLabel} updated and asks before running here.`
     : (promptMode === "asks-for-more"
@@ -374,117 +458,204 @@ export function buildQdPromptCard(doc, {
       : `${cleanLabel} will know someone is here.`);
 
   const root = el(doc, "div", {
-    role: "dialog",
-    ariaModal: "true",
-    tabIndex: -1,
-    style: "position:fixed;inset:0;background:rgba(15,18,24,0.68);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10000;font-family:system-ui,-apple-system,sans-serif;",
-    attrs: { "data-qd-prompt-card": "true" },
+    style: "position:fixed;inset:0;background:rgba(9,13,20,0.72);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10000;font:14px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;",
+    attrs: {
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-label": questionText,
+      tabindex: "-1",
+      "data-qd-prompt-card": "true",
+      ...(extension ? { "data-ue-extension": extension } : {}),
+      ...(primaryCap ? { "data-qd-capability": primaryCap } : {}),
+    },
   });
 
   const card = el(doc, "div", {
-    style: "background:#141820;color:#f3f5f8;border:1px solid #354154;border-radius:10px;max-width:440px;width:100%;padding:16px 18px;box-shadow:0 12px 32px rgba(0,0,0,0.45);",
+    style: "background:#111722;color:#f3f6fc;border:1px solid rgba(255,255,255,0.18);border-radius:12px;max-width:440px;width:100%;padding:18px 20px;box-shadow:0 16px 40px rgba(0,0,0,0.52);",
   });
 
   const heading = el(doc, "h3", {
-    style: "margin:0 0 8px 0;font-size:15px;font-weight:600;",
+    style: "margin:0 0 12px 0;font-size:15px;line-height:1.4;font-weight:600;color:#f8fafc;",
     text: questionText,
     attrs: { "data-qd-question": "true" },
   });
   card.append(heading);
-
+  if (signerFingerprint) card.append(el(doc, "div", { text: `Signer key: ${signerFingerprint}` }));
   if (makerNotice) {
     card.append(el(doc, "p", {
-      style: "margin:6px 0;padding:8px;border-radius:6px;background:rgba(255,193,7,0.14);border:1px solid rgba(255,193,7,0.45);font-size:12px;",
+      style: "margin:0 0 12px 0;padding:9px 11px;border-radius:8px;background:rgba(255,209,102,0.12);border:1px solid rgba(255,209,102,0.36);font-size:12.5px;line-height:1.45;color:#fde68a;",
       text: MAKER_FETCH_NOTICE,
       attrs: { "data-qd-maker-notice": "true" },
     }));
   }
 
-  const list = el(doc, "ul", { style: "margin:8px 0 12px 18px;padding:0;font-size:12.5px;color:#d6dde8;" });
-  for (const item of items) {
-    const cap = item.capability || item;
-    const purpose = item.purpose ? `: ${sanitizePromptLabel(item.purpose)}` : "";
-    const li = el(doc, "li", {
-      style: "margin-bottom:4px;",
-      text: `${cap}${purpose}${isActuatorCapability(cap) ? " (asked every time)" : ""}`,
-    });
-    list.append(li);
-  }
-  card.append(list);
-
-  const hasOnlyActuators = items.length > 0 && items.every((i) => isActuatorCapability(i.capability || i));
-  let selectedPreset = "once";
-  if (!hasOnlyActuators) {
-    const durationRow = el(doc, "label", {
-      style: "display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:10px;color:#cbd5e1;",
-    }, [doc.createTextNode("Remember choice:")]);
-    const select = el(doc, "select", {
-      style: "background:#1e2633;color:#f3f5f8;border:1px solid #3c4a5f;border-radius:6px;padding:4px 8px;font-size:12px;",
-      attrs: { "data-qd-preset-select": "true" },
-    });
-    for (const [val, labelText] of [["once", "Just this time"], ["1d", "For 1 day"], ["30d", "For 30 days"], ["1y", "For 1 year"]]) {
-      select.append(el(doc, "option", { value: val, text: labelText }));
-    }
-    select.addEventListener("change", () => { selectedPreset = select.value; });
-    durationRow.append(select);
-    card.append(durationRow);
-  }
+  const hasOnlyActuators = normalizedItems.length > 0 && normalizedItems.every((i) => isActuatorCapability(i.capability || i));
+  let selectedPreset = "30d";
+  const showAddr = false;
 
   const detailBox = el(doc, "div", {
-    hidden: true,
-    style: "margin:8px 0 12px 0;padding:10px;border-radius:6px;background:#1a202c;border:1px solid #2e3848;font-size:12px;color:#cbd5e1;",
-    attrs: { "data-qd-detail-screen": "true", "data-shows-address": "false" },
+    style: "margin:10px 0 14px 0;padding:12px 14px;border-radius:8px;background:#182130;border:1px solid rgba(255,255,255,0.12);font-size:12.5px;line-height:1.5;color:#d6dfec;",
+    attrs: { "data-qd-detail-screen": "true", "data-shows-address": showAddr ? "true" : "false" },
   });
-  detailBox.append(el(doc, "div", { text: `Signed by key: ${signerFingerprint || "place-local"}` }));
-  detailBox.append(el(doc, "div", { text: `Address shared with host before Allow: none` }));
+  detailBox.hidden = true;
+
+  if (primaryCap) {
+    detailBox.append(el(doc, "div", {
+      style: "margin:0 0 6px 0;font-weight:600;color:#f8fafc;",
+      text: describeCapability(primaryCap),
+      attrs: { "data-qd-item-summary": "true" },
+    }));
+  }
+  if (purposeText) detailBox.append(el(doc, "div", { style: "margin:6px 0;color:#e2e8f0;", text: purposeText, attrs: { "data-qd-purpose": "true" } }));
+  if (carrierSubject && signerFingerprint) {
+    detailBox.append(el(doc, "div", {
+      style: "margin:6px 0;font-size:12px;color:#cbd5e1;overflow-wrap:anywhere;",
+      attrs: { "data-qd-signed-by": "true" },
+    }, [
+      doc.createTextNode("Signed by: "),
+      el(doc, "span", { style: "font-family:ui-monospace,Menlo,monospace;", text: sanitizePromptLabel(carrierSubject, "Verified signer") }),
+      doc.createTextNode(" key "),
+      el(doc, "span", { style: "font-family:ui-monospace,Menlo,monospace;", text: signerFingerprint }),
+    ]));
+  } else if (signerFingerprint) {
+    detailBox.append(el(doc, "div", {
+      style: "margin:6px 0;font-size:12px;color:#cbd5e1;font-family:ui-monospace,Menlo,monospace;",
+      text: `Signer key: ${signerFingerprint}`,
+    }));
+  }
+  detailBox.append(el(doc, "div", {
+    style: "margin:10px 0 4px 0;font-weight:600;color:#f1f5f9;",
+    text: "What the maker learns if you allow",
+  }));
+  detailBox.append(el(doc, "ul", { style: "margin:0 0 8px 18px;padding:0;color:#cbd5e1;" }, [
+    el(doc, "li", { style: "margin-bottom:2px;", text: "Someone is using this extension in this world, and when." }),
+    el(doc, "li", { style: "margin-bottom:2px;", text: "Your network address (no relay is built yet)." }),
+    el(doc, "li", { text: "What you click or type inside this extension, and its stored data here." }),
+  ]));
+
+  detailBox.append(el(doc, "div", {
+    style: "margin:8px 0 4px 0;font-weight:600;color:#f1f5f9;",
+    text: "What the maker does not learn",
+  }));
+  detailBox.append(el(doc, "ul", { style: "margin:0 0 12px 18px;padding:0;color:#cbd5e1;" }, [
+    el(doc, "li", { style: "margin-bottom:2px;", text: "Your name, account, cookies, or any lasting identifier." }),
+    el(doc, "li", { style: "margin-bottom:2px;", text: "What else you looked at, where you are standing, or your avatar." }),
+    el(doc, "li", { text: "Anything from another extension." }),
+  ]));
+
+  let settled = false;
+  let onDocKey = null;
+  const finish = (outcome) => {
+    if (settled) return;
+    settled = true;
+    if (onDocKey && typeof doc.removeEventListener === "function") {
+      doc.removeEventListener("keydown", onDocKey, true);
+    }
+    root.remove();
+    if (typeof onDecision === "function") onDecision(outcome);
+  };
+
+  const lastingRow = el(doc, "div", {
+    style: "display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.12);",
+  });
+  if (!hasOnlyActuators) {
+    const alwaysGroup = el(doc, "div", { style: "display:flex;align-items:center;gap:6px;flex-wrap:wrap;" });
+    const select = el(doc, "select", {
+      style: "background:#111722;color:#f3f6fc;border:1px solid rgba(255,255,255,0.24);border-radius:6px;padding:5px 8px;font-size:12px;",
+      attrs: { "aria-label": "Always until", "data-qd-preset-select": "true" },
+    });
+    for (const [val, labelText] of [["1d", "1 day"], ["30d", "30 days"], ["1y", "1 year"]]) {
+      const opt = el(doc, "option", { text: labelText, attrs: { value: val, ...(val === "30d" ? { selected: "" } : {}) } });
+      opt.value = val;
+      select.append(opt);
+    }
+    select.value = "30d";
+    select.addEventListener("change", () => { selectedPreset = select.value || "30d"; });
+    const alwaysBtn = el(doc, "button", {
+      style: "background:#1c5a3c;color:#ffffff;border:1px solid #68d39b;border-radius:6px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;",
+      text: "Always",
+      attrs: { type: "button", "data-qd-always": "true" },
+    });
+    alwaysBtn.addEventListener("click", () => finish({
+      allowed: true,
+      persist: true,
+      preset: selectedPreset,
+      decision: "share",
+    }));
+    alwaysGroup.append(alwaysBtn, select);
+    lastingRow.append(alwaysGroup);
+  } else {
+    lastingRow.append(el(doc, "span", {
+      style: "font-size:12px;color:#aeb9cc;",
+      text: "Device actions are asked every time.",
+    }));
+  }
+
+  const neverBtn = el(doc, "button", {
+    style: "background:transparent;color:#fca5a5;border:1px solid rgba(252,165,165,0.42);border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;",
+    text: "Never in this world",
+    attrs: { type: "button", "data-qd-never": "true" },
+  });
+  neverBtn.addEventListener("click", () => finish({
+    allowed: false,
+    persist: true,
+    preset: "30d",
+    decision: "deny",
+  }));
+  lastingRow.append(neverBtn);
+  detailBox.append(lastingRow);
+  card.append(detailBox);
 
   const detailBtn = el(doc, "button", {
-    type: "button",
-    style: "background:transparent;color:#9cc2ff;border:1px solid #3c4a5f;border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;outline-offset:2px;",
+    style: "background:rgba(255,255,255,0.06);color:#cbd5e1;border:1px solid rgba(255,255,255,0.22);border-radius:6px;padding:6px 11px;font-size:13px;font-weight:600;cursor:pointer;",
     text: "?",
-    attrs: { "aria-label": "Details", "aria-expanded": "false", "data-qd-detail-toggle": "true" },
+    attrs: { type: "button", "aria-label": "Details", "aria-expanded": "false", "data-qd-detail-toggle": "true" },
   });
   detailBtn.addEventListener("click", () => {
     const nextOpen = detailBox.hidden;
     detailBox.hidden = !nextOpen;
     detailBtn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+    (nextOpen ? detailBox.querySelector?.("[data-qd-always]") || neverBtn : detailBtn).focus?.();
   });
 
   const denyBtn = el(doc, "button", {
-    type: "button",
-    style: "background:#222a36;color:#f3f5f8;border:1px solid #3c4a5f;border-radius:6px;padding:6px 12px;font-size:13px;cursor:pointer;outline-offset:2px;",
+    style: "background:rgba(255,255,255,0.07);color:#f3f6fc;border:1px solid rgba(255,255,255,0.22);border-radius:6px;padding:6px 13px;font-size:13px;cursor:pointer;",
     text: "Not now",
-    attrs: { "data-qd-not-now": "true" },
+    attrs: { type: "button", "data-qd-not-now": "true" },
   });
   const allowBtn = el(doc, "button", {
-    type: "button",
-    style: "background:#2a65d8;color:#ffffff;border:1px solid #4d86f2;border-radius:6px;padding:6px 14px;font-size:13px;font-weight:600;cursor:pointer;outline-offset:2px;",
+    style: "background:#1f5c3d;color:#ffffff;border:1px solid #7ee0a8;border-radius:6px;padding:6px 15px;font-size:13px;font-weight:600;cursor:pointer;",
     text: "Allow",
-    attrs: { "data-qd-allow": "true" },
+    attrs: { type: "button", "data-qd-allow": "true" },
   });
 
-  const decide = (allow) => {
-    root.remove();
-    if (typeof onDecision === "function") {
-      onDecision({
-        allowed: allow,
-        persist: allow && !hasOnlyActuators && selectedPreset !== "once",
-        preset: selectedPreset === "once" ? "30d" : selectedPreset,
-        decision: allow ? (selectedPreset === "once" ? "ask" : "share") : "ask",
-      });
+  allowBtn.addEventListener("click", () => finish({
+    allowed: true,
+    persist: false,
+    preset: "30d",
+    decision: "ask",
+  }));
+  denyBtn.addEventListener("click", () => finish({
+    allowed: false,
+    persist: false,
+    preset: "30d",
+    decision: "ask",
+  }));
+
+  const onEscape = (ev) => {
+    if (ev && ev.key === "Escape") {
+      if (typeof ev.preventDefault === "function") ev.preventDefault();
+      if (typeof ev.stopPropagation === "function") ev.stopPropagation();
+      finish({ allowed: false, persist: false, preset: "30d", decision: "ask" });
     }
   };
-  allowBtn.addEventListener("click", () => decide(true));
-  denyBtn.addEventListener("click", () => decide(false));
-  root.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape") {
-      ev.preventDefault();
-      decide(false);
-    }
-  });
+  root.addEventListener("keydown", onEscape);
+  onDocKey = onEscape;
+  if (typeof doc.addEventListener === "function") {
+    doc.addEventListener("keydown", onDocKey, true);
+  }
 
-  card.append(detailBox);
-  const actions = el(doc, "div", { style: "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;" });
+  const actions = el(doc, "div", { style: "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;" });
   const rightBtns = el(doc, "div", { style: "display:flex;gap:8px;" }, [denyBtn, allowBtn]);
   actions.append(detailBtn, rightBtns);
   card.append(actions);
@@ -494,8 +665,9 @@ export function buildQdPromptCard(doc, {
     element: root,
     questionText,
     buttons: [...DEFAULT_PROMPT_BUTTONS],
+    dismiss: () => finish({ allowed: false, persist: false, preset: "30d", decision: "ask", cleared: true }),
     detailScreen: {
-      showsAddress: false,
+      showsAddress: showAddr,
       signerFingerprint: signerFingerprint || "place-local",
     },
     keyboard: {
@@ -507,76 +679,195 @@ export function buildQdPromptCard(doc, {
 }
 
 /**
- * Render the "Who knows" audit & instant withdrawal / forget-world control panel.
+ * Render the "Who knows" page: told makers in this visit (with what, since when, until when, Withdraw),
+ * saved choices set to Always or Never (with controls to change each), recall notice, and Forget.
  */
 export function buildWhoKnowsPanel(doc, {
-  worldUrl,
-  sharingStore,
+  worldUrl = "",
+  sharingStore = null,
+  toldCount = null,
   activeRecords = [],
-  onWithdrawAll,
-  onWithdrawOne,
-  onForgetWorld,
-  onClose,
+  savedChoices = null,
+  onWithdrawAll = null,
+  onWithdrawOne = null,
+  onChangeChoice = null,
+  onForgetWorld = null,
+  onClose = null,
 } = {}) {
-  const activeCount = sharingStore
-    ? sharingStore.countWhoKnows(worldUrl, { activePlacementKeys: activeRecords.map((r) => r.placementKey).filter(Boolean) })
+  ensureQdFocusStyles(doc);
+  const storedList = Array.isArray(savedChoices)
+    ? savedChoices
+    : (sharingStore ? sharingStore.listWorldGrants(worldUrl) : []);
+  const activeCount = Number.isInteger(toldCount)
+    ? toldCount
     : activeRecords.length;
 
   const badgeText = formatWhoKnowsBadge(activeCount);
   const panel = el(doc, "section", {
-    style: "background:#141820;color:#f3f5f8;border:1px solid #354154;border-radius:10px;padding:14px 16px;font-family:system-ui,-apple-system,sans-serif;max-width:460px;",
-    attrs: { "data-qd-who-knows-panel": "true" },
+    style: "position:fixed;z-index:61;left:min(352px,max(16px,calc(100vw - 456px)));bottom:96px;background:#111722;color:#f3f6fc;border:1px solid rgba(255,255,255,0.18);border-radius:12px;padding:16px 18px;font:13px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;width:min(440px,calc(100vw - 32px));max-height:calc(100vh - 180px);overflow:auto;box-shadow:0 16px 40px rgba(0,0,0,0.5);",
+    attrs: {
+      role: "dialog",
+      "aria-modal": "false",
+      "aria-label": "Who knows",
+      "data-testid": "ue-who-knows-panel",
+      "data-qd-who-knows-panel": "true",
+    },
   });
 
-  const header = el(doc, "div", { style: "display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;" });
-  header.append(el(doc, "strong", { text: `Who knows: ${badgeText}`, attrs: { "data-qd-who-knows-badge": "true" } }));
+  const header = el(doc, "div", { style: "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;" });
+  header.append(el(doc, "strong", {
+    style: "font-size:15px;color:#f8fafc;",
+    text: `Who knows: ${badgeText}`,
+    attrs: { "data-qd-who-knows-badge": "true" },
+  }));
   if (onClose) {
-    const closeBtn = el(doc, "button", { type: "button", text: "Close", style: "background:#222a36;color:#f3f5f8;border:1px solid #3c4a5f;border-radius:6px;padding:3px 9px;font-size:12px;cursor:pointer;" });
+    const closeBtn = el(doc, "button", {
+      style: "background:rgba(255,255,255,0.06);color:#f3f6fc;border:1px solid rgba(255,255,255,0.22);border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer;",
+      text: "Close",
+      attrs: { type: "button", "aria-label": "Close Who knows", "data-qd-who-knows-close": "true" },
+    });
     closeBtn.addEventListener("click", () => onClose());
     header.append(closeBtn);
   }
   panel.append(header);
 
-  const list = el(doc, "ul", { style: "list-style:none;margin:0 0 10px 0;padding:0;display:flex;flex-direction:column;gap:6px;" });
+  const list = el(doc, "ul", { style: "list-style:none;margin:0 0 12px 0;padding:0;display:flex;flex-direction:column;gap:8px;" });
+  if (!activeRecords.length) {
+    list.append(el(doc, "li", {
+      style: "padding:10px 12px;background:#182130;border-radius:8px;color:#aab6c8;font-size:12.5px;",
+      text: "No maker has been told during this visit.",
+    }));
+  }
   for (const rec of activeRecords) {
-    const row = el(doc, "li", { style: "display:flex;justify-content:space-between;align-items:center;padding:6px 8px;background:#1a202c;border-radius:6px;font-size:12.5px;" });
-    row.append(el(doc, "span", { text: sanitizePromptLabel(rec.label || rec.extensionLabel || rec.id) }));
-    const stopBtn = el(doc, "button", {
-      type: "button",
-      text: "Withdraw",
-      style: "background:#7c2430;color:#fff;border:0;border-radius:5px;padding:3px 8px;font-size:11.5px;cursor:pointer;",
-      attrs: { "data-qd-withdraw-one": String(rec.id || rec.placementKey || "") },
+    const rowKey = String(rec.key || rec.id || rec.placementKey || "");
+    const caps = Array.isArray(rec.capabilities) && rec.capabilities.length
+      ? rec.capabilities.map(describeCapability).join(", ")
+      : "Live access";
+    const sincePart = Number.isFinite(rec.since) ? `Since ${formatShortTime(rec.since)}` : "This visit";
+    const untilPart = Number.isFinite(rec.until)
+      ? `${rec.canWithdraw === false ? "ended" : "until"} ${formatShortDate(rec.until)} at ${formatShortTime(rec.until)}`
+      : "for this visit";
+    const row = el(doc, "li", {
+      style: "display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;background:#182130;border:1px solid rgba(255,255,255,0.1);border-radius:8px;font-size:12.5px;",
+      attrs: { "data-qd-told-extension": rowKey },
     });
-    stopBtn.addEventListener("click", () => { if (onWithdrawOne) onWithdrawOne(rec); });
-    row.append(stopBtn);
+    const meta = el(doc, "div", { style: "display:grid;gap:2px;min-width:0;" }, [
+      el(doc, "strong", { style: "color:#f8fafc;", text: sanitizePromptLabel(rec.label || rec.extensionLabel || rec.id) }),
+      el(doc, "span", { style: "color:#cbd5e1;font-size:12px;", text: caps }),
+      el(doc, "span", { style: "color:#94a3b8;font-size:11.5px;", text: `${sincePart}, ${untilPart}` }),
+    ]);
+    const canWithdraw = rec.canWithdraw !== false;
+    const stopBtn = el(doc, "button", {
+      style: canWithdraw
+        ? "background:#8c2334;color:#ffffff;border:1px solid rgba(255,180,190,0.35);border-radius:6px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer;flex:none;"
+        : "background:#222a36;color:#94a3b8;border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:5px 10px;font-size:12px;cursor:default;opacity:0.6;flex:none;",
+      text: canWithdraw ? "Withdraw" : rec.expired ? "Expired" : "Withdrawn",
+      attrs: {
+        type: "button",
+        ...(rowKey ? { "data-ue-withdraw": rowKey } : {}),
+        "data-qd-withdraw-one": rowKey,
+      },
+    });
+    if (!canWithdraw) stopBtn.disabled = true;
+    stopBtn.addEventListener("click", () => { if (canWithdraw && onWithdrawOne) onWithdrawOne(rec); });
+    row.append(meta, stopBtn);
     list.append(row);
   }
   panel.append(list);
 
-  panel.append(el(doc, "p", { style: "margin:0 0 10px 0;font-size:11.5px;color:#aeb9cc;", text: WITHDRAW_RECALL_NOTICE }));
+  if (storedList.length) {
+    panel.append(el(doc, "div", {
+      style: "margin:8px 0 6px 0;font-size:12px;font-weight:600;color:#cbd5e1;",
+      text: storedList.some(row => row.unconfirmed) ? "Choices for this world — save failed" : "Saved choices for this world",
+    }));
+    const savedUl = el(doc, "ul", { style: "list-style:none;margin:0 0 12px 0;padding:0;display:flex;flex-direction:column;gap:6px;" });
+    for (const rec of storedList) {
+      const stateLabel = rec.unconfirmed ? (rec.decision === "deny" ? "Blocked this visit" : "Save unconfirmed") : rec.decision === "share"
+        ? `Always, until ${formatShortDate(rec.expiresAt)}`
+        : "Never in this world";
+      const row = el(doc, "li", {
+        style: "display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;background:#182130;border:1px solid rgba(255,255,255,0.08);border-radius:8px;font-size:12px;",
+        attrs: { "data-qd-saved-choice": `${rec.placementKey}::${rec.capability}` },
+      });
+      const info = el(doc, "div", { style: "display:grid;gap:2px;min-width:0;" }, [
+        el(doc, "strong", { style: "color:#f1f5f9;", text: sanitizePromptLabel(rec.extensionLabel || "This extension") }),
+        el(doc, "span", { style: "color:#94a3b8;", text: `${describeCapability(rec.capability)} — ${stateLabel}` }),
+      ]);
+      const sel = el(doc, "select", {
+        style: "background:#111722;color:#f3f6fc;border:1px solid rgba(255,255,255,0.24);border-radius:6px;padding:4px 7px;font-size:11.5px;flex:none;",
+        attrs: { "aria-label": `Change choice for ${sanitizePromptLabel(rec.extensionLabel)}`, "data-qd-choice-select": "true" },
+      });
+      const choices = isActuatorCapability(rec.capability)
+        ? [["ask", "Ask every time"], ["deny", "Never in this world"]]
+        : [["ask", "Ask every time"], ["share", "Always (30 days)"], ["deny", "Never in this world"]];
+      for (const [val, labelText] of choices) {
+        const opt = el(doc, "option", { text: labelText, attrs: { value: val, ...(val === rec.decision ? { selected: "" } : {}) } });
+        opt.value = val;
+        sel.append(opt);
+      }
+      sel.value = rec.decision;
+      sel.addEventListener("change", () => {
+        const nextDecision = sel.value;
+        if (typeof onChangeChoice === "function") {
+          if (onChangeChoice(rec, nextDecision, rec.preset || "30d")?.ok === false) sel.value = rec.decision;
+        } else if (sharingStore) {
+          sharingStore.setDecision({
+            worldUrl,
+            placementKey: rec.placementKey,
+            capability: rec.capability,
+            purpose: rec.purpose || "",
+            decision: nextDecision,
+            preset: rec.preset || "30d",
+            extensionLabel: rec.extensionLabel || "",
+          });
+        }
+      });
+      row.append(info, sel);
+      savedUl.append(row);
+    }
+    panel.append(savedUl);
+  }
+
+  panel.append(el(doc, "p", {
+    style: "margin:0 0 12px 0;font-size:12px;color:#aeb9cc;",
+    text: WITHDRAW_RECALL_NOTICE,
+    attrs: { "data-qd-recall-notice": "true" },
+  }));
 
   const footer = el(doc, "div", { style: "display:flex;gap:8px;justify-content:flex-end;" });
   const forgetBtn = el(doc, "button", {
-    type: "button",
-    text: "Forget this world",
-    style: "background:#222a36;color:#f3f5f8;border:1px solid #3c4a5f;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;",
-    attrs: { "data-qd-forget-world": "true" },
+    style: "background:rgba(255,255,255,0.06);color:#f3f6fc;border:1px solid rgba(255,255,255,0.22);border-radius:6px;padding:5px 11px;font-size:12px;cursor:pointer;",
+    text: "Forget",
+    attrs: { type: "button", "data-qd-forget-world": "true" },
   });
   forgetBtn.addEventListener("click", () => {
-    if (sharingStore) sharingStore.forgetWorld(worldUrl);
     if (onForgetWorld) onForgetWorld();
+    else if (sharingStore) sharingStore.forgetWorld(worldUrl);
   });
 
-  const withdrawAllBtn = el(doc, "button", {
-    type: "button",
-    text: "Stop all extensions",
-    style: "background:#9b2535;color:#fff;border:0;border-radius:6px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;",
-    attrs: { "data-qd-withdraw-all": "true" },
-  });
-  withdrawAllBtn.addEventListener("click", () => { if (onWithdrawAll) onWithdrawAll(); });
-
-  footer.append(forgetBtn, withdrawAllBtn);
+  if (onWithdrawAll && activeRecords.some((r) => r.canWithdraw !== false)) {
+    const withdrawAllBtn = el(doc, "button", {
+      style: "background:#8c2334;color:#ffffff;border:1px solid rgba(255,180,190,0.35);border-radius:6px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;",
+      text: "Withdraw all",
+      attrs: { type: "button", "data-qd-withdraw-all": "true" },
+    });
+    withdrawAllBtn.addEventListener("click", () => onWithdrawAll());
+    footer.append(forgetBtn, withdrawAllBtn);
+  } else {
+    footer.append(forgetBtn);
+  }
   panel.append(footer);
+
+  if (onClose) {
+    panel.addEventListener("keydown", (ev) => {
+      if (ev && ev.key === "Escape") {
+        if (typeof ev.preventDefault === "function") ev.preventDefault();
+        if (typeof ev.stopPropagation === "function") ev.stopPropagation();
+        onClose();
+      }
+    });
+  }
+
   return { element: panel, badgeText, activeCount };
 }
 
@@ -588,9 +879,11 @@ export default {
   DEFAULT_PROMPT_BUTTONS,
   WITHDRAW_RECALL_NOTICE,
   MAKER_FETCH_NOTICE,
+  ensureQdFocusStyles,
   normalizeWorldUrl,
   sanitizePromptLabel,
   isActuatorCapability,
+  describeCapability,
   formatWhoKnowsBadge,
   makeQdPlacementKey,
   createSharingStore,

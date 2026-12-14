@@ -7,7 +7,7 @@ import { mountViewControls } from "./wow-view-controls.mjs";
 import { mountViewerPortals } from "./main-demo-viewer-portals.mjs";
 import { mountWowExtensions, readExtensionNodes, summarizeExtensionNodes } from "./wow-extension-mount.mjs";
 import { createAssetPlaceholder, createUnavailableAssetPlaceholder, parseOslPrimitive, validateFabricSubtreeContract } from "./wow-scene.mjs";
-import { createGrantStore, renderExtensionsPanel } from "./wow-extension-consent.mjs";
+import { createGrantStore, describeCapability, renderExtensionsPanel, sanitizePromptLabel } from "./wow-extension-consent.mjs";
 import { attachExtensionPointer, attachExtensionSelect } from "./wow-extension-pointer.mjs";
 import { EXTENSION_LAYER, includeResolver, METRES_PER_PIXEL } from "./wow-extension-world-entities.mjs";
 import { renderGlanceList } from "./wow-extension-glance.mjs";
@@ -313,6 +313,44 @@ function grantStoreFor(view) {
 }
 
 /** The scene runtime owns this graph presentation and its asynchronous publications. */
+/**
+ * Shared same-origin, no-redirect fetch resolver for extension model includes and their linked resources.
+ * Rejects non-HTTP(S) schemes, cross-origin URIs, and any redirect (both via fetch redirect:"error" and response checks).
+ */
+export function createPlaceModelResolver({ placeOrigin, baseUrl, fetch }) {
+  const isSamePlace = (url) => (url.protocol === "http:" || url.protocol === "https:") && url.origin === placeOrigin;
+  return async (uri, { signal } = {}) => {
+    const resolved = new URL(uri, baseUrl);
+    const address = resolved.href;
+    if (!isSamePlace(resolved)) throw new Error(`${address} is not on the world file's origin`);
+    const response = await fetch(address, {
+      ...(signal ? { signal } : {}),
+      redirect: "error",
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+    });
+    if (!response) throw new Error(`${address}: empty response`);
+    let finalOk = true;
+    if (response.url) {
+      try { finalOk = isSamePlace(new URL(response.url, address)); } catch { finalOk = false; }
+    }
+    if (
+      response.redirected
+      || response.type === "opaqueredirect"
+      || (response.status >= 300 && response.status < 400)
+      || !finalOk
+    ) {
+      throw new Error(`${address} redirect refused`);
+    }
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return {
+      uri: address,
+      bytes: new Uint8Array(await response.arrayBuffer()),
+      mediaType: response.headers?.get?.("content-type") ?? null,
+    };
+  };
+}
+
 export function createWowScenePresentation({
   THREE,
   resolved,
@@ -616,13 +654,13 @@ export function createWowScenePresentation({
   async function loadExtensions() {
     const nodes = built?.extension_nodes || [];
     if (!active() || !nodes.length) return;
-    let host = loadExtension;
-    if (!host) {
+    let extensionLoader = loadExtension;
+    if (!extensionLoader) {
       try {
-        host = (await import(EXTENSION_HOST_URL)).loadExtension;
+        extensionLoader = (await import(EXTENSION_HOST_URL)).loadExtension;
       } catch (error) {
-        host = null;
-        logLine(`wow extensions: the extension host did not load: ${error?.message || error}`);
+        extensionLoader = null;
+        logLine("wow extensions: the extension host did not load");
       }
     }
     if (!active()) return;
@@ -630,18 +668,16 @@ export function createWowScenePresentation({
     // An extension's model, read only after it has started, from the world file's own origin (the place), through the
     // Scene Manager's include step.
     const placeOrigin = worldHref ? new URL(worldHref).origin : view.location.origin;
-    const admitModel = async (uri, { signal } = {}) => {
-      const address = new URL(uri, worldHref || baseUrl).href;
-      if (new URL(address).origin !== placeOrigin) throw new Error(`${address} is not on the world file's origin`);
-      const response = await view.fetch(address, { signal });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return { uri: address, bytes: new Uint8Array(await response.arrayBuffer()), mediaType: response.headers.get("content-type") };
-    };
+    const admitModel = createPlaceModelResolver({
+      placeOrigin,
+      baseUrl: worldHref || baseUrl,
+      fetch: (url, init) => view.fetch(url, init),
+    });
     const mounted = await mountWowExtensions(nodes, THREE, {
       scene: worldScene,
       include: includeResolver({ host, resolveIncludes: engine.resolveIncludes, resolve: admitModel, base: worldHref,
         importers: Object.fromEntries(MODEL_TYPES.map((type) => [type, engine.gltfImporter])) }),
-      loadExtension: host,
+      loadExtension: extensionLoader,
       worldUrl: worldHref,
       pageOrigin: view.location.origin,
       loadGltf,
@@ -684,11 +720,11 @@ export function createWowScenePresentation({
     );
     for (const record of [...mounted.refused, ...mounted.failed])
       logLine(
-        `wow extension ${record.status} at ${record.stage}: ${record.label}#${record.index}: ${record.error}`
+        `wow extension ${record.status} at ${record.stage}: ${sanitizePromptLabel(record.label)}#${record.index}`
       );
     for (const pending of mounted.needs_consent)
       logLine(
-        `wow extension ${pending.label}#${pending.index}: ${pending.tokens.join(", ")} ${pending.note}`
+        `wow extension ${sanitizePromptLabel(pending.label)}#${pending.index}: ${pending.tokens.map(describeCapability).join(", ")} ${pending.note}`
       );
   }
   // The frame's owner syncs the Scene view once a frame when the Scene changed (contract section 13, item 5): the
@@ -716,7 +752,7 @@ export function createWowScenePresentation({
           }
         }
       } catch (error) {
-        logLine(`wow extensions: the Scene view did not sync: ${error?.message || error}`);
+        logLine("wow extensions: the Scene view did not sync");
       }
       sceneFrame = view.requestAnimationFrame(step);
     };
@@ -867,7 +903,7 @@ export function createWowScenePresentation({
       void loadModels(crowdDone)
         .then(loadExtensions)
         .catch((error) => {
-          if (active()) logLine(`wow extensions ERROR: ${error?.message || error}`);
+          if (active()) logLine("wow extensions ERROR: could not load extensions");
         });
     } catch (error) {
       if (!runtime) {

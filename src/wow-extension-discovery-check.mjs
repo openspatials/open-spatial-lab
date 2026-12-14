@@ -23,8 +23,10 @@ import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { nodeChecks } from "../tools/behavior/node-checks.mjs";
 import { buildWowScene, validateExtensionDeclaration, EXTENSION_DECLARATION_MEMBERS } from "../web/wow-scene.mjs";
-import { mountWowExtensions } from "../web/wow-extension-mount.mjs";
+import { mountWowExtensions, readExtensionNodes } from "../web/wow-extension-mount.mjs";
 import { createGrantStore, placementKeyOf, renderExtensionsPanel } from "../web/wow-extension-consent.mjs";
+import { renderGlanceList } from "../web/wow-extension-glance.mjs";
+import { buildQdPromptCard, createSharingStore, makeQdPlacementKey } from "../web/wow-extension-sharing.mjs";
 import { integrityOf, loadExtension as hostLoadExtension } from "../runtime/extension-host/extension-host.mjs";
 import { UE_TEST_MODULES } from "./fixtures/extension-host/test-modules.mjs";
 import { verifyManifestProfileA } from "../web/signing/um-signature-profile-a.mjs";
@@ -217,6 +219,7 @@ await check("manifest-placement-key", "A grant holds for the same carrier reissu
   const requests = [STORAGE_REQUEST];
   const first = await mountCarrier(JSON.stringify(carrierOf({ requests })), { grantStore });
   assert(first.status === "mounted" && first.record.needs_consent.includes("ue.storage.local"), `the first carrier: ${first.says}, needs ${JSON.stringify(first.record && first.record.needs_consent)}`);
+  assert(first.loads[0].attachment.placement.world === CARRIER_WORLD, "carrier storage lost its world");
   grantStore.grant(first.record.placement_key, first.record.validation.effective, ["ue.storage.local"]);
   const reissued = await mountCarrier(JSON.stringify(carrierOf({ requests, id: "urn:uuid:check-carrier-2", facetId: "urn:osl:check:facet:2" })), { grantStore });
   assert(reissued.record && reissued.record.grant.includes("ue.storage.local") && reissued.record.needs_consent.length === 0,
@@ -641,19 +644,25 @@ await check("place-copy-bad-refused", "A store copy with other bytes is refused 
 });
 
 await check("no-copy-marked", "With no copy in the store, the module comes from the maker at selection, the record says codeSource maker, and the panel shows \"code from its maker\"", async () => {
-  const run = await mountPlace();
+  const doc = interactiveDocument();
+  const run = await mountPlace({ document: doc });
   try {
     await run.mounted.advanceFetchDone;
     const atLoad = run.seen.slice();
     assert(toMaker(atLoad).length === 0, `at load the maker was asked: ${short(toMaker(atLoad))}`);
-    const asked = await run.select("maker-only");
+    assert(run.record("maker-only").tellsMakerAtSelect && !run.record("place-box").tellsMakerAtSelect, "404 did not mark only the missing copy");
+    const pending = run.select("maker-only");
+    const card = await waitPrompt(doc);
+    assert(card?.querySelector("[data-qd-maker-notice]") && !toMaker(run.seen).length, "missing maker warning before fallback");
+    card.querySelector("[data-qd-allow]").click();
+    const asked = await pending;
     const only = run.record("maker-only");
     assert(only.status === "mounted", `maker-only: status ${only.status} at ${only.stage} (${only.error})`);
     assert(asked.includes(`${MAKER}/storage-user.wasm`), `maker-only did not come from its maker at selection: it asked ${short(asked)}`);
     assert(only.codeSource === "maker", `maker-only: the record says codeSource ${JSON.stringify(only.codeSource)}`);
     const lines = panelLines(run.mounted, only).filter((node) => node.attrs["data-ue-code-source"]);
     assert(lines.length === 1 && lines[0].textContent === "code from its maker" && lines[0].children.length === 0, `maker-only: the panel shows ${JSON.stringify(lines.map((node) => node.textContent))}`);
-    await run.select("place-box");
+    await guarded("place copy selection", () => run.select("place-box"));
     const placeLines = panelLines(run.mounted, run.record("place-box")).filter((node) => node.attrs["data-ue-code-source"]);
     assert(placeLines.length === 1 && placeLines[0].textContent === "code from this place", `place-box: the panel shows ${JSON.stringify(placeLines.map((node) => node.textContent))}`);
   } finally {
@@ -687,7 +696,9 @@ await check("advance-fetch-cap", "With the cap set low, the advance fetch stops 
     assert(atLoad.includes(STORE.box), `at load the advance fetch did not fetch the first copy: ${short(atLoad)}`);
     assert(!atLoad.includes(STORE.storage), `the advance fetch did not stop at the cap: at load it asked ${short(atLoad)}`);
     assert(ended && ended.bytes <= BOX.length + 16 && ended.stopped, `the advance fetch kept ${ended && ended.bytes} bytes over a cap of ${BOX.length + 16}`);
+    assert(!run.record("place-box").tellsMakerAtSelect && run.record("listener").tellsMakerAtSelect, "cap hid the unresolved copy warning");
     const listener = await run.select("listener");
+    assert(!run.record("listener").tellsMakerAtSelect, "resolved copy kept the provisional warning");
     assert(listener.length === 1 && listener[0] === STORE.listener, `selecting listener, past the cap, asked ${short(listener)}, not its store copy`);
     const box = await run.select("place-box");
     assert(box.length === 0, `selecting place-box, within the cap, asked ${short(box)}`);
@@ -725,6 +736,601 @@ await check("status-unlisted-unchecked", "A carrier with a statusRef the list do
   }
 });
 
+// ---- Quiet discovery engage (QD-4): per-world isolation and asks-for-more ----
+function memoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => { map.set(String(key), String(value)); },
+    removeItem: (key) => { map.delete(String(key)); },
+    keys: () => [...map.keys()],
+  };
+}
+function interactiveDocument() {
+  const matchesAttr = (node, selector) => {
+    const m = /^\[([a-z0-9-]+)(?:="([^"]*)")?\]$/i.exec(selector.trim());
+    if (!m) return false;
+    return m[2] === undefined ? Object.hasOwn(node.attrs, m[1]) : node.attrs[m[1]] === m[2];
+  };
+  const make = (tag) => {
+    const listeners = new Map();
+    const node = {
+      tag: String(tag).toLowerCase(),
+      attrs: {},
+      children: [],
+      textContent: "",
+      getContext: () => null,
+      style: {},
+      hidden: false,
+      value: "",
+      checked: false,
+      disabled: false,
+      parentNode: null,
+      get isConnected() { return this === doc.body || (!!this.parentNode && this.parentNode.isConnected); },
+      setAttribute(name, value) { this.attrs[String(name)] = String(value); },
+      getAttribute(name) { return Object.hasOwn(this.attrs, String(name)) ? this.attrs[String(name)] : null; },
+      hasAttribute(name) { return Object.hasOwn(this.attrs, String(name)); },
+      removeAttribute(name) { delete this.attrs[String(name)]; },
+      append(...nodes) {
+        for (const child of nodes) {
+          if (!child) continue;
+          const item = typeof child === "string" ? { tag: "#text", attrs: {}, children: [], textContent: child } : child;
+          item.parentNode = this;
+          this.children.push(item);
+        }
+      },
+      replaceChildren(...nodes) { this.children = []; this.append(...nodes); },
+      remove() {
+        if (!this.parentNode) return;
+        const at = this.parentNode.children.indexOf(this);
+        if (at >= 0) this.parentNode.children.splice(at, 1);
+        this.parentNode = null;
+      },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        if (!listeners.has(type)) return;
+        const list = listeners.get(type);
+        const at = list.indexOf(fn);
+        if (at >= 0) list.splice(at, 1);
+      },
+      dispatchEvent(ev) { for (const fn of [...(listeners.get(ev.type) || [])]) fn(ev); },
+      click() { this.dispatchEvent({ type: "click", preventDefault() {}, stopPropagation() {} }); },
+      focus() { doc.activeElement = this; },
+      querySelectorAll(selector) {
+        const out = [];
+        const walk = (item) => {
+          for (const child of item.children || []) {
+            if (matchesAttr(child, selector)) out.push(child);
+            walk(child);
+          }
+        };
+        walk(this);
+        return out;
+      },
+      querySelector(selector) { return this.querySelectorAll(selector)[0] || null; },
+    };
+    return node;
+  };
+  const docListeners = new Map();
+  const doc = {
+    visibilityState: "visible",
+    activeElement: null,
+    head: make("head"),
+    body: make("body"),
+    createElement: make,
+    createTextNode: (text) => ({ tag: "#text", attrs: {}, children: [], textContent: String(text) }),
+    querySelector: (selector) => doc.body.querySelector(selector) || doc.head.querySelector(selector),
+    querySelectorAll: (selector) => [...doc.head.querySelectorAll(selector), ...doc.body.querySelectorAll(selector)],
+    addEventListener(type, fn) { if (!docListeners.has(type)) docListeners.set(type, []); docListeners.get(type).push(fn); },
+    removeEventListener(type, fn) {
+      if (!docListeners.has(type)) return;
+      const list = docListeners.get(type);
+      const at = list.indexOf(fn);
+      if (at >= 0) list.splice(at, 1);
+    },
+    dispatchEvent(ev) { for (const fn of [...(docListeners.get(ev.type) || [])]) fn(ev); },
+  };
+  return doc;
+}
+async function waitPrompt(doc, ms = 3000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const dialog = doc.querySelector('[data-qd-prompt-card="true"]');
+    if (dialog) return dialog;
+    await sleep(25);
+  }
+  return null;
+}
+
+await check("engage-per-world", "Always for an extension in world A does not apply to the same extension in world B", async () => {
+  const storageBytes = await fixtureBytes("storage-user.wasm");
+  const storageIntegrity = await integrityOf(storageBytes);
+  const decl = {
+    module: { url: "storage-user.wasm", integrity: storageIntegrity, binding: "ue-core/0" },
+    interface: "ue:host@0.2.0",
+    attach: { kind: "world-node" },
+    requests: ["ue.console.log", "ue.data.read", "ue.storage.local"],
+    purposes: { "ue.storage.local": "Keep a local note" },
+    limits: {},
+    data: { set: { key: "note", value: "from world" } },
+    glance: { line1: "Note keeper", line2: "Keeps a note", icon: "info", action: "Open" },
+  };
+  const sharedStorage = memoryStorage();
+  const worldA = `${LAB}/worlds/world-a.json`;
+  const worldB = `${LAB}/worlds/world-b.json`;
+  const mountWorld = async (worldUrl) => {
+    const doc = interactiveDocument();
+    const scene = world([{ label: "note-keeper", webofworlds_extension: { universal_extensions: [structuredClone(decl)] } }]);
+    const built = buildWowScene(scene, THREE, { source: "check" });
+    const fetch = async (url) => (String(url).endsWith("/storage-user.wasm") ? new Response(storageBytes) : new Response("not found", { status: 404 }));
+    const mounted = await mountWowExtensions(built.extension_nodes, THREE, {
+      loadExtension: hostLoadExtension, worldUrl, pageOrigin: LAB, fetch, document: doc, storage: sharedStorage,
+    });
+    return { doc, mounted, record: mounted.records[0] };
+  };
+
+  // World A: first use asks; choose Always (30d) on the ? detail screen.
+  const runA = await mountWorld(worldA);
+  try {
+    await runA.mounted.select(runA.record);
+    const dialog = await waitPrompt(runA.doc);
+    assert(dialog, "world A showed no first-use question for ue.storage.local");
+    const detailBtn = dialog.querySelector('[data-qd-detail-toggle="true"]');
+    assert(detailBtn, "the question has no ? button");
+    detailBtn.click();
+    const alwaysBtn = dialog.querySelector('[data-qd-always="true"]');
+    assert(alwaysBtn, "the detail screen has no Always button");
+    alwaysBtn.click();
+    await sleep(60);
+    assert(runA.record.grant.includes("ue.storage.local"), "Always in world A did not grant ue.storage.local");
+  } finally {
+    await runA.mounted.unmount();
+  }
+
+  // Reload World A: Always holds with no question.
+  const runA2 = await mountWorld(worldA);
+  try {
+    await runA2.mounted.select(runA2.record);
+    await sleep(120);
+    assert(!runA2.doc.querySelector('[data-qd-prompt-card="true"]'), "reloading world A asked again after Always");
+    assert(runA2.record.grant.includes("ue.storage.local"), "reloading world A did not keep the Always grant");
+  } finally {
+    await runA2.mounted.unmount();
+  }
+
+  // World B (same module, same node, same device storage): MUST NOT inherit world A's choice!
+  const runB = await mountWorld(worldB);
+  try {
+    await runB.mounted.select(runB.record);
+    const dialogB = await waitPrompt(runB.doc);
+    assert(!runB.record.grant.includes("ue.storage.local"), "world B inherited world A's Always grant");
+    assert(dialogB, "world B did not ask for ue.storage.local (choice leaked across worlds)");
+    const notNow = dialogB.querySelector('[data-qd-not-now="true"]');
+    if (notNow) notNow.click();
+  } finally {
+    await runB.mounted.unmount();
+  }
+});
+
+await check("asks-for-more", "An extension version that adds one permission asks for that item only", async () => {
+  const bytes = UE_TEST_MODULES.ueStorageAndFetch();
+  const integrity = await integrityOf(bytes);
+  const sharedStorage = memoryStorage();
+  const worldUrl = `${LAB}/worlds/asks-for-more.json`;
+  const API_ORIGIN = "http://api.test";
+  const FETCH_CAP = `ue.network.fetch:${API_ORIGIN}`;
+  const makeDecl = (withFetch) => ({
+    module: { url: "storage-and-fetch.wasm", integrity, binding: "ue-core/0" },
+    interface: "ue:host@0.2.0",
+    attach: { kind: "world-node" },
+    requests: withFetch ? ["ue.console.log", "ue.data.read", "ue.storage.local", FETCH_CAP] : ["ue.console.log", "ue.data.read", "ue.storage.local"],
+    purposes: withFetch
+      ? { "ue.storage.local": "Keep a note", [FETCH_CAP]: "Load live updates" }
+      : { "ue.storage.local": "Keep a note" },
+    limits: {},
+    data: withFetch ? { fetch: { url: `${API_ORIGIN}/live`, method: "GET", headers: [], body: null } } : {},
+    glance: { line1: "Menu helper", line2: "Keeps notes and updates", icon: "food", action: "Open" },
+  });
+  const fetch = async (url) => (String(url).endsWith("/storage-and-fetch.wasm") ? new Response(bytes) : new Response("not found", { status: 404 }));
+
+  // Version 1: set ue.storage.local to Always.
+  const doc1 = interactiveDocument();
+  const built1 = buildWowScene(world([{ label: "menu-helper", webofworlds_extension: { universal_extensions: [makeDecl(false)] } }]), THREE, { source: "check" });
+  const mounted1 = await mountWowExtensions(built1.extension_nodes, THREE, {
+    loadExtension: hostLoadExtension, worldUrl, pageOrigin: LAB, fetch, document: doc1, storage: sharedStorage,
+  });
+  try {
+    await mounted1.select(mounted1.records[0]);
+    const dialog1 = await waitPrompt(doc1);
+    assert(dialog1, "v1 showed no question for ue.storage.local");
+    dialog1.querySelector('[data-qd-detail-toggle="true"]').click();
+    dialog1.querySelector('[data-qd-always="true"]').click();
+    await sleep(60);
+    assert(mounted1.records[0].grant.includes("ue.storage.local"), "v1 did not grant ue.storage.local");
+  } finally {
+    await mounted1.unmount();
+  }
+
+  // Version 2: adds ue.network.fetch:<origin> while keeping ue.storage.local; MUST ask for fetch ONLY!
+  const doc2 = interactiveDocument();
+  const built2 = buildWowScene(world([{ label: "menu-helper", webofworlds_extension: { universal_extensions: [makeDecl(true)] } }]), THREE, { source: "check" });
+  const mounted2 = await mountWowExtensions(built2.extension_nodes, THREE, {
+    loadExtension: hostLoadExtension, worldUrl, pageOrigin: LAB, fetch, document: doc2, storage: sharedStorage,
+  });
+  const askedCaps = [];
+  try {
+    await mounted2.select(mounted2.records[0]);
+    for (let i = 0; i < 4; i += 1) {
+      const dialog = await waitPrompt(doc2, 400);
+      if (!dialog) break;
+      askedCaps.push(dialog.getAttribute("data-qd-capability"));
+      dialog.querySelector('[data-qd-not-now="true"]').click();
+      await sleep(50);
+    }
+    assert(mounted2.records[0].grant.includes("ue.storage.local"), "v2 dropped the existing Always grant for ue.storage.local");
+    assert(same(askedCaps, [FETCH_CAP]), `v2 asked for ${JSON.stringify(askedCaps)}, not only [${JSON.stringify(FETCH_CAP)}]`);
+  } finally {
+    await mounted2.unmount();
+  }
+});
+
+await check("maker-no-ui", "No prompt surface means no external code fetch, even with a permissive hook", async () => {
+  const run = await mountPlace({ confirmMakerFetch: () => true, advanceFetch: false });
+  try {
+    await run.select("maker-only");
+    assert(!toMaker(run.seen).length && !run.mounted.mounted.length && !run.mounted.whoKnowsCount(), "maker contacted without consent");
+    assert(run.record("maker-only").tellsMakerAtSelect, "on-demand 404 missed its warning");
+  } finally { await run.mounted.unmount(); }
+});
+
+await check("maker-reconsider", "Not now sticks until an explicit review, and approval covers only the selected destination", async () => {
+  const doc = interactiveDocument(), storage = memoryStorage();
+  const run = await mountPlace({ document: doc, storage });
+  const rec = run.record("maker-only");
+  try {
+    const first = run.select("maker-only");
+    (await waitPrompt(doc)).querySelector("[data-qd-not-now]").click();
+    await first;
+    const second = run.select("maker-only");
+    await sleep(20);
+    assert(!doc.querySelector("[data-qd-prompt-card]") && !toMaker(run.seen).length, "selection repeated a refused maker question");
+    await second;
+    const panel = renderExtensionsPanel({ document: doc, mounted: run.mounted });
+    const review = panel.element.querySelectorAll("[data-qd-panel-change]");
+    assert(review.length === 1 && /code/i.test(review[0].textContent), "recovery did not identify just the refused code item");
+    review[0].click();
+    const card = await waitPrompt(doc);
+    assert(card?.querySelector("[data-qd-maker-notice]") && !toMaker(run.seen).length, "recovery skipped maker warning");
+    card.querySelector("[data-qd-always]").click();
+    await rec.starting;
+    assert(rec.status === "mounted" && toMaker(run.seen).length === 1, "review did not start approved code");
+    panel.close();
+  } finally { await run.mounted.unmount(); }
+  const other = await mountPlace({ document: doc, storage });
+  try {
+    const changed = other.record("maker-only");
+    changed.validation.effective.module.url = "https://other.test/same.wasm";
+    const pending = other.select("maker-only");
+    const question = await waitPrompt(doc);
+    assert(question && !other.seen.some(url => url.includes("other.test")), "new destination inherited Always");
+    question.querySelector("[data-qd-not-now]").click();
+    await pending;
+  } finally { await other.mounted.unmount(); }
+});
+
+await check("consent-addresses", "Prompts and detail omit bare hosts, URLs and addresses even when opted in", () => {
+  const card = buildQdPromptCard(interactiveDocument(), {
+    extensionLabel: "Cafe shop.test", purpose: "Menu at 12:30:00 via 2001:db8::1 or ::ffff:192.0.2.1 or shop.test:123/path or 127.0.0.1 or 例子.测试",
+    carrierSubject: "https://signer.test", signerFingerprint: "1234 abcd", address: "https://maker.test", showsAddress: true,
+  });
+  const text = allUnder(card.element).map(n => n.textContent).join(" ");
+  assert(!/\.test|127\.0|https:|例子|测试|db8|::|192\.0/.test(text) && text.includes("Menu at 12:30:00") && text.includes("1234 abcd"), "address leaked or useful detail lost");
+});
+
+await check("engage-live", "Placement, purpose, expiry, refusal and withdrawal apply while live", async () => {
+  let now = Date.now();
+  const doc = interactiveDocument(), storage = memoryStorage(), sent = [], loads = [], updates = [];
+  const token = "ue.network.fetch:https://data.test", local = "ue.storage.local";
+  const decl = { ...goodDeclaration(), requests: [token, local], purposes: { [token]: "Menu", [local]: "Notes" } };
+  const scene = world([1, 2].map(() => ({ label: "Cafe", webofworlds_extension: { universal_extensions: [structuredClone(decl)] } })));
+  const built = buildWowScene(scene, THREE, { source: "check" });
+  const worldUrl = CARRIER_WORLD;
+  const pk = makeQdPlacementKey({ world: worldUrl, node: "1", subject: "Cafe", integrity: decl.module.integrity, attach: decl.attach });
+  const store = createSharingStore({ storage, now: () => now });
+  const legacy = createGrantStore({ storage, now: () => now });
+  const key = placementKeyOf({ world: worldUrl, node: "1", integrity: decl.module.integrity, attach: decl.attach });
+  legacy.grant(key, decl, [local], { remember: true });
+  store.setDecision({ worldUrl, placementKey: pk, capability: local, decision: "deny" });
+  store.setDecision({ worldUrl, placementKey: pk, capability: token, purpose: "Menu", decision: "share", expiresAt: now + 1000 });
+  const mounted = await mountWowExtensions(built.extension_nodes, THREE, {
+    document: doc, storage, worldUrl, pageOrigin: LAB, now: () => now, syncMs: 10000,
+    fetch: async (url, init) => {
+      assert(init?.redirect === "error" && init.credentials === "omit", "module fetch permitted redirects or credentials");
+      return new Response(BOX);
+    },
+    extensionFetch: async url => { sent.push(url); return new Response("ok"); },
+    loadExtension: async args => {
+      loads.push(args);
+      return { ok: true, nodes: [], refusals: [], setGrant: async (_, grant) => updates.push(grant), shutdown: async () => {} };
+    },
+  });
+  const [a, b] = mounted.records;
+  const list = renderGlanceList({ document: doc, mounted, viewer: () => [0, 0, 0], refreshMs: 0 });
+  try {
+    await mounted.select(a);
+    await mounted.select(b);
+    assert(a.status === "mounted" && b.status === "mounted", a.error || b.error || "failed to mount");
+    assert(!a.grant.includes(local) && !legacy.records(key).stored, "legacy grant survived Never");
+    assert(a.grant.includes(token) && !b.grant.includes(token), "same-label nodes shared permission");
+    assert(!store.planEngagePrompt({ worldUrl, placementKey: pk, requestedItems: [{ capability: token, purpose: "Other" }] }).autoShare.length, "purpose change reused grant");
+    const panel = renderExtensionsPanel({ document: doc, mounted });
+    assert(!allUnder(panel.element).some(n => n.textContent.includes("data.test")), "Extensions showed an address");
+    assert(!await mounted.allowForVisit(b, token), "unused item could be granted");
+    b.extension.refusals.push({ token });
+    mounted.sync();
+    const card = await waitPrompt(doc);
+    assert(card, "no first use question");
+    card.querySelector("[data-qd-allow]").click();
+    await mounted.consentDone;
+    for (const args of loads) await args.fetch("https://data.test/menu");
+    assert(sent.length === 2 && mounted.whoKnowsCount() === 1 && mounted.whoKnowsEntries().length === 2, "maker count lost placement separation");
+    list.element.querySelector('[data-testid="ue-who-knows-count"]').click();
+    const ctrl = doc.querySelector("[data-qd-withdraw-one]");
+    ctrl.focus();
+    list.refresh();
+    assert(ctrl.isConnected && doc.activeElement === ctrl, "refresh detached focused control");
+    now += 1000;
+    await loads[0].fetch("https://data.test/menu").catch(() => {});
+    const expired = mounted.whoKnowsEntries()[0];
+    assert(expired.expired && !expired.canWithdraw && expired.until === now, "expired disclosure retained access or lost its deadline");
+    assert(sent.length === 2 && !a.grant.includes(token) && !updates.at(-1).includes(token), "expired fetch reached maker or retained host grant");
+    assert(doc.querySelector("[data-qd-prompt-card]"), "expired item did not return to Ask");
+    doc.querySelector("[data-qd-not-now]").click();
+    await mounted.consentDone;
+    mounted.withdraw(a);
+    assert(b.grant.includes(token) && store.getDecision({ worldUrl, placementKey: pk, capability: local }).decision === "deny", "withdrawal cleared another grant or Never");
+    panel.close();
+  } finally { list.dispose(); await mounted.unmount(); }
+});
+
+await check("engage-migrate", "Migration preserves a valid deadline, checks purpose and retires stale grants", () => {
+  const storage = memoryStorage(), worldUrl = CARRIER_WORLD;
+  const key = placementKeyOf({ world: worldUrl, node: "1", integrity: BOX_MODULE.integrity });
+  const capability = "ue.storage.local";
+  const old = createGrantStore({ storage });
+  old.grant(key, { requests: [capability], purposes: { [capability]: "Notes" } }, [capability], { remember: true });
+  const until = old.records(key).stored.expiresAt;
+  const store = createSharingStore({ storage });
+  const scope = { worldUrl, placementKey: makeQdPlacementKey({ world: worldUrl, node: "1", integrity: BOX_MODULE.integrity }) };
+  assert(store.migrateLegacyGrants({ ...scope, legacyStorage: storage, legacyPlacementKey: key }) === 1, "valid grant not migrated");
+  assert(!old.records(key).stored && store.getDecision({ ...scope, capability }).record.expiresAt === until, "deadline changed or legacy row retained");
+  const plan = purpose => store.planEngagePrompt({ ...scope, requestedItems: [{ capability, purpose }] });
+  assert(plan("Notes").autoShare.length === 1 && plan("Other").needPrompt.length === 1, "migration ignored purpose");
+});
+
+await check("placement-scene", "Same-name nodes and declaration slots have distinct Scene, board and storage identities", async () => {
+  const { createScene } = await import("../runtime/scene-core/public/scene/scene.mjs");
+  const { graphToLayer } = await import("../runtime/scene-core/public/import/wow/to-scene.mjs");
+  const scene = createScene(), doc = interactiveDocument();
+  const { layer } = graphToLayer(world([2, 1].map(count => ({
+    label: "Cafe", webofworlds_extension: { universal_extensions: Array.from({ length: count }, goodDeclaration) },
+  }))));
+  scene.addLayer(layer);
+  // Exercise actual Scene identity and picking. Only the canvas rasterizer is a stand-in.
+  const make = doc.createElement, path = globalThis.Path2D;
+  const pen = new Proxy({
+    measureText: text => ({ width: text.length }),
+    getImageData: (_, __, width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+  }, { get: (obj, prop) => obj[prop] ?? (() => {}) });
+  doc.createElement = tag => tag === "canvas" ? { getContext: () => pen } : make(tag);
+  globalThis.Path2D ??= class {};
+  let mounted;
+  try {
+    mounted = await mountWowExtensions(readExtensionNodes(layer), THREE, {
+      scene, document: doc, worldUrl: CARRIER_WORLD, pageOrigin: LAB, fetch: async () => new Response(BOX),
+      loadExtension: async () => ({ ok: true, nodes: [{ composed: "same" }], shutdown: async () => {} }),
+    });
+    const { marks, layer: name } = mounted.world;
+    assert(marks.size === 3, "same-name glance lost");
+    const panel = renderExtensionsPanel({ document: doc, mounted });
+    const keys = allUnder(panel.element).map(n => n.attrs["data-ue-extension"]).filter(Boolean);
+    assert(new Set(keys).size === 3 && keys.every(k => marks.has(k)), "panel lost placement identity");
+    for (const [i, rec] of mounted.records.entries()) {
+      assert(mounted.selectEvent({ type: "select", ref: { layer: name, id: marks.get(keys[i]) } }), "glance not selectable");
+      await rec.starting;
+      assert(rec.status === "mounted" && mounted.panels.selected === keys[i] && mounted.panels.cardOf(keys[i]), rec.error || "wrong board entry");
+    }
+    const handles = mounted.records.map(r => r.objects.get("same"));
+    assert(new Set(handles.map(h => h.id)).size === 3 && handles.every((h, i) => h.key === keys[i]), "Scene child identity lost its placement");
+    const placements = mounted.records.map(r => r.attachment.placement);
+    assert(placements.every(p => p.world === CARRIER_WORLD) && new Set(placements.map(p => p.node)).size === 3, "storage partitions collide");
+    panel.close();
+  } finally {
+    if (path === undefined) delete globalThis.Path2D;
+    if (mounted) await mounted.unmount();
+  }
+});
+
+await check("forget-before-use", "Forget clears unmigrated choices for just this world before selection", async () => {
+  const storage = memoryStorage(), legacy = createGrantStore({ storage });
+  const token = "ue.storage.local", decl = { ...goodDeclaration(), requests: [token] };
+  const key = world => placementKeyOf({ world, node: "1", integrity: decl.module.integrity, attach: decl.attach });
+  const other = LAB + "/other.json";
+  for (const url of [CARRIER_WORLD, other]) legacy.grant(key(url), decl, [token], { remember: true });
+  const built = buildWowScene(world([{ label: "Notes", webofworlds_extension: { universal_extensions: [decl] } }]), THREE, { source: "check" });
+  const mounted = await mountWowExtensions(built.extension_nodes, THREE, {
+    storage, worldUrl: CARRIER_WORLD, pageOrigin: LAB, fetch: async () => new Response(BOX),
+    loadExtension: async () => ({ ok: true, nodes: [], shutdown: async () => {} }),
+  });
+  try {
+    assert(mounted.forgetWorld().forgotten, "Forget failed");
+    await mounted.select(mounted.records[0]);
+    assert(mounted.mounted.length === 1 && !mounted.records[0].grant.includes(token) && !mounted.savedChoices().length, "forgotten permission migrated back");
+    assert(legacy.records(key(other)).stored, "Forget crossed worlds");
+  } finally { await mounted.unmount(); }
+});
+
+await check("failed-choice", "A failed Never or Forget reports failure and cannot silently retain active access", async () => {
+  const storage = memoryStorage(), doc = interactiveDocument();
+  const run = await mountPlace({ document: doc, storage });
+  const rec = run.record("maker-only");
+  try {
+    const pending = run.select("maker-only");
+    (await waitPrompt(doc)).querySelector("[data-qd-always]").click();
+    await pending;
+    const choice = run.mounted.savedChoices()[0];
+    assert(choice?.decision === "share", "missing Always setup");
+    storage.setItem = () => { throw new Error("quota"); };
+    const list = renderGlanceList({ document: doc, mounted: run.mounted });
+    const result = run.mounted.setChoice({ ...choice, decision: "deny" });
+    const alert = list.element.querySelector('[role="alert"]');
+    assert(!alert.hidden && /could not save/i.test(alert.textContent), "failed save was invisible");
+    list.element.querySelector('[data-testid="ue-who-knows-count"]').click();
+    const panelText = allUnder(doc.body).map(n => n.textContent).join(" ");
+    assert(/blocked this visit/i.test(panelText) && !/— Never in this world/.test(panelText), "failed Never shown as permanent");
+    list.dispose();
+    assert(!result.ok && run.mounted.saveError, "failed Never reported success");
+    assert(!run.mounted.whoKnowsEntries()[0].canWithdraw, "failed Never kept live access");
+    assert(createSharingStore({ storage }).getDecision(choice).decision !== "share", "recoverable stale Always survived reload");
+    storage.removeItem = () => { throw new Error("blocked"); };
+    assert(!run.mounted.forgetWorld().forgotten, "failed Forget reported success");
+    assert(!createSharingStore({ storage: null }).setDecision(choice).ok, "absent device storage reported success");
+  } finally { await run.mounted.unmount(); }
+});
+
+for (const action of ["deny", "ask", "forget", "failed-deny", "withdraw", "expire"]) {
+  await check("starting-" + action, "A restricted grant cannot outlive host startup (" + action + ")", async () => {
+    let now = Date.now(), sent = 0, stopped = false;
+    const storage = memoryStorage(), token = "ue.network.fetch:https://data.test";
+    const decl = { ...goodDeclaration(), requests: [token], purposes: { [token]: "Menu" } };
+    const built = buildWowScene(world([{ label: "Cafe", webofworlds_extension: { universal_extensions: [decl] } }]), THREE, { source: "check" });
+    const placementKey = makeQdPlacementKey({ world: CARRIER_WORLD, node: "1", subject: "Cafe", integrity: decl.module.integrity, attach: decl.attach });
+    const choice = { worldUrl: CARRIER_WORLD, placementKey, capability: token, purpose: "Menu" };
+    createSharingStore({ storage, now: () => now }).setDecision({ ...choice, decision: "share", expiresAt: now + 1000 });
+    const entered = Promise.withResolvers(), release = Promise.withResolvers();
+    let inFlight;
+    const mounted = await mountWowExtensions(built.extension_nodes, THREE, {
+      document: interactiveDocument(), storage, worldUrl: CARRIER_WORLD, pageOrigin: LAB, now: () => now,
+      fetch: async () => new Response(BOX),
+      extensionFetch: async (url, init) => {
+        sent++;
+        inFlight = init?.signal;
+        await release.promise;
+        return new Response("ok");
+      },
+      loadExtension: async args => {
+        entered.resolve(args);
+        await release.promise;
+        return { ok: true, nodes: [], shutdown: async () => { stopped = true; } };
+      },
+    });
+    const [rec] = mounted.records;
+    const pending = mounted.select(rec);
+    try {
+      const host = await guarded("host startup", () => entered.promise);
+      assert(host.grant.includes(token), "saved permission was not loaded");
+      const request = new AbortController();
+      const first = host.fetch("https://data.test/menu", { signal: request.signal });
+      assert(sent === 1 && inFlight && !inFlight.aborted, "startup request did not begin");
+      sent = 0;
+      if (action === "forget") mounted.forgetWorld();
+      else if (action === "withdraw") mounted.withdraw(rec);
+      else if (action === "expire") now += 1001;
+      else {
+        if (action === "failed-deny") storage.setItem = () => { throw new Error("quota"); };
+        const result = mounted.setChoice({ ...choice, decision: action === "ask" ? "ask" : "deny" });
+        assert(!!result.ok === (action !== "failed-deny"), "unexpected save result");
+      }
+      if (action === "expire") mounted.sync();
+      assert(inFlight.aborted && !request.signal.aborted, action + " did not abort an in-flight request during startup");
+      const denied = host.fetch("https://data.test/menu").catch(() => {});
+      release.resolve();
+      await Promise.allSettled([first, denied]);
+      await pending;
+      await host.fetch("https://data.test/menu").catch(() => {});
+      assert(!sent && !rec.grant.includes(token) && !mounted.mounted.length && stopped,
+        action + " left a starting grant active: requests=" + sent + ", mounted=" + mounted.mounted.length + ", stopped=" + stopped);
+    } finally { release.resolve(); await pending; await mounted.unmount(); }
+  });
+}
+
+await check("pending-maker", "External selections warn before resolution and stop pending maker code even if fetch ignores abort", async () => {
+  for (const action of ["withdraw", "forgetWorld", "unmount"]) {
+    const doc = interactiveDocument(), storage = memoryStorage();
+    let release, signal, loads = 0;
+    const started = Promise.withResolvers();
+    const run = await mountPlace({ document: doc, storage, advanceFetch: false,
+      fetch: async (url, init) => {
+        if (url !== "http://127.0.0.1:9999/box.wasm") return new Response(null, { status: 404 });
+        signal = init?.signal;
+        started.resolve(true);
+        return new Promise(resolve => { release = resolve; });
+      },
+      loadExtension: async () => { loads++; return { ok: true, nodes: [], shutdown: async () => {} }; },
+    });
+    const rec = run.record("maker-only");
+    try {
+      assert(rec.tellsMakerAtSelect, "unresolved external copy lacked a warning");
+      rec.validation.effective.module.url = "http://127.0.0.1:9999/box.wasm";
+      const pending = run.select("maker-only");
+      const prompt = await waitPrompt(doc);
+      assert(prompt && !release && !run.mounted.whoKnowsCount(), "loopback contacted before consent");
+      prompt.querySelector(action === "withdraw" ? "[data-qd-always]" : "[data-qd-allow]").click();
+      await guarded("maker request", () => started.promise);
+      assert(release && signal && run.mounted.whoKnowsEntries()[0]?.canWithdraw, "pending request not cancellable");
+      await run.mounted[action](rec);
+      assert(signal.aborted, action + " did not abort code");
+      release(new Response(BOX));
+      await guarded(action, () => pending);
+      assert(!loads && !run.mounted.mounted.length && !run.mounted.whoKnowsEntries()[0].canWithdraw, action + " accepted stale code or left access active");
+      if (action === "withdraw") {
+        await guarded("withdrawn selection", () => run.select("maker-only"));
+        assert(!doc.querySelector("[data-qd-prompt-card]") && !loads, "withdrawal prompted again");
+      }
+    } finally { release?.(new Response(BOX)); await run.mounted.unmount(); }
+  }
+});
+
+await check("maker-items", "Code and live data have independent maker rows, deadlines and withdrawal", async () => {
+  let now = Date.now(), host;
+  const doc = interactiveDocument(), storage = memoryStorage(), token = "ue.network.fetch:https://data.test";
+  const run = await mountPlace({ document: doc, storage, now: () => now, extensionFetch: async () => new Response("ok"),
+    loadExtension: async args => { host = args; return { ok: true, nodes: [], setGrant: async () => {}, shutdown: async () => {} }; },
+  });
+  const rec = run.record("maker-only");
+  rec.validation.effective.requests = [token];
+  try {
+    const first = now, pending = run.select("maker-only");
+    (await waitPrompt(doc)).querySelector("[data-qd-always]").click();
+    await pending;
+    now += 60000;
+    const choice = { placementKey: rec.qd_placement_key, capability: token, decision: "share", preset: "1d" };
+    assert(run.mounted.setChoice(choice).ok, "data grant rejected");
+    await host.fetch("https://data.test/menu");
+    const rows = run.mounted.whoKnowsEntries();
+    const [code, data] = rows;
+    assert(run.mounted.whoKnowsCount() === 2 && rows.length === 2 && code.key !== data.key, "two makers merged");
+    assert(code.since === first && code.until === first + 30 * 86400000 && data.since === now && data.until === now + 86400000, "maker times merged");
+    const list = renderGlanceList({ document: doc, mounted: run.mounted });
+    list.element.querySelector('[data-testid="ue-who-knows-count"]').click();
+    const shown = doc.querySelectorAll("[data-qd-told-extension]");
+    assert(shown.length === 2 && shown.every((row, i) => allUnder(row).some(n => n.textContent.includes("Maker " + (i + 1)))), "makers lack distinct labels");
+    assert(shown.length === 2 && !shown.some(row => allUnder(row).some(n => /\.test/.test(n.textContent))), "maker rows missing or exposed addresses");
+    now += 1000;
+    run.mounted.withdraw(data.key);
+    const [live, ended] = run.mounted.whoKnowsEntries();
+    assert(live.canWithdraw && !ended.canWithdraw && ended.until === now && !rec.grant.includes(token), "wrong item withdrawn or wrong end time");
+    now += 1000;
+    assert(run.mounted.setChoice(choice).ok, "renewed data grant rejected");
+    const renewed = run.mounted.whoKnowsEntries()[1];
+    assert(renewed.canWithdraw && renewed.since === now && renewed.until === now + 86400000, "renewal kept the withdrawn interval");
+    list.dispose();
+  } finally { await run.mounted.unmount(); }
+});
+
 const SCENE = "web/wow-scene.mjs";
 const DECLARATIONS = "runtime/scene-core/public/import/wow/declarations.mjs";
 const GLANCE = "web/wow-extension-glance.mjs";
@@ -733,7 +1339,10 @@ const SIGNING = "web/signing/um-signature-profile-a.mjs";
 const CONSENT = "web/wow-extension-consent.mjs";
 const MOUNT = "web/wow-extension-mount.mjs";
 const PLACE_STORE = "web/wow-extension-place-store.mjs";
+const SHARING = "web/wow-extension-sharing.mjs";
 await finish({ checkFile: "src/wow-extension-discovery-check.mjs", faults: [
+  { statement: "starting-withdraw", name: "ignore revocation during an Open request", expect: /withdraw did not abort an in-flight request/,
+    edits: [{ file: MOUNT, find: "AbortSignal.any([signal, init.signal])", replace: "init.signal" }] },
   { statement: "manifest-tampered-refused", name: "the verifier skips the signature comparison", expect: /the tampered carrier: status mounted/,
     edits: [{ file: SIGNING, find: "    ok = await verifyBytes(payload, sigValue, publicKeyInput);", replace: "    ok = true;" }] },
   { statement: "manifest-tampered-refused", name: "fetch the module before verifying", expect: /the tampered carrier: status refused, stage signature; module requests 1/,
@@ -794,7 +1403,7 @@ await finish({ checkFile: "src/wow-extension-discovery-check.mjs", faults: [
       replace: "    record.status = \"starting\";\n    notifyChange();\n    for (const other of records) if (other !== record && other.status === \"not-started\") void select(other);\n" }] },
   { statement: "no-rank", name: "the host honours file order", expect: /the glances are ordered \["Far box","Near box"\]; file order is far first/,
     edits: [{ file: GLANCE, find: ".sort((a, b) => a.distance - b.distance || a.at - b.at)", replace: ".sort((a, b) => a.at - b.at)" }] },
-  { statement: "place-copy-used", name: "the mount ignores the store", expect: /selecting place-box asked the maker: \["http:\/\/maker\.test\/box-maker\.wasm"\]/,
+  { statement: "place-copy-used", name: "the mount ignores the store", expect: /selecting place-box did not load the store copy|selecting place-box asked the maker: \["http:\/\/maker\.test\/box-maker\.wasm"\]/,
     edits: [{ file: MOUNT, find: "    const code = store ? await store.codeOf(effective.module.integrity) : { source: \"maker\" };", replace: "    const code = { source: \"maker\" };" }] },
   { statement: "place-copy-bad-refused", name: "fall back to the maker", expect: /the bad copy: the maker was asked: \["http:\/\/maker\.test\/box-maker\.wasm"\]/,
     edits: [{ file: MOUNT, find: "    const extension = await loadExtension({ bytes, declaration: effective, grant, attachment: record.attachment, ...(storage ? { storage } : {}) });",
@@ -814,4 +1423,12 @@ await finish({ checkFile: "src/wow-extension-discovery-check.mjs", faults: [
       replace: "    if (!loadExtension) return fail(record, \"worker\", \"no extension host injected\");\n    if (record.carrier && record.carrier.status_ref) await fetchModule(record.carrier.status_ref).catch(() => {});\n" }] },
   { statement: "ext-schema-strict", name: "add a member to the list only", expect: /is not the schema's/,
     edits: [{ file: DECLARATIONS, find: "\"module\", \"interface\", \"attach\", \"requests\", \"limits\", \"data\",", replace: "\"module\", \"interface\", \"attach\", \"requests\", \"limits\", \"data\", \"extra\"," }] },
+  { statement: "engage-per-world", name: "the choice is keyed without the world", expect: /world B inherited world A's Always grant|choice leaked across worlds/,
+    edits: [
+      { file: SHARING, find: "const storageKeyOf = (worldUrl) => `${SHARING_STORAGE_PREFIX}${normalizeWorldUrl(worldUrl)}`;", replace: "const storageKeyOf = () => `${SHARING_STORAGE_PREFIX}all`;" },
+      { file: SHARING, find: "    world: normalizeWorldUrl(world),", replace: "    world: \"\"," },
+    ] },
+  { statement: "asks-for-more", name: "every item is asked again when one permission is added", expect: /v2 dropped the existing Always grant|v2 asked for/,
+    edits: [{ file: SHARING, find: "    const promptMode = sriChanged ? \"reprompt-code-changed\" : (existingPriorCount > 0 && needPrompt.length > 0 ? \"asks-for-more\" : \"first-use\");",
+      replace: "    const promptMode = sriChanged ? \"reprompt-code-changed\" : (existingPriorCount > 0 && needPrompt.length > 0 ? \"asks-for-more\" : \"first-use\");\n    if (promptMode === \"asks-for-more\") { needPrompt.unshift(...autoShare.splice(0)); }" }] },
 ] });

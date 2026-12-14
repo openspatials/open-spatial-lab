@@ -43,6 +43,7 @@ const { check, finish } = nodeChecks("wow-extension-page-browser");
 const PORT = Number(process.env.OSL_UE_PAGE_BROWSER_PORT) || 18354;
 const PLAIN_WORLD_PATH = "/__ue-page-check/world-without-extensions.json";
 const MARKUP_WORLD_PATH = "/__ue-page-check/world-markup-glance.json";
+const NO_COPY_WORLD_PATH = "/__ue-page-check/world-no-copy.json";
 const PANEL_WORLD_PATH = "/fixtures/extension-host/world/extension-world-panel.json";
 const MARKUP_GLANCE = { line1: "Pointer <b>listener</b>", line2: "Hi <img src=x onerror=__ueGlanceRan=1>", icon: "music", action: "Try it" };
 const WAIT_MS = 60000;
@@ -214,18 +215,27 @@ const panelShown = (page, label, size) => page.waitForFunction((label, size) => 
   return shown && shown.size === size && String(shown.key).startsWith(`${label}#`) && shown.text ? shown : null;
 }, { timeout: 15000 }, label, size).then((handle) => handle.jsonValue(), () => null);
 
-/** Answers the consent dialogs as they come: plan[label] is "allow" or "deny". Returns the labels seen. */
+/** Answers the QD-4 first-use dialogs as they come: plan[label] is "allow", "not-now", or "escape". Returns labels seen. */
 async function answerDialogs(page, plan) {
   return page.evaluate(async (plan, waitMs) => {
     const seen = [];
     const end = performance.now() + waitMs;
     while (performance.now() < end && !Object.keys(plan).every((label) => seen.includes(label))) {
-      const dialog = [...document.querySelectorAll('[data-testid="ue-consent-dialog"]')].find((item) => !item.__ueAnswered);
+      const dialog = [...document.querySelectorAll('[data-qd-prompt-card="true"], [data-testid="ue-consent-dialog"]')].find((item) => !item.__ueAnswered);
       if (!dialog) { await new Promise((done) => setTimeout(done, 100)); continue; }
       dialog.__ueAnswered = true;
       const label = String(dialog.getAttribute("data-ue-extension") || "").replace(/#\d+$/, "");
       seen.push(label);
-      dialog.querySelector(`[data-ue-action="${plan[label] || "deny"}"]`).click();
+      const act = plan[label] || "not-now";
+      if (act === "escape") {
+        dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      } else if (act === "allow") {
+        const btn = dialog.querySelector('[data-qd-allow="true"]') || dialog.querySelector('[data-ue-action="allow"]');
+        if (btn) btn.click();
+      } else {
+        const btn = dialog.querySelector('[data-qd-not-now="true"]') || dialog.querySelector('[data-ue-action="deny"]');
+        if (btn) btn.click();
+      }
     }
     return seen;
   }, plan, WAIT_MS);
@@ -243,16 +253,44 @@ async function runPage() {
     marked.nodes.find((node) => node.label === "pointer-listener").webofworlds_extension.universal_extensions[0].glance = MARKUP_GLANCE;
     const world = JSON.parse(text5a);
     for (const node of world.nodes) delete node.webofworlds_extension;
+    const pages = {
+      "/vendor/extension-host/extension-host.mjs": { type: ".mjs", body: HOST_WRAPPER },
+      [PLAIN_WORLD_PATH]: { type: ".json", body: JSON.stringify(world) },
+      [MARKUP_WORLD_PATH]: { type: ".json", body: JSON.stringify(marked) },
+      "/worlds.json": { type: ".json", body: JSON.stringify(publicWorlds(loadWorlds())) },
+    };
     servers = await startServers({
       port: PORT, netOrigin: netServer.origin,
-      pages: {
-        "/vendor/extension-host/extension-host.mjs": { type: ".mjs", body: HOST_WRAPPER },
-        [PLAIN_WORLD_PATH]: { type: ".json", body: JSON.stringify(world) },
-        [MARKUP_WORLD_PATH]: { type: ".json", body: JSON.stringify(marked) },
-        "/worlds.json": { type: ".json", body: JSON.stringify(publicWorlds(loadWorlds())) },
-      },
+      pages,
       routes: [["/__ue-real-host/", "runtime/extension-host/"]],
     });
+    const makerOrigin = `http://127.0.0.1:${servers[1].address().port}`;
+    facts.makerOrigin = makerOrigin;
+    pages[NO_COPY_WORLD_PATH] = {
+      type: ".json",
+      body: JSON.stringify({
+        spatialID: "extension-page-no-copy",
+        title: "Extension no-copy world",
+        root: 0,
+        nodes: [
+          { id: 0, label: "extension-page-no-copy", children: [1], localTransform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
+          {
+            id: 1, parent: 0, label: "maker-box", children: [],
+            localTransform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -2, 1],
+            webofworlds_extension: {
+              universal_extensions: [{
+                module: { url: `${makerOrigin}/fixtures/extension-host/world/box-maker.wasm`, integrity: "sha256-J+MEtqq8G4EwEbY5a6uiiQeUFTAXd9T4aSX6AiMsHqk=", binding: "ue-core/0" },
+                interface: "ue:host@0.1.0",
+                attach: { kind: "world-node" },
+                requests: ["ue.console.log", "ue.scene.nodes"],
+                limits: {},
+                glance: { line1: "Box maker", line2: "No place copy", icon: "shop", action: "Open" },
+              }],
+            },
+          },
+        ],
+      }),
+    };
     const { default: puppeteer } = await import("puppeteer-core");
     browser = await puppeteer.launch({ executablePath: findBrowser(), headless: true, args: ["--no-first-run", "--no-default-browser-check"] });
     const page = await browser.newPage();
@@ -287,44 +325,104 @@ async function runPage() {
       counts: await page.evaluate(() => JSON.parse(document.body.getAttribute("data-wow-extensions") || "{}")),
     };
 
-    // One glance selected: the pointer listener starts and asks for its token; allow it.
+    // One glance selected: pointer-listener starts cleanly with NO question at start; Who knows count stays Private.
+    facts.whoKnows = {
+      before: await page.evaluate(() => {
+        const el = document.querySelector('[data-testid="ue-who-knows-count"]');
+        return el ? el.textContent.trim() : null;
+      }),
+    };
     facts.dialogs = [];
     facts.selected = await selectGlance(page, "pointer-listener");
-    facts.dialogs.push(...await answerDialogs(page, { "pointer-listener": "allow" }));
     await page.waitForFunction(() => window.__ueGlances().some((item) => /^pointer-listener#/.test(item.key) && item.state === "running"), { timeout: 10000 }).catch(() => {});
     await sleep(500);
     await shot(page, "one-selected");
-    // Then the other two: allow the fetcher, deny the storage user.
-    for (const label of ["fetcher", "storage-user"]) facts.selected = (await selectGlance(page, label)) && facts.selected;
-    facts.dialogs.push(...await answerDialogs(page, { fetcher: "allow", "storage-user": "deny" }));
-
-    // Case 1: the header button opens the panel.
-    facts.button = await page.waitForSelector('[data-testid="header-actions"] [data-testid="extensions-toggle"]', { timeout: 5000 }).then(() => true, () => false);
-    if (facts.button) {
-      await page.evaluate(() => document.querySelector('[data-testid="extensions-toggle"]').click());
-      await sleep(300);
-      facts.panelRows = await page.evaluate(() => [...document.querySelectorAll('[data-testid="ue-extensions-panel"] [data-ue-extension]')]
-        .map((row) => row.getAttribute("data-ue-extension").replace(/#\d+$/, "")));
+    // Select fetcher: its first network.fetch opens the QD-4 question; capture screenshots of question + ? detail, then Allow.
+    facts.selected = (await selectGlance(page, "fetcher")) && facts.selected;
+    const fetcherDialog = await page.waitForSelector('[data-qd-prompt-card="true"][data-ue-extension^="fetcher#"]', { timeout: 10000 }).then(() => true, () => false);
+    if (fetcherDialog) {
+      facts.dialogs.push("fetcher");
+      await sleep(150);
+      await shot(page, "question", "ue-qd4");
+      await page.click('[data-qd-prompt-card="true"] [data-qd-detail-toggle="true"]');
+      await sleep(150);
+      await shot(page, "detail", "ue-qd4");
+      await page.click('[data-qd-prompt-card="true"] [data-qd-allow="true"]');
+    }
+    // Select storage-user: its first storage call opens a QD-4 question; press real Escape (= Not now).
+    facts.selected = (await selectGlance(page, "storage-user")) && facts.selected;
+    const storageDialog = await page.waitForSelector('[data-qd-prompt-card="true"][data-ue-extension^="storage-user#"]', { timeout: 10000 }).then(() => true, () => false);
+    if (storageDialog) {
+      facts.dialogs.push("storage-user");
+      await page.keyboard.press("Escape");
+      await sleep(150);
     }
 
-    // Case 2: the fetcher runs with its grant, then Withdraw in the panel.
+    // Wait for fetcher's first live-data request to succeed -> Who knows count updates to "1 knows".
     facts.fetchOk = await page.waitForFunction(() => {
       const ext = window.__ueExt("fetcher");
       return !!ext && ext.events.some((item) => item.event && item.event.type === "fetch" && item.event.status === 200 && !item.event.error);
     }, { timeout: 10000 }).then(() => true, () => false);
+    facts.whoKnows.afterAllow = await page.waitForFunction(() => {
+      const el = document.querySelector('[data-testid="ue-who-knows-count"]');
+      return el && el.textContent.trim() !== "Private" ? el.textContent.trim() : null;
+    }, { timeout: 5000 }).then((h) => h.jsonValue(), () => page.evaluate(() => {
+      const el = document.querySelector('[data-testid="ue-who-knows-count"]');
+      return el ? el.textContent.trim() : null;
+    }));
+
+    // Open the Who knows page from the count button, inspect & screenshot it, and click Withdraw there.
+    const wkOpened = await page.evaluate(() => {
+      const btn = document.querySelector('[data-testid="ue-who-knows-count"]');
+      if (!btn) return false;
+      btn.click();
+      return true;
+    });
+    if (wkOpened) {
+      await page.waitForSelector('[data-testid="ue-who-knows-panel"]', { timeout: 5000 }).catch(() => {});
+      await sleep(200);
+      facts.whoKnows.panel = await page.evaluate(() => {
+        const panel = document.querySelector('[data-testid="ue-who-knows-panel"]');
+        if (!panel) return null;
+        return {
+          text: panel.textContent,
+          rows: [...panel.querySelectorAll('[data-qd-told-extension]')].map((li) => ({
+            key: li.getAttribute("data-qd-told-extension"),
+            text: li.textContent,
+          })),
+          hasRecall: !!panel.querySelector('[data-qd-recall-notice="true"]'),
+          hasForget: !!panel.querySelector('[data-qd-forget-world="true"]'),
+        };
+      });
+      await shot(page, "who-knows", "ue-qd4");
+    }
     facts.fetchBefore = await page.evaluate(() => window.__ueFetchLines("fetcher"));
     facts.withdrawClicked = await page.evaluate(() => {
-      const button = document.querySelector('[data-testid="ue-extensions-panel"] [data-ue-withdraw^="fetcher#"]');
+      const button = document.querySelector('[data-testid="ue-who-knows-panel"] [data-ue-withdraw^="fetcher#"]')
+        || document.querySelector('[data-testid="ue-who-knows-panel"] [data-qd-withdraw-one^="fetcher#"]');
       if (!button || button.disabled) return false;
       button.click();
       return true;
     });
     await sleep(2000);
     facts.fetchAfter = (await page.evaluate(() => window.__ueFetchLines("fetcher"))).slice(facts.fetchBefore.length);
-    if (facts.button) await page.evaluate(() => { if (document.querySelector('[data-testid="ue-extensions-panel"]')) document.querySelector('[data-testid="extensions-toggle"]').click(); });
+    await page.evaluate(() => {
+      const closeBtn = document.querySelector('[data-testid="ue-who-knows-panel"] [data-qd-who-knows-close="true"]');
+      if (closeBtn) closeBtn.click();
+    });
 
-    // Case 3: click the scene canvas at the screen position of the pointer listener's node (the world node at x = 2).
-    facts.click = await page.evaluate(async () => {
+    // Case 1: the header button opens the Extensions panel.
+    facts.button = await page.waitForSelector('[data-testid="header-actions"] [data-testid="extensions-toggle"]', { timeout: 5000 }).then(() => true, () => false);
+    if (facts.button) {
+      await page.evaluate(() => document.querySelector('[data-testid="extensions-toggle"]').click());
+      await sleep(300);
+      facts.panelRows = await page.evaluate(() => [...document.querySelectorAll('[data-testid="ue-extensions-panel"] [data-ue-extension]')]
+        .map((row) => row.getAttribute("data-ue-extension").replace(/#\d+$/, "")));
+      await page.evaluate(() => { if (document.querySelector('[data-testid="ue-extensions-panel"]')) document.querySelector('[data-testid="extensions-toggle"]').click(); });
+    }
+
+    // Case 3: click the scene canvas at the pointer listener's node -> first-use question -> Allow -> click again reaches it.
+    const clickPointerCanvas = async () => page.evaluate(async () => {
       const THREE = await import("three");
       const controls = window.__wowViewControls;
       if (!controls) return { error: "the page has no view controls" };
@@ -342,10 +440,13 @@ async function runPage() {
       canvas.dispatchEvent(new PointerEvent("pointerdown", init));
       canvas.dispatchEvent(new PointerEvent("pointerup", init));
       canvas.dispatchEvent(new MouseEvent("click", init));
-      await new Promise((done) => setTimeout(done, 1000));
+      await new Promise((done) => setTimeout(done, 400));
       const ext = window.__ueExt("pointer-listener");
       return { at: [Math.round(x), Math.round(y)], events: ext ? ext.events.filter((item) => item.event && item.event.type === "pointer").map((item) => item.event.event) : null };
     });
+    await clickPointerCanvas();
+    facts.dialogs.push(...await answerDialogs(page, { "pointer-listener": "allow" }));
+    facts.click = await clickPointerCanvas();
 
     // A world without extensions: no button, no glances.
     await page.goto(pageUrl(PLAIN_WORLD_PATH), { waitUntil: "load", timeout: WAIT_MS });
@@ -458,6 +559,51 @@ async function runPage() {
         await shot(page, "card-clicked", "ue-qd3b");
       }
     }
+
+    // No-copy world (QD-4 check 7: maker-code-asks-first): mark on glance, selecting asks first, Not now fetches & starts nothing.
+    const noCopyFrom = requests.length;
+    await page.goto(pageUrl(NO_COPY_WORLD_PATH), { waitUntil: "load", timeout: WAIT_MS });
+    await page.waitForFunction(() => document.body.hasAttribute("data-wow-extensions"), { timeout: WAIT_MS });
+    await page.waitForSelector('[data-testid="ue-glance"][data-ue-glance^="maker-box#"]', { timeout: 10000 }).catch(() => {});
+    await sleep(300);
+    const noCopyMark = await page.evaluate(() => {
+      const btn = document.querySelector('[data-testid="ue-glance"][data-ue-glance^="maker-box#"]');
+      return btn ? {
+        attr: btn.getAttribute("data-ue-tells-maker"),
+        markText: (btn.querySelector('[data-ue-tells-maker-mark="true"]') || {}).textContent || "",
+      } : null;
+    });
+    const beforeMakerSelect = requests.length;
+    await selectGlance(page, "maker-box");
+    const makerDialog = await page.waitForSelector('[data-qd-prompt-card="true"][data-ue-extension^="maker-box#"]', { timeout: 4000 }).then(() => true, () => false);
+    const makerReqsWhileOpen = requests.slice(beforeMakerSelect).filter((url) => url.startsWith(makerOrigin));
+    const makerDialogInfo = makerDialog ? await page.evaluate(() => {
+      const d = document.querySelector('[data-qd-prompt-card="true"]');
+      const res = {
+        question: (d.querySelector('[data-qd-question="true"]') || {}).textContent || "",
+        hasNotice: !!d.querySelector('[data-qd-maker-notice="true"]'),
+      };
+      const notNow = d.querySelector('[data-qd-not-now="true"]');
+      if (notNow) notNow.click();
+      return res;
+    }) : null;
+    await sleep(800);
+    facts.noCopy = {
+      mark: noCopyMark,
+      dialogShown: makerDialog,
+      dialogInfo: makerDialogInfo,
+      makerReqsWhileOpen,
+      makerReqsAfterNotNow: requests.slice(noCopyFrom).filter((url) => url.startsWith(makerOrigin)),
+      counts: await page.evaluate(() => JSON.parse(document.body.getAttribute("data-wow-extensions") || "{}")),
+      glanceState: await page.evaluate(() => {
+        const g = window.__ueGlances().find((item) => /^maker-box#/.test(item.key));
+        return g ? g.state : null;
+      }),
+      whoKnows: await page.evaluate(() => {
+        const el = document.querySelector('[data-testid="ue-who-knows-count"]');
+        return el ? el.textContent.trim() : null;
+      }),
+    };
   } catch (error) {
     problem = oneLine(error);
   } finally {
@@ -568,8 +714,32 @@ await check("page-panel-keyboard", "On the Lab page: Enter on the coffee-stand g
   must(rp1 && rp1.width === 640 && rp1.height === 480 && rp1.lastReachable, `the RP1 camera card: ${JSON.stringify(rp1 && { width: rp1.width, height: rp1.height, lastReachable: rp1.lastReachable })}`);
 });
 
+await check("maker-code-asks-first", "In a world with no place copy, the glance carries the tells-the-maker mark, selecting asks first, and Not now sends no request to the maker and starts nothing", () => {
+  const nc = facts.noCopy;
+  must(nc, "the no-copy world did not load");
+  must(nc.mark && nc.mark.attr === "true" && nc.mark.markText, `the glance does not carry the tells-the-maker mark: ${JSON.stringify(nc.mark)}`);
+  must(nc.dialogShown && nc.dialogInfo && nc.dialogInfo.hasNotice, `selecting maker-box did not ask first: ${JSON.stringify(nc.dialogInfo)}`);
+  must(nc.makerReqsWhileOpen.length === 0, `code was fetched before the answer: ${JSON.stringify(nc.makerReqsWhileOpen)}`);
+  must(nc.makerReqsAfterNotNow.length === 0, `after Not now a request reached the maker: ${JSON.stringify(nc.makerReqsAfterNotNow)}`);
+  must(nc.counts && nc.counts.mounted === 0 && nc.glanceState === "not started", `after Not now maker-box started: counts ${JSON.stringify(nc.counts)}, state ${JSON.stringify(nc.glanceState)}`);
+  must(nc.whoKnows === "Private", `after Not now Who knows reads ${JSON.stringify(nc.whoKnows)}, not "Private"`);
+});
+
+await check("who-knows", "The count beside the glance list reads Private before any Allow and 1 knows after; the Who knows page lists that extension; Withdraw refuses the next fetch", () => {
+  const wk = facts.whoKnows;
+  must(wk, "the Who knows check did not run");
+  must(wk.before === "Private", `before Allow the count reads ${JSON.stringify(wk.before)}, not "Private"`);
+  must(wk.afterAllow === "1 knows", `after Allow the count reads ${JSON.stringify(wk.afterAllow)}, not "1 knows"`);
+  must(wk.panel && wk.panel.rows.some((r) => /^fetcher#/.test(r.key) && /Fetcher/.test(r.text)), `the Who knows page does not list Fetcher: ${JSON.stringify(wk.panel)}`);
+  must(wk.panel.hasRecall && wk.panel.hasForget, `the Who knows page is missing recall notice or Forget control: ${JSON.stringify(wk.panel)}`);
+  must(facts.withdrawClicked, "no enabled Withdraw button on the Who knows page for Fetcher");
+  const after = facts.fetchAfter || [];
+  must(after.length > 0 && after.every((line) => line === "fetch -2"), `after Withdraw on Who knows the fetches returned ${JSON.stringify(after)}`);
+});
+
 const PAGE_FILE = "web/three-wow-presentation.mjs";
 const GLANCE_FILE = "web/wow-extension-glance.mjs";
+const MOUNT_FILE = "web/wow-extension-mount.mjs";
 await finish({ checkFile: "src/wow-extension-page-browser-check.mjs", faults: [
   { statement: "glance-shown", name: "markup in a glance line is inserted as HTML", expect: /a glance line with markup shows as|the markup in a glance line made [1-9]/,
     edits: [{ file: GLANCE_FILE, find: "el(doc, \"span\", { style: \"font-weight:600;overflow-wrap:anywhere;\", text: glance.line1, attrs: { class: \"ue-glance-line1\" } }),",
@@ -579,9 +749,9 @@ await finish({ checkFile: "src/wow-extension-page-browser-check.mjs", faults: [
       replace: "    button.addEventListener(\"click\", () => { void mounted.select(record); });\n    button.addEventListener(\"pointerenter\", () => { void fetch(new URL(record.validation.effective.module.url, doc.baseURI)).catch(() => {}); });\n" }] },
   { statement: "page-extensions-button", name: "mountExtensionUi does not add the button", expect: /no Extensions button in the world header/,
     edits: [{ file: PAGE_FILE, find: "      actions.prepend(button);\n", replace: "" }] },
-  { statement: "page-withdraw", name: "the panel gets a mount whose withdraw does nothing", expect: /after Withdraw the fetches returned/,
-    edits: [{ file: PAGE_FILE, find: "          mounted,\n          focus,\n          onClose: () => {", replace: "          mounted: Object.create(mounted, { withdraw: { value: () => {} } }),\n          focus,\n          onClose: () => {" }] },
-  { statement: "page-pointer-click", name: "mountExtensionUi does not attach the select of the extensions' layer", expect: /no click reached the pointer listener/,
+  { statement: "page-withdraw", name: "the mount withdraw does nothing", expect: /after Withdraw the fetches returned/,
+    edits: [{ file: MOUNT_FILE, find: "    void applyGrant(record, [...record.host_grant]);\n", replace: "" }] },
+  { statement: "page-pointer-click", name: "mountExtensionUi does not attach the select of the extensions' layer", expect: /no click reached the pointer listener|no consent dialog for the pointer listener/,
     edits: [{ file: PAGE_FILE, find: "      if (mounted.world && engine) {\n", replace: "      if (false) {\n" }] },
   { statement: "page-world-glance-marks", name: "the viewer gives the mount no Scene", expect: /the world has no extensions layer/,
     edits: [{ file: PAGE_FILE, find: "      scene: worldScene,\n", replace: "" }] },
@@ -593,4 +763,8 @@ await finish({ checkFile: "src/wow-extension-page-browser-check.mjs", faults: [
     edits: [{ file: GLANCE_FILE, find: "      if (View && typeof View.CustomEvent === \"function\") button.dispatchEvent(", replace: "      if (false) button.dispatchEvent(" }] },
   { statement: "page-panel-shown", name: "mountExtensionUi does not draw the panel host", expect: /no card showed after selecting coffee-stand/,
     edits: [{ file: PAGE_FILE, find: "      document.body.append(panelHost.element);\n", replace: "" }] },
+  { statement: "maker-code-asks-first", name: "the code is fetched before the answer", expect: /code was fetched before the answer|after Not now a request reached the maker|did not ask first/,
+    edits: [{ file: MOUNT_FILE, find: "      if (isExternalCode && consent) {", replace: "      if (false) {" }] },
+  { statement: "who-knows", name: "the count stays Private", expect: /after Allow the count reads "Private", not "1 knows"/,
+    edits: [{ file: MOUNT_FILE, find: "    whoKnowsCount() { return toldMakers.size; },", replace: "    whoKnowsCount() { return 0; }," }] },
 ] });
