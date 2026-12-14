@@ -42,6 +42,8 @@ const { gltfImporter } = await import(`${ENGINE}import/gltf/to-scene.mjs`);
 const { REQUIRED_ROLES } = await import(`${ENGINE}process/rig/roles.mjs`);
 const { composeTRS, IDENTITY_MAT4 } = await import(`${ENGINE}core/math.mjs`);
 const { sceneChainLine, notDrawn: panelNotDrawn } = await import("../web/renderer-capability-panel.mjs");
+const { ownX3dDocumentSelection, prepareOwnX3dScene } = await import("../web/own-x3d-document.mjs");
+const { arrivalFrame } = await import("../web/main-demo-portals.mjs");
 
 const { check, finish } = nodeChecks("filament-parity-kit");
 
@@ -1552,6 +1554,104 @@ await check(
     },
 );
 
+await check(
+    "x3d-document-neutral-portal-window",
+    "Filament document routes wire a live neutral offscreen portal window on the authored disc instead of returning non_three_portal_overlay_not_wired",
+    async () => {
+        const selection = ownX3dDocumentSelection({ explicitRoute: true, world: "anchor-portal-world.x3d.json" });
+        const docText = readFileSync(new URL(`../web${selection.assetPath}`, import.meta.url), "utf8");
+        const worlds = [{ key: "b", location_id: "location-b", world_id: "demo-room-b", address: "http://127.0.0.1:18153/" }];
+        const placed = (sx, sy, sz, x, y, z) => [sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sz, 0, x, y, z, 1];
+        const roomWorldTransform = [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1];
+        const destFrame = arrivalFrame({ position: [0, 0, 0], forward: [0, 0, -1], locationId: "location-b" });
+        const boundedPreview = {
+            kind: "wow_bounded_preview",
+            preview_kind: "nodes",
+            reason: null,
+            location_id: "location-b",
+            world_id: "demo-room-b",
+            destination: worlds[0].address,
+            base: worlds[0].address,
+            listed: true,
+            revision: "fixture-b:nodes:5",
+            arrival: "demo-room-b",
+            radius_m: 10,
+            world_transform: roomWorldTransform,
+            join_in_preview: false,
+            window_frame: destFrame,
+            world_frame_known: true,
+            awareness: {
+                valid: true,
+                center: [0, 0, 0],
+                plane_point: destFrame.position.slice(0, 3),
+                forward: destFrame.forward.slice(0, 3),
+                radius_m: 10,
+                radius_source: "World.preview.radius_m",
+                half_space: "target_frame_forward",
+                plane_setback_m: 0.1,
+            },
+            nodes: [
+                { id: 1, label: "Room view", names: ["room-view", "room"], matrix: [...IDENTITY_MAT4], extension: { role: "room" } },
+                { id: 2, label: "Room floor", names: ["room-floor", "room"], matrix: placed(12, 0.02, 12, 0, -0.01, 0), spatialAssetURI: "osl-primitive:box?size_m=1", appearanceURI: "osl-color:8f401a", extension: { role: "room" } },
+                { id: 3, label: "Room grid", names: ["room-grid", "room"], matrix: placed(1, 1, 1, 0, 0.002, 0), spatialAssetURI: "osl-primitive:grid?size_m=12&divisions=12", extension: { role: "room" } },
+                { id: 4, label: "Room back wall", names: ["room-wall-back", "room"], matrix: placed(12, 5, 0.05, 0, 2.5, 6), spatialAssetURI: "osl-primitive:box?size_m=1", appearanceURI: "osl-color:b85424", extension: { role: "room" } },
+                { id: 5, label: "Room ambient light", names: ["room-light-ambient", "room"], matrix: [...IDENTITY_MAT4], spatialAssetURI: "osl-light:ambient?intensity=0.75", extension: { role: "room" } },
+            ],
+        };
+
+        const filAdapter = new FilamentRenderAdapter({ createCanvas });
+        filAdapter.mount(makeContainer(800, 600), { frameLoop: false });
+        const preparation = prepareOwnX3dScene({
+            rendererPreparation: { handle: filAdapter, ready: () => filAdapter.ready(), dispose: () => filAdapter.dispose() },
+            selection,
+            fetchDocument: async () => ({ ok: true, text: async () => docText }),
+            readViewer: () => ({ position: [0, 1.6, 6], orientation: [0, 1, 0, 0] }),
+            isCurrent: () => true,
+            worlds,
+            resolvePortalDestination: async () => boundedPreview,
+        });
+        await preparation.ready();
+
+        assert.equal(preparation.handle.portalReason, null, "Filament document portal must not return non_three_portal_overlay_not_wired");
+        const portal = preparation.handle.portal;
+        assert.ok(portal, "Filament document route must create an authored portal window");
+        assert.equal(portal.key, "x3d-document:PortalAnchor");
+        assert.ok(nearArray(portal.entry.frame.forward, [0, 0, 1], 1e-4), "portal forward must follow cylinder axis");
+        assert.ok(portal.debug().disc.semantic_matrix_residual < 1e-6, "neutral disc matrix must match runtime semantic matrix");
+
+        await portal.whenDestinationReady();
+        assert.equal(portal.update(), true, "front-side viewer must activate neutral portal window");
+        const liveDebug = portal.debug();
+        assert.equal(liveDebug.overlay.visible, true, "portal aperture overlay must be visible in front of disc");
+        assert.equal(liveDebug.overlay.attached, true, "portal aperture overlay must be attached to scene root");
+        assert.equal(liveDebug.overlay.window_material, true, "portal aperture must show bound destination render target");
+        assert.ok(liveDebug.overlay.applied_frames >= 1, "portal aperture must record applied frames");
+        assert.equal(portal.previewStates()[portal.key].kind, "nodes", "neutral portal preview must compose destination nodes");
+        assert.equal(filAdapter._previews.size, 1, "one offscreen portal RenderTarget must be registered");
+        const [activePreview] = [...filAdapter._previews];
+        assert.ok(activePreview._ownedScene, "neutral scene/0 destination must bind to an offscreen Filament Scene");
+        assert.ok(activePreview._ownedScene.getRenderableCount() >= 3, "offscreen portal scene must contain destination room and grid renderables");
+
+        filAdapter._renderer.viewDraws.length = 0;
+        filAdapter.requestRender(16);
+        assert.equal(filAdapter._renderer.viewDraws.length, 2, "frame must draw offscreen portal view followed by main view");
+        assert.equal(filAdapter._renderer.viewDraws[0].targetId, activePreview._rt.id, "offscreen portal RenderTarget must render before main view");
+        assert.equal(filAdapter._renderer.viewDraws[1].targetId, null, "main view must render after portal RenderTarget");
+
+        // Back-side gate for one-way portal: hide aperture and skip offscreen pass
+        filAdapter.setCameraRig({ position: [0, 1.6, -5], quaternion: [0, 1, 0, 0] });
+        assert.equal(portal.update(), false, "one-way portal must gate off when viewer stands behind disc");
+        assert.equal(portal.debug().overlay.visible, false, "portal aperture must hide from blocked back side");
+        assert.equal(portal.surfaceDebug().gates[portal.key].reason, "camera_on_blocked_side");
+        filAdapter._renderer.viewDraws.length = 0;
+        filAdapter.requestRender(32);
+        assert.equal(filAdapter._renderer.viewDraws.filter((d) => d.targetId === activePreview._rt.id).length, 0, "blocked side must skip offscreen portal draw");
+
+        preparation.dispose();
+        filAdapter.resourceLedger.assertCleanDisposal();
+    },
+);
+
 const fault = (statement, name, file, find, replace, expect) => ({
     statement,
     name,
@@ -1633,6 +1733,22 @@ await finish({
             "if (geometryType === \"mesh\" && hasTexcoord0 && uvs && uvs.length >= Math.max(bestHit.i0, bestHit.i1, bestHit.i2) * 2 + 2) {",
             "if (uvs && uvs.length >= Math.max(bestHit.i0, bestHit.i1, bestHit.i2) * 2 + 2) {",
             /parametric box pick must omit uv/,
+        ),
+        fault(
+            "x3d-document-neutral-portal-window",
+            "non-Three document portal short-circuits to unwired placeholder",
+            "web/own-x3d-document.mjs",
+            "      if (!canRenderNeutral) {",
+            "      if (true || !canRenderNeutral) {",
+            /non_three_portal_overlay_not_wired/,
+        ),
+        fault(
+            "x3d-document-neutral-portal-window",
+            "bindRenderedTextureScene ignores neutral scene/0 destination scenes",
+            "runtime/scene-core/public/render/filament/filament-render-adapter.mjs",
+            "if (sceneHandle && sceneHandle.schema === \"scene/0\" && typeof sceneHandle.changes === \"function\") {",
+            "if (false && sceneHandle && sceneHandle.schema === \"scene/0\" && typeof sceneHandle.changes === \"function\") {",
+            /offscreen Filament Scene/,
         ),
     ],
 });

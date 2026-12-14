@@ -70,6 +70,9 @@ const UNLIT_PARAMS = Object.freeze([
     "alphaCutoff",
     "useVertexColors",
     "clipPlane",
+    "projectiveUv",
+    "projectiveViewport",
+    "preEncodedSrgb",
 ]);
 
 export const MATERIAL_ALLOWED_PARAMS = Object.freeze({

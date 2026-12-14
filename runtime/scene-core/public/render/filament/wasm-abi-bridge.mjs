@@ -46,6 +46,7 @@ out vec3 vWorldPos;
 out vec3 vWorldNormal;
 out vec2 vUv0;
 out vec4 vColor;
+out vec4 vClipPos;
 
 vec3 unpackNormalFromQuat(vec4 qRaw) {
     float len = length(qRaw);
@@ -63,7 +64,9 @@ void main() {
     vWorldNormal = normalize(uNormalMatrix * localN);
     vUv0 = aUv0;
     vColor = aColor;
-    gl_Position = uViewProjMatrix * worldPos;
+    vec4 clipPos = uViewProjMatrix * worldPos;
+    vClipPos = clipPos;
+    gl_Position = clipPos;
     gl_PointSize = 3.0;
 }
 `;
@@ -75,6 +78,7 @@ in vec3 vWorldPos;
 in vec3 vWorldNormal;
 in vec2 vUv0;
 in vec4 vColor;
+in vec4 vClipPos;
 
 // 0 = PBR lit, 1 = classicPhong, 2 = unlit
 uniform int uShadingModel;
@@ -135,6 +139,9 @@ uniform float uFogDensity;
 uniform float uFogMaxOpacity;
 uniform int uHasClipPlane;
 uniform vec4 uClipPlane;
+uniform int uProjectiveUv;
+uniform vec4 uProjectiveViewport;
+uniform int uPreEncodedSrgb;
 
 out vec4 outColor;
 
@@ -191,7 +198,12 @@ void main() {
         if (dot(vec4(vWorldPos, 1.0), uClipPlane) < 0.0) discard;
     }
 
-    vec4 baseSample = uHasBaseColorMap == 1 ? texture(uBaseColorMap, vUv0) : vec4(1.0);
+    vec2 sampleUv = vUv0;
+    if (uProjectiveUv == 1) {
+        vec2 fullUv = (vClipPos.xy / max(vClipPos.w, 1e-5)) * 0.5 + 0.5;
+        sampleUv = clamp((fullUv - uProjectiveViewport.xy) / max(uProjectiveViewport.zw, vec2(1e-5)), vec2(0.0), vec2(1.0));
+    }
+    vec4 baseSample = uHasBaseColorMap == 1 ? texture(uBaseColorMap, sampleUv) : vec4(1.0);
     vec4 vCol = uUseVertexColors == 1 ? vColor : vec4(1.0);
     vec4 baseColor = uBaseColorFactor * baseSample * vCol;
 
@@ -202,7 +214,8 @@ void main() {
 
     // Unlit shadingModel: exempt from lighting, fog, and tone-mapping skew (SCENE-CONTRACT section 16.9)
     if (uShadingModel == 2) {
-        outColor = vec4(linearToSrgb(baseColor.rgb), outAlpha);
+        vec3 outRgb = uPreEncodedSrgb == 1 ? baseColor.rgb : linearToSrgb(baseColor.rgb);
+        outColor = vec4(outRgb, outAlpha);
         return;
     }
 
@@ -393,7 +406,7 @@ function compileGlProgram(gl) {
         "uCameraPos", "uExposure", "uToneMapping",
         "uHasIbl", "uIblIntensity", "uIblSkyColor", "uIblGroundColor", "uSceneAmbient",
         "uLightCount", "uFogEnabled", "uFogColor", "uFogStart", "uFogDensity", "uFogMaxOpacity",
-        "uHasClipPlane", "uClipPlane",
+        "uHasClipPlane", "uClipPlane", "uProjectiveUv", "uProjectiveViewport", "uPreEncodedSrgb",
     ];
     const uniforms = {};
     for (const name of uniformNames) uniforms[name] = gl.getUniformLocation(prog, name);
@@ -872,6 +885,24 @@ export function createCleanRoomFilamentAbi({
                 uploadCount: 0,
                 getWidth() { return tex.width; },
                 getHeight() { return tex.height; },
+                resize(eng, nextW, nextH) {
+                    eng._assertAlive("Texture.resize");
+                    if (!ledger.isLive("textures", tex)) throw new Error("Use-after-free on Texture");
+                    const w = Math.max(1, nextW | 0);
+                    const h = Math.max(1, nextH | 0);
+                    if (w === tex.width && h === tex.height) return;
+                    tex.width = w;
+                    tex.height = h;
+                    if (gl) {
+                        if (glDepthRb) {
+                            gl.bindRenderbuffer(gl.RENDERBUFFER, glDepthRb);
+                            gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+                        } else if (glTex) {
+                            gl.bindTexture(gl.TEXTURE_2D, glTex);
+                            gl.texImage2D(gl.TEXTURE_2D, 0, isSrgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+                        }
+                    }
+                },
                 setImage(eng, level, pixelBufferOrSource) {
                     eng._assertAlive("Texture.setImage");
                     if (!ledger.isLive("textures", tex)) throw new Error("Use-after-free on Texture");
@@ -1585,6 +1616,9 @@ export function createCleanRoomFilamentAbi({
 
                 const useVc = (mi.params.get("useVertexColors") ?? 0) ? 1 : 0;
                 gl.uniform1i(uniforms.uUseVertexColors, useVc);
+                gl.uniform1i(uniforms.uProjectiveUv, (mi.params.get("projectiveUv") ?? 0) ? 1 : 0);
+                gl.uniform4fv(uniforms.uProjectiveViewport, mi.params.get("projectiveViewport") ?? [0, 0, 1, 1]);
+                gl.uniform1i(uniforms.uPreEncodedSrgb, (mi.params.get("preEncodedSrgb") ?? 0) ? 1 : 0);
 
                 if (mi.shadingModel === 1) {
                     const diff = mi.params.get("diffuseColor") ?? [0.8, 0.8, 0.8];

@@ -80,12 +80,17 @@ function resolvePrimitiveHiding(hiding, pIdx, geomKey) {
 
 const slotSignatureOf = (skin) => JSON.stringify(skin.meshes.map((m) => [m.slotId, m.role, m.wearOrder ?? 0, m.primitives]));
 
-export function createFilamentSceneView(adapter, scene, { createCanvas } = {}) {
+export function createFilamentSceneView(
+    adapter,
+    scene,
+    { createCanvas, targetScene = null, setSkyColor = null, applyInitialCamera = true } = {},
+) {
     if (!isScene(scene)) throw new TypeError("Expected a Scene (scene/scene.mjs)");
 
     const Filament = adapter._filament;
     const engine = adapter._engine;
-    const filamentScene = adapter._filamentScene;
+    const isSecondary = Boolean(targetScene);
+    const filamentScene = targetScene || adapter._filamentScene;
     const tcm = engine.getTransformManager();
     const rm = engine.getRenderableManager();
     const lm = engine.getLightManager();
@@ -360,6 +365,7 @@ export function createFilamentSceneView(adapter, scene, { createCanvas } = {}) {
     };
 
     const updateImagesReady = () => {
+        if (isSecondary) return;
         const pending = [...textures.values()].filter(Boolean).map((entry) => entry.pending).filter(Boolean);
         adapter._sceneRootHandle.userData.imagesReady = pending.length ? Promise.all(pending).then(() => undefined) : null;
     };
@@ -1390,7 +1396,10 @@ export function createFilamentSceneView(adapter, scene, { createCanvas } = {}) {
         const env = resolvedEnv?.environment ?? null;
 
         if (env?.background?.skyColor) {
-            adapter._setSceneSkyColor([...env.background.skyColor, 1.0]);
+            if (setSkyColor) setSkyColor([...env.background.skyColor, 1.0]);
+            else adapter._setSceneSkyColor([...env.background.skyColor, 1.0]);
+        } else if (setSkyColor) {
+            setSkyColor(null);
         } else {
             adapter._setSceneSkyColor(null);
         }
@@ -1408,10 +1417,14 @@ export function createFilamentSceneView(adapter, scene, { createCanvas } = {}) {
             }
         }
         filamentScene._ambientRgb = ambient;
-        adapter._sceneRootHandle.userData.activeEnvironmentLayer = activeEnvLayer;
+        if (!isSecondary) {
+            adapter._sceneRootHandle.userData.activeEnvironmentLayer = activeEnvLayer;
+        }
 
         const resolvedNav = resolveActiveNavigation(scene);
-        adapter._sceneRootHandle.userData.activeNavigationLayer = resolvedNav?.layer ?? null;
+        if (!isSecondary) {
+            adapter._sceneRootHandle.userData.activeNavigationLayer = resolvedNav?.layer ?? null;
+        }
         const wantHeadlight = Boolean(resolvedNav?.navigation?.headlight);
         if (wantHeadlight && !headlightEntity) {
             headlightEntity = allocateEntity(null, IDENTITY_MAT4);
@@ -1793,36 +1806,38 @@ export function createFilamentSceneView(adapter, scene, { createCanvas } = {}) {
         for (const layerName of contentLayers) buildLayer(layerName);
         reconcile();
 
-        const resolvedArrival = resolveArrivalCamera(scene);
-        const arrivalRef = resolvedArrival?.ref ?? arrival;
-        const fallback = resolvedArrival?.source === "defaults" ? resolvedArrival.camera : null;
-        const lens = arrivalRef ? scene.get(arrivalRef).components.camera : fallback;
-        let camPos = [0, 1.6, 4];
-        let camQuat = [0, 0, 0, 1];
-        let worldScale = 1;
-        if (arrivalRef) {
-            const dec = decomposeTRS(scene.worldMatrix(arrivalRef));
-            camPos = dec.translation;
-            camQuat = dec.quaternion;
-            worldScale = (Math.abs(dec.scale[0]) + Math.abs(dec.scale[1]) + Math.abs(dec.scale[2])) / 3;
-        } else if (fallback) {
-            camPos = [...fallback.position];
-            camQuat = [...(fallback.rotation ?? [0, 0, 0, 1])];
+        if (applyInitialCamera) {
+            const resolvedArrival = resolveArrivalCamera(scene);
+            const arrivalRef = resolvedArrival?.ref ?? arrival;
+            const fallback = resolvedArrival?.source === "defaults" ? resolvedArrival.camera : null;
+            const lens = arrivalRef ? scene.get(arrivalRef).components.camera : fallback;
+            let camPos = [0, 1.6, 4];
+            let camQuat = [0, 0, 0, 1];
+            let worldScale = 1;
+            if (arrivalRef) {
+                const dec = decomposeTRS(scene.worldMatrix(arrivalRef));
+                camPos = dec.translation;
+                camQuat = dec.quaternion;
+                worldScale = (Math.abs(dec.scale[0]) + Math.abs(dec.scale[1]) + Math.abs(dec.scale[2])) / 3;
+            } else if (fallback) {
+                camPos = [...fallback.position];
+                camQuat = [...(fallback.rotation ?? [0, 0, 0, 1])];
+            }
+            const farChosen = lens ? lens.zfar == null : true;
+            const near = (lens?.znear ?? 0.1) * (lens ? worldScale : 1);
+            const far = farChosen ? 1000 : lens.zfar * worldScale;
+            const fovDeg = ((lens?.yfov ?? Math.PI / 4) * 180) / Math.PI;
+            adapter._applyInitialViewCamera({
+                fovDeg,
+                near,
+                far,
+                farChosen,
+                worldScale,
+                from: arrivalRef ? "entity" : fallback ? "defaults" : "none",
+                position: camPos,
+                quaternion: camQuat,
+            });
         }
-        const farChosen = lens ? lens.zfar == null : true;
-        const near = (lens?.znear ?? 0.1) * (lens ? worldScale : 1);
-        const far = farChosen ? 1000 : lens.zfar * worldScale;
-        const fovDeg = ((lens?.yfov ?? Math.PI / 4) * 180) / Math.PI;
-        adapter._applyInitialViewCamera({
-            fovDeg,
-            near,
-            far,
-            farChosen,
-            worldScale,
-            from: arrivalRef ? "entity" : fallback ? "defaults" : "none",
-            position: camPos,
-            quaternion: camQuat,
-        });
 
         syncEnvironmentAndHeadlight();
         if (activeRtcFrame) {
@@ -1830,7 +1845,9 @@ export function createFilamentSceneView(adapter, scene, { createCanvas } = {}) {
             alignBillboards(viewerMatrix);
         }
         updateImagesReady();
-        adapter._sceneRootHandle.userData.notDrawn = notDrawn;
+        if (!isSecondary) {
+            adapter._sceneRootHandle.userData.notDrawn = notDrawn;
+        }
     } catch (error) {
         try { dispose(); } catch { /* ignore secondary rollback error */ }
         throw error;

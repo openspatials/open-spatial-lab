@@ -169,6 +169,7 @@ export function createSceneRuntimeController({
         fetchDocument: fetchX3dDocument, loadAmmo: loadX3dAmmo, createPhysics: createX3dPhysics,
         readViewer: readX3dViewer, readPermission: readX3dPermission, dispatchIntent: onX3dIntent,
         lighting: readX3dLighting(), worlds: x3dWorlds,
+        resolvePortalDestination: resolveX3dPortalDestination,
         isCurrent: () => !disposed && (currentScene === previous || currentScene === next),
       }),
       construct: (prepared, assertCurrent) => {
@@ -211,7 +212,7 @@ export function createSceneRuntimeController({
         assertCurrent();
         publishScene(next);
         resize();
-        if (next.x3dPortal) {
+        if (next.x3dPortal && renderAdapter.renderer && realization.scene) {
           // The authored disc is one standard portal: the window binds to the X3D renderer, camera and scene.
           const manager = ensurePreviewManager();
           manager?.bindScene(renderAdapter.renderer, camera, realization.scene, renderAdapter);
@@ -303,7 +304,9 @@ export function createSceneRuntimeController({
     }
 
     viewportApplyCount += 1;
-    if (explicitViewport && previewManager) previewManager.renderActive();
+    if (explicitViewport && currentScene?.x3dPortal && typeof currentScene.x3dPortal.update === "function") {
+      currentScene.x3dPortal.update(impl.camera || null, 0);
+    } else if (explicitViewport && previewManager) previewManager.renderActive();
     return viewportDebug();
   }
 
@@ -1167,8 +1170,12 @@ export function createSceneRuntimeController({
       if (typeof setupNavigatorRender === "function") setupNavigatorRender();
     },
     renderPortalPreviews: (deltaSeconds) => {
-      if (!previewManager) return;
       const portal = currentScene?.x3dPortal;
+      if (portal && typeof portal.update === "function") {
+        portal.update(currentScene._impl?.camera || null, deltaSeconds);
+        return;
+      }
+      if (!previewManager) return;
       if (portal) portal.apply(previewManager.surfaceForPortal(portal.key, null, portal.entry));
       previewManager.renderActive(deltaSeconds);
     },
@@ -1185,8 +1192,8 @@ export function createSceneRuntimeController({
     engagePortalTakeover: (key) => { if (previewManager) previewManager.engageTakeover(key); },
     disengagePortalTakeover: () => { if (previewManager) previewManager.disengageTakeover(); },
     portalTakeoverEngaged: () => !!(previewManager && previewManager.takeover.engaged),
-    portalDebug: () => previewManager ? previewManager.debug() : null,
-    portalPreviewStates: () => previewManager ? previewManager.previewStates() : {},
+    portalDebug: () => currentScene?.x3dPortal?.surfaceDebug?.() ?? (previewManager ? previewManager.debug() : null),
+    portalPreviewStates: () => currentScene?.x3dPortal?.previewStates?.() ?? (previewManager ? previewManager.previewStates() : {}),
     forgetPortalPreview: (entry) => { if (previewManager) previewManager.forgetDestination(entry); },
     destinationAssetCache: () => destinationAssetCache,
     samplePortalApertureTexels: (key, points) => previewManager

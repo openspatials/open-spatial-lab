@@ -1,5 +1,6 @@
 import { normalizePortalTraversal, portalFrameForLocation } from "./live-adapter-portal-geometry.mjs";
 import { arrivalFrame } from "./main-demo-portals.mjs";
+import { createNeutralDocumentPortal } from "./neutral-portal-preview.mjs";
 import { refreshWorldMatrix } from "./three-world-matrix.mjs";
 import { prepareWorld } from "./soft-body-world.mjs";
 import { SCENE_WORLDS } from "./worlds-list.mjs";
@@ -56,15 +57,31 @@ export function ownX3dPortalEntry({ state, selection, worlds = [], THREE }) {
   };
   for (const child of anchor.children.children) walk(child);
   if (discs.length !== 1) return none("x3d_portal_disc_not_unique");
-  const shape = discs[0], realized = state.realization.objects.get(shape.id) ?? [];
-  if (realized.length !== 1) return none("x3d_portal_disc_instanced");
-  const mesh = realized[0];
-  refreshWorldMatrix(mesh);
-  const world4 = mesh.matrixWorld;
-  const center = new THREE.Vector3().setFromMatrixPosition(world4).toArray();
-  const forward = new THREE.Vector3(0, 1, 0).transformDirection(world4).toArray();
-  const semantic = state.runtime.matrixOf(mesh.userData.source.instance);
-  const semanticResidual = Math.max(...world4.elements.map((value, i) => Math.abs(value - semantic[i])));
+  const shape = discs[0];
+  let mesh = null, center, forward, semanticResidual;
+  if (THREE) {
+    const realized = state.realization.objects.get(shape.id) ?? [];
+    if (realized.length !== 1) return none("x3d_portal_disc_instanced");
+    mesh = realized[0];
+    refreshWorldMatrix(mesh);
+    const world4 = mesh.matrixWorld;
+    center = new THREE.Vector3().setFromMatrixPosition(world4).toArray();
+    forward = new THREE.Vector3(0, 1, 0).transformDirection(world4).toArray();
+    const semantic = state.runtime.matrixOf(mesh.userData.source.instance);
+    semanticResidual = Math.max(...world4.elements.map((value, i) => Math.abs(value - semantic[i])));
+  } else {
+    const refs = state.scene.find({ layer: state.layer }).filter((ref) => {
+      const ent = state.scene.get(ref);
+      return ref.id === shape.id || (shape.path && ent.source?.path === shape.path);
+    });
+    if (refs.length !== 1) return none("x3d_portal_disc_instanced");
+    const ref = refs[0], entity = state.scene.get(ref), world4 = state.scene.worldMatrix(ref);
+    center = [world4[12], world4[13], world4[14]];
+    const fyLen = Math.hypot(world4[4], world4[5], world4[6]) || 1;
+    forward = [world4[4] / fyLen, world4[5] / fyLen, world4[6] / fyLen];
+    const semantic = state.runtime.matrixOf(entity.source.instance);
+    semanticResidual = Math.max(...world4.map((value, i) => Math.abs(value - semantic[i])));
+  }
   const { radius, height } = shape.children.geometry.fields;
   const viewpoint = state.runtime.viewpoints[0]?.position ?? null;
   const signedViewpoint = viewpoint ? viewpoint.reduce((sum, v, i) => sum + (v - center[i]) * forward[i], 0) : null;
@@ -183,7 +200,7 @@ export function x3dDestinationUrl(url, { renderer, serverOrigin, withBase, withS
  * before publication; with no description no lighting call is made.
  */
 export function prepareOwnX3dScene({ rendererPreparation, selection, fetchDocument, loadAmmo,
-  createPhysics, readViewer, readPermission = () => [], dispatchIntent = () => {}, isCurrent, lighting = null, worlds = [] }) {
+  createPhysics, readViewer, readPermission = () => [], dispatchIntent = () => {}, isCurrent, lighting = null, worlds = [], resolvePortalDestination = null }) {
   const adapter = rendererPreparation.handle;
   try {
     const supportsNeutralScene = adapter?.kind === "own-x3d" || typeof adapter?.attachScene === "function";
@@ -194,7 +211,7 @@ export function prepareOwnX3dScene({ rendererPreparation, selection, fetchDocume
   const abort = new AbortController();
   // documents: the Scene Manager's host for this route (scene/manager.mjs), made once its module has loaded.
   let retired = false, state = null, physics = null, elapsed = 0, lightingResult = null, documents = null;
-  let portal = null, portalReason = null, aperture = null, idleMaterial = null, applied = 0, windowTarget = null;
+  let portal = null, portalReason = null, aperture = null, idleMaterial = null, applied = 0, windowTarget = null, neutralPortal = null;
   const dispatched = new Set();
   const assertCurrent = () => {
     abort.signal.throwIfAborted();
@@ -214,14 +231,36 @@ export function prepareOwnX3dScene({ rendererPreparation, selection, fetchDocume
   /** The authored disc as a window: a host overlay on the disc's front cap, shown with the manager's window material. */
   function createPortal() {
     const THREE = adapter.raw;
-    if (!THREE) {
-      portalReason = "non_three_portal_overlay_not_wired";
-      return;
-    }
     const found = ownX3dPortalEntry({ state, selection, worlds, THREE });
     portalReason = found.reason;
     if (!found.entry) return;
     const { disc, entry } = found;
+    if (!THREE) {
+      const canRenderNeutral = typeof adapter.createRenderedTexture === "function"
+        && typeof adapter.bindRenderedTextureScene === "function"
+        && typeof adapter.setRenderedTextureUpdate === "function"
+        && typeof adapter.disposeRenderedTexture === "function"
+        && typeof adapter.createPerspectiveCamera === "function"
+        && typeof adapter.createGeometry === "function"
+        && typeof adapter.createMaterial === "function"
+        && typeof adapter.createMesh === "function";
+      if (!canRenderNeutral) {
+        portalReason = "non_three_portal_overlay_not_wired";
+        return;
+      }
+      neutralPortal = createNeutralDocumentPortal({
+        adapter,
+        key: PORTAL_KEY,
+        entry,
+        disc,
+        standoffM: APERTURE_STANDOFF_M,
+        resolveDestination: resolvePortalDestination,
+        isCurrent: () => !retired && isCurrent(),
+        signal: abort.signal,
+      });
+      portal = neutralPortal.portal;
+      return;
+    }
     idleMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
     aperture = new THREE.Mesh(new THREE.CircleGeometry(disc.radius_m, 64), idleMaterial);
     aperture.name = "x3d-portal-aperture";
@@ -272,7 +311,7 @@ export function prepareOwnX3dScene({ rendererPreparation, selection, fetchDocume
     for (const release of [() => aperture?.removeFromParent(), () => aperture?.geometry.dispose(), () => idleMaterial?.dispose()]) {
       try { release(); } catch (error) { failures.push(error); }
     }
-    for (const release of [() => documents?.cancel(), () => physics?.dispose(), () => rendererPreparation.dispose(), () => documents?.dispose()]) {
+    for (const release of [() => neutralPortal?.dispose(), () => documents?.cancel(), () => physics?.dispose(), () => rendererPreparation.dispose(), () => documents?.dispose()]) {
       try { release(); } catch (error) { failures.push(error); }
     }
     physics = null;

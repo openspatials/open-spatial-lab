@@ -514,6 +514,15 @@ export class FilamentRenderAdapter extends RenderAdapter {
                 if (preview.update === "NEXT_FRAME_ONLY") preview.update = "NONE";
                 if (preview.onBeforeRender) preview.onBeforeRender();
                 if (this._disposed || gen !== this._generation) return false;
+                if (preview._sceneView && preview.scene && preview.scene.revision !== preview._sceneRevision) {
+                    const changes = preview.scene.changes(preview._sceneRevision);
+                    if (changes === "all" ? preview._sceneView.refresh() : preview._sceneView.apply(changes)) {
+                        preview._sceneRevision = preview.scene.revision;
+                    }
+                }
+                if (preview._sceneView && preview._view?.camera) {
+                    preview._sceneView.alignBillboards(Array.from(preview._view.camera.getModelMatrix()));
+                }
                 this._renderer.renderView(preview._view);
             }
             this._renderer.renderView(this._mainView);
@@ -979,13 +988,14 @@ export class FilamentRenderAdapter extends RenderAdapter {
         return true;
     }
 
-    setClipPlane(normal, constant = 0) {
-        if (!this._mainView) return { supported: false, status: "limited", reason: "Adapter not mounted." };
+    setClipPlane(normal, constant = 0, targetPreview = null) {
+        const view = targetPreview && this._previews.has(targetPreview) ? targetPreview._view : this._mainView;
+        if (!view) return { supported: false, status: "limited", reason: "Adapter not mounted." };
         if (!normal) {
-            this._mainView.setClipPlane(null);
+            view.setClipPlane(null);
             return { supported: true, status: "limited" };
         }
-        this._mainView.setClipPlane([normal[0], normal[1], normal[2], constant]);
+        view.setClipPlane([normal[0], normal[1], normal[2], constant]);
         return {
             supported: true,
             status: "limited",
@@ -996,18 +1006,20 @@ export class FilamentRenderAdapter extends RenderAdapter {
     createRenderedTexture({ width = 256, height = 256 } = {}) {
         if (this._disposed) throw new Error("FilamentRenderAdapter is disposed");
         this._ensureRuntimeBooted(this._canvas);
+        const w = Math.max(1, width | 0);
+        const h = Math.max(1, height | 0);
         const Filament = this._filament;
         const colorTex = new Filament.Texture.Builder()
-            .width(width)
-            .height(height)
+            .width(w)
+            .height(h)
             .levels(1)
             .sampler(Filament.Texture$Sampler.SAMPLER_2D)
             .format(Filament.Texture$InternalFormat.RGBA8)
             .usage(Filament.Texture$Usage.COLOR_ATTACHMENT | Filament.Texture$Usage.SAMPLEABLE)
             .build(this._engine);
         const depthTex = new Filament.Texture.Builder()
-            .width(width)
-            .height(height)
+            .width(w)
+            .height(h)
             .levels(1)
             .sampler(Filament.Texture$Sampler.SAMPLER_2D)
             .format(Filament.Texture$InternalFormat.DEPTH24)
@@ -1018,7 +1030,7 @@ export class FilamentRenderAdapter extends RenderAdapter {
             .texture(Filament.RenderTarget$AttachmentPoint.DEPTH, depthTex)
             .build(this._engine);
         const previewView = this._engine.createView();
-        previewView.setViewport([0, 0, width, height]);
+        previewView.setViewport([0, 0, w, h]);
         previewView.setRenderTarget(rt);
         previewView.setColorGrading(this._colorGrading);
         previewView.setScene(this._filamentScene);
@@ -1026,14 +1038,18 @@ export class FilamentRenderAdapter extends RenderAdapter {
 
         const preview = {
             id: this._ledger.nextHandleId("preview"),
-            width,
-            height,
+            width: w,
+            height: h,
             update: "ALWAYS",
-            texture: { id: colorTex.id, width, height },
+            texture: { id: colorTex.id, width: w, height: h, _tex: colorTex, isRenderTarget: true },
             _colorTex: colorTex,
             _depthTex: depthTex,
             _rt: rt,
             _view: previewView,
+            _ownedScene: null,
+            _ownedSkybox: null,
+            _sceneView: null,
+            _sceneRevision: 0,
             _camEnt: null,
             _cam: null,
             scene: null,
@@ -1043,11 +1059,79 @@ export class FilamentRenderAdapter extends RenderAdapter {
         return preview;
     }
 
+    resizeRenderedTexture(preview, { width, height } = {}) {
+        if (!this._engine || !this._previews.has(preview)) return false;
+        const w = Math.max(1, Math.round(Number(width) || preview.width));
+        const h = Math.max(1, Math.round(Number(height) || preview.height));
+        if (w === preview.width && h === preview.height) return false;
+        preview._colorTex.resize(this._engine, w, h);
+        preview._depthTex.resize(this._engine, w, h);
+        preview._rt.width = w;
+        preview._rt.height = h;
+        preview.width = w;
+        preview.height = h;
+        preview.texture.width = w;
+        preview.texture.height = h;
+        preview._view.setViewport([0, 0, w, h]);
+        return true;
+    }
+
+    _releasePreviewScene(preview) {
+        if (preview._sceneView) {
+            preview._sceneView.dispose();
+            preview._sceneView = null;
+        }
+        if (preview._ownedScene) {
+            preview._view?.setScene(null);
+            preview._ownedScene.setSkybox(null);
+            preview._ownedScene.setIndirectLight(null);
+            if (this._engine && this._ledger.isLive("scenes", preview._ownedScene)) {
+                this._engine.destroyScene(preview._ownedScene);
+            }
+            preview._ownedScene = null;
+        }
+        if (preview._ownedSkybox) {
+            if (this._engine && this._ledger.isLive("skyboxes", preview._ownedSkybox)) {
+                this._engine.destroySkybox(preview._ownedSkybox);
+            }
+            preview._ownedSkybox = null;
+        }
+        preview._sceneRevision = 0;
+    }
+
     bindRenderedTextureScene(preview, sceneHandle, cameraHandle) {
-        if (!this._previews.has(preview)) return false;
+        if (!this._engine || !this._previews.has(preview)) return false;
         preview.scene = sceneHandle;
         preview.camera = cameraHandle;
-        if (sceneHandle?.__kind === "Scene") preview._view.setScene(sceneHandle);
+        if (sceneHandle && sceneHandle.schema === "scene/0" && typeof sceneHandle.changes === "function") {
+            this._releasePreviewScene(preview);
+            const defaultSky = [0.043, 0.063, 0.114, 1.0];
+            const ownedScene = this._engine.createScene();
+            const ownedSkybox = new this._filament.Skybox.Builder().color(defaultSky).build(this._engine);
+            ownedScene.setSkybox(ownedSkybox);
+            let sceneView;
+            try {
+                sceneView = createFilamentSceneView(this, sceneHandle, {
+                    ...this._sceneOptions,
+                    targetScene: ownedScene,
+                    setSkyColor: (rgba) => ownedSkybox.setColor(rgba ?? defaultSky),
+                    applyInitialCamera: false,
+                });
+            } catch (error) {
+                ownedScene.setSkybox(null);
+                this._engine.destroySkybox(ownedSkybox);
+                this._engine.destroyScene(ownedScene);
+                throw error;
+            }
+            preview._ownedScene = ownedScene;
+            preview._ownedSkybox = ownedSkybox;
+            preview._sceneView = sceneView;
+            preview._sceneRevision = sceneHandle.revision;
+            preview._view.setScene(ownedScene);
+        } else if (sceneHandle?.__kind === "Scene") {
+            this._releasePreviewScene(preview);
+            preview._view.setScene(sceneHandle);
+        }
         if (cameraHandle?._filamentCamera) preview._view.setCamera(cameraHandle._filamentCamera);
         return true;
     }
@@ -1063,13 +1147,17 @@ export class FilamentRenderAdapter extends RenderAdapter {
 
     disposeRenderedTexture(preview) {
         if (!this._previews.delete(preview)) return false;
-        preview._view.setRenderTarget(null);
-        preview._view.setScene(null);
-        preview._view.setColorGrading(null);
-        this._engine.destroyView(preview._view);
-        this._engine.destroyRenderTarget(preview._rt);
-        this._engine.destroyTexture(preview._colorTex);
-        this._engine.destroyTexture(preview._depthTex);
+        this._releasePreviewScene(preview);
+        if (this._engine) {
+            preview._view.setRenderTarget(null);
+            preview._view.setScene(null);
+            preview._view.setCamera(null);
+            preview._view.setColorGrading(null);
+            this._engine.destroyView(preview._view);
+            this._engine.destroyRenderTarget(preview._rt);
+            this._engine.destroyTexture(preview._colorTex);
+            this._engine.destroyTexture(preview._depthTex);
+        }
         preview.scene = null;
         preview.camera = null;
         return true;
@@ -1460,6 +1548,15 @@ export class FilamentRenderAdapter extends RenderAdapter {
             );
             mi.setTextureParameter("baseColorMap", desc.map._tex, samp);
         }
+        if (isUnlit) {
+            if (desc.projective) {
+                mi.setIntParameter("projectiveUv", 1);
+                mi.setFloat4Parameter("projectiveViewport", desc.projectiveViewport ?? [0, 0, 1, 1]);
+            }
+            if (desc.map?.isRenderTarget || desc.preEncodedSrgb) {
+                mi.setIntParameter("preEncodedSrgb", 1);
+            }
+        }
         this._proceduralHandles.mis.add(mi);
         return { kind: "filament-material", color: rgb, opacity, _mi: mi, disposed: false };
     }
@@ -1661,6 +1758,8 @@ export class FilamentRenderAdapter extends RenderAdapter {
             material.opacity = Number(value);
             const rgb = material.color ?? [1, 1, 1];
             material._mi.setFloat4Parameter("baseColor", [rgb[0], rgb[1], rgb[2], material.opacity]);
+        } else if (key === "projectiveViewport" && Array.isArray(value) && value.length === 4) {
+            material._mi.setFloat4Parameter("projectiveViewport", value);
         }
     }
 
