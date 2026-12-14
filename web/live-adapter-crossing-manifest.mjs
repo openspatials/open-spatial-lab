@@ -1,5 +1,10 @@
-import { buildAndSignManifest as umBuildAndSignManifest, verifyManifestSignatureDetailed as umVerifyManifestSignatureDetailed } from "./manifest/um-manifest-emitter.mjs";
+import {
+  buildAndSignSessionV07 as umBuildAndSignSessionV07,
+  buildAndSignManifest as umBuildAndSignManifest,
+  verifyManifestSignatureDetailed as umVerifyManifestSignatureDetailed,
+} from "./manifest/um-manifest-emitter.mjs";
 import { makeAvatarDefinition as umMakeAvatarDefinition, makeLoadingPointer as umMakeLoadingPointer } from "./manifest/interfaces.mjs";
+import { evaluateLabManifestSession } from "./manifest/version-routing.mjs";
 
 export function crossingStateFromPacket(packet, world, defaultAvatarVariant) {
   const ctx = (packet && packet.avatar_context) || {};
@@ -10,13 +15,26 @@ export function crossingStateFromPacket(packet, world, defaultAvatarVariant) {
   const handoffId = (packet && packet.handoff_id) || null;
   const sourceLocationId =
     (packet && packet.source && packet.source.location_id) ||
-    (ctx.source_location_id) ||
+    ctx.source_location_id ||
     (world && world.location_id) ||
     null;
   const targetLocationId =
     (packet && packet.target && packet.target.location_id) || ctx.target_location_id || null;
+  const destUrl =
+    (packet && packet.target && (packet.target.base_url || packet.target.destination_url)) || null;
+  let worldOrigin = "https://local.world.example";
+  if (destUrl) {
+    try {
+      worldOrigin = new URL(destUrl).origin;
+    } catch {
+      worldOrigin = "https://local.world.example";
+    }
+  }
   const equippedItems = Array.isArray(ctx.equippedItems) ? ctx.equippedItems : [];
   const state = {
+    encounterRegime: "ephemeral-first-contact",
+    worldId: targetLocationId || "world-local",
+    worldOrigin,
     continuityId,
     handoffId,
     sourceLocationId,
@@ -30,8 +48,6 @@ export function crossingStateFromPacket(packet, world, defaultAvatarVariant) {
       poseRef: "avatar_context.geopose_shaped_pose",
     }),
   };
-  const destUrl =
-    (packet && packet.target && (packet.target.base_url || packet.target.destination_url)) || null;
   if (destUrl) {
     state.loading = umMakeLoadingPointer({
       target: destUrl,
@@ -42,52 +58,120 @@ export function crossingStateFromPacket(packet, world, defaultAvatarVariant) {
   return state;
 }
 
-export async function signManifestOntoPacket(packet, world, transport, defaultAvatarVariant) {
+export async function signManifestOntoPacket(packet, world, transport, defaultAvatarVariant, options = {}) {
   if (!packet || typeof packet !== "object") return null;
   try {
     const state = crossingStateFromPacket(packet, world, defaultAvatarVariant);
-    const { manifest, signed, didKey } = await umBuildAndSignManifest(state, { bindDidSubject: true });
-    if (!signed || !manifest || !manifest.signature || !manifest.signature.value) {
+    if (options.relationshipPin) {
+      state.encounterRegime = "pairwise-v2-target";
+      state.relationshipPin = options.relationshipPin;
+    }
+    const result = await umBuildAndSignSessionV07(state, { ...options, bindDidSubject: true });
+    const manifest = result && result.manifest;
+    const session = result && result.session;
+    if (!result || !result.signed || !manifest || !manifest.signature || !manifest.signature.value || !session) {
       return { signed: false, error: "emitter did not return a signed manifest" };
     }
     packet.avatar_context = packet.avatar_context || {};
-    packet.avatar_context.um_manifest_v04 = manifest;
+    packet.avatar_context.um_session_v07 = session;
 
     return {
       signed: true,
-      standard: "Universal Manifest v0.4",
-      signature_profile: "A (Ed25519 + JCS-RFC8785)",
-      did_subject: didKey || manifest.subject || null,
+      standard: "Universal Manifest v0.7",
+      session_schema: session.sessionSchema,
+      encounter_regime: session.encounterRegime,
+      signature_profile:
+        manifest.signature.algorithm === "ES256"
+          ? "B (ES256 + ML-DSA-65 + JCS-RFC8785)"
+          : "A (Ed25519 prime-order §1.6.1.1 + JCS-RFC8785)",
+      did_subject: result.didKey || manifest.subject || null,
       key_ref: manifest.signature.keyRef || null,
       manifest_id: manifest["@id"] || null,
+      session_id: session.sessionId,
+      eval_outcome: result.evalTrace?.receipt?.outcome || null,
       um_conformance_claimed: false,
-      note: "signed on exit; verified on arrival. Schema-valid v0.4 + Signature Profile A; NOT evaluator-conformant.",
+      note: "signed on exit as um-lab-session/1 (UM v0.7); evaluated via 6-stage fail-closed evaluator on arrival.",
     };
   } catch (e) {
     return { signed: false, error: (e && e.message) || "sign-on-exit threw" };
   }
 }
 
-export async function verifyManifestFromPacket(packet) {
-  const manifest =
-    packet && packet.avatar_context && packet.avatar_context.um_manifest_v04
-      ? packet.avatar_context.um_manifest_v04
-      : null;
-  if (!manifest) {
+export async function verifyManifestFromPacket(packet, options = {}) {
+  const ctx = packet && packet.avatar_context;
+  const sessionV07 = ctx && ctx.um_session_v07 ? ctx.um_session_v07 : null;
+  const legacyV04 = ctx && ctx.um_manifest_v04 ? ctx.um_manifest_v04 : null;
+
+  if (!sessionV07 && !legacyV04) {
     return { present: false, verified: null, reason: "no-signed-manifest-in-packet" };
   }
-  try {
-    const report = await umVerifyManifestSignatureDetailed(manifest);
+
+  // Deterministic fail-closed refusal of bare legacy v0.4 downgrade packets via Stage 1 validate.
+  if (!sessionV07 && legacyV04) {
+    const evaluated = evaluateLabManifestSession(
+      {
+        encounterRegime: "ephemeral-first-contact",
+        worldContext: {
+          worldId: (packet?.target?.location_id) || "world-local",
+          worldOrigin: "https://local.world.example",
+          engagementState: "engaged",
+          externalNetworkFetches: 0,
+          relyingPolicy: {
+            acceptedVersions: ["0.7", "0.6"],
+            intendedPurpose: "world-crossing-arrival",
+            intendedScope: ["read", "display"],
+            requestedItems: [],
+            requireActiveStatus: false,
+            clock: {
+              now: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+              timeStatus: "bounded",
+              maxSkewSeconds: 60,
+            },
+          },
+        },
+        manifest: legacyV04,
+      },
+      options
+    );
     return {
       present: true,
-      verified: report.ok === true,
-      reason: report.reason,
-      checks: report.checks || {},
-      did_subject: manifest.subject || null,
-      key_ref: manifest.signature && manifest.signature.keyRef ? manifest.signature.keyRef : null,
-      manifest_id: manifest["@id"] || null,
+      verified: false,
+      outcome: evaluated.outcome,
+      reason: evaluated.reasonCodes[0] || "um:reason:version:legacy-v04-refused",
+      reasonCodes: evaluated.reasonCodes,
+      evalTrace: evaluated.evalTrace,
+      receipt: evaluated.receipt,
+      did_subject: legacyV04.subject || null,
+      key_ref: legacyV04.signature?.keyRef || null,
+      manifest_id: legacyV04["@id"] || null,
       handoff_id: (packet && packet.handoff_id) || null,
-      standard: "Universal Manifest v0.4 · Signature Profile A",
+      standard: "Universal Manifest v0.7 · 6-Stage Evaluator (legacy v0.4 refused)",
+      um_conformance_claimed: false,
+      verified_at: new Date().toISOString(),
+    };
+  }
+
+  const manifest = sessionV07.manifest;
+  try {
+    const sigReport = await umVerifyManifestSignatureDetailed(manifest);
+    const evaluated = evaluateLabManifestSession(sessionV07, options);
+    const ok = sigReport.ok === true && evaluated.ok === true;
+    return {
+      present: true,
+      verified: ok,
+      outcome: ok ? evaluated.outcome : "rejected",
+      reason: ok ? "verified" : (evaluated.reasonCodes[0] || sigReport.reason || "evaluation-rejected"),
+      reasonCodes: evaluated.reasonCodes,
+      checks: sigReport.checks || {},
+      evalTrace: evaluated.evalTrace,
+      receipt: evaluated.receipt,
+      ...(evaluated.sharedReceipt ? { sharedReceipt: evaluated.sharedReceipt } : {}),
+      did_subject: manifest?.subject || null,
+      key_ref: manifest?.signature?.keyRef || null,
+      manifest_id: manifest?.["@id"] || null,
+      session_id: sessionV07.sessionId || null,
+      handoff_id: (packet && packet.handoff_id) || null,
+      standard: "Universal Manifest v0.7 · 6-Stage Evaluator",
       um_conformance_claimed: false,
       verified_at: new Date().toISOString(),
     };
@@ -95,3 +179,5 @@ export async function verifyManifestFromPacket(packet) {
     return { present: true, verified: false, reason: `verify-threw:${(e && e.message) || "error"}` };
   }
 }
+
+export { umBuildAndSignManifest as buildAndSignLegacyCompat };

@@ -149,6 +149,8 @@ function createRuntime(opts)
         countJoinedUsersBy : count => { joinedUsers = typeof count === 'function' ? count : () => 0; },
         registerPresence : presence.registerPresence, heartbeatPresence : presence.heartbeatPresence,
         departPresence : presence.departPresence, stopPresenceSweeper : presence.stopPresenceSweeper,
+        presenceSummary : presence.summary, isPresenceTombstoned : presence.presenceDepartedRecently,
+        recordPresenceResurrectionBlocked : presence.recordBlockedResurrection, presenceEntries : presence.entries,
         setRepublishRate : republish.setRepublishRate, getRepublishRate : republish.getRepublishRate,
         stopRepublishTimer : republish.stopRepublishTimer,
         reset, tick : () => { state.server_tick += 1; }, _raw : state,

@@ -1,0 +1,84 @@
+{
+  "schema": "asset-admission/1",
+  "recordId": "bad-place-store-sri-tampered-bytes",
+  "milestone": "m4",
+  "environment": "production",
+  "deviceTier": "desktop",
+  "tierLimits": {
+    "maxCompressedBytes": 67108864,
+    "maxDecompressedBytes": 268435456,
+    "maxExpansionRatio": 32.0,
+    "maxTriangles": 2000000,
+    "maxVertices": 4000000,
+    "maxTextureDimension_px": 4096,
+    "maxEstimatedVramBytes": 536870912,
+    "decodeTimeout_ms": 5000,
+    "maxMainThreadSubmit_ms": 1.0
+  },
+  "quietDiscoveryContext": {
+    "stage": "card",
+    "visitorEngaged": false,
+    "worldOrigin": "https://worlds.openspatiallab.org",
+    "admittedPlaceOrigins": [
+      "https://worlds.openspatiallab.org"
+    ],
+    "extensionEntityDeferredUntilSelect": true
+  },
+  "admissionRequest": {
+    "sourceUri": "https://worlds.openspatiallab.org/extension-store/sha256-47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU.wasm",
+    "scheme": "https:",
+    "localTestOverride": false,
+    "resolvedIp": "93.184.215.14",
+    "redirectCount": 0,
+    "redirectChain": [
+      "https://worlds.openspatiallab.org/extension-store/sha256-47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU.wasm"
+    ],
+    "originRole": "place-store",
+    "cacheMode": "place-store-prefetch",
+    "casStoreKey": "sha256-47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU.wasm",
+    "expectedDigestSRI": "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+    "observedDigestSRI": "sha256-TamperedBytes000000000000000000000000000000=",
+    "mediaType": "application/wasm",
+    "importerMode": "strict"
+  },
+  "payloadMetrics": {
+    "compressedBytes": 32768,
+    "declaredDecompressedBytes": 65536,
+    "expansionRatio": 2.0,
+    "totalTriangles": 0,
+    "totalVertices": 0,
+    "maxTextureWidth_px": 0,
+    "maxTextureHeight_px": 0,
+    "estimatedVramBytes": 0,
+    "includeDepth": 0
+  },
+  "gltfCompression": {
+    "extensionsUsed": [],
+    "extensionsRequired": [],
+    "decoders": [],
+    "transcoding": {
+      "active": false,
+      "rendererTarget": "three-webgl2",
+      "supportedGpuFormats": ["astc-4x4-srgb", "rgba8-unorm"],
+      "selectedFormat": null
+    }
+  },
+  "sceneBridge": {
+    "targetSceneSchemaRef": "scene/0",
+    "targetLayerSchemaRef": "scene-layer/0",
+    "optionalAvatarSchemaRef": null,
+    "loadReport": {
+      "translated": {},
+      "kept": [],
+      "skipped": [],
+      "refused": [],
+      "claimed": [],
+      "diagnostics": []
+    }
+  },
+  "decision": {
+    "status": "admitted",
+    "refusalCode": null,
+    "reason": null
+  }
+}

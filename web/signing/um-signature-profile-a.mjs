@@ -78,11 +78,23 @@ import { checkKeyRefConsistency, publicKeyToDidKey, resolveKeyRefOffline } from 
 // Adversarial-hardening follow-up (HARDENING-signing.md B1): I-JSON number
 // discipline in front of the (unchanged) JCS + Ed25519 core.
 import { findUnsafeNumber } from "./ijson.mjs";
+import {
+  profileSignatureVerifiesV06,
+  verifyEd25519V05,
+  verifyPostQuantumSignatureV06,
+} from "#universal-manifest";
 
 export const PROFILE_A = Object.freeze({
   algorithm: "Ed25519",
   canonicalization: "JCS-RFC8785",
 });
+
+export const PROFILE_B = Object.freeze({
+  algorithm: "ES256",
+  canonicalization: "JCS-RFC8785",
+});
+
+export const SIGNING_EXCLUDED_VERSIONS = Object.freeze(new Set(["0.4", "0.5", "0.6", "0.7"]));
 
 // Machine-readable scoped-claim descriptor (pattern: web/geopose-basic-sdu.mjs).
 // Consumed by the result report and any future UI label — the same scoped truth
@@ -117,7 +129,7 @@ export const SIGNING_CONFORMANCE = Object.freeze({
 function signingExclusions(manifest, opts) {
   return (
     opts.exclude ??
-    (typeof manifest.manifestVersion === "string" && manifest.manifestVersion === "0.4"
+    (typeof manifest.manifestVersion === "string" && SIGNING_EXCLUDED_VERSIONS.has(manifest.manifestVersion)
       ? ["presentationProof", "postQuantumSignature"]
       : [])
   );
@@ -362,4 +374,95 @@ async function verifyDetailed(obj, signature, didOrKey, opts = {}) {
   }
   checks.ed25519Verified = ok;
   return { ok, reason: ok ? "verified" : "signature-verification-failed", checks };
+}
+
+/**
+ * Verify a UM v0.6 / v0.7 manifest signature under Profile A (Ed25519 prime-order §1.6.1.1)
+ * or Profile B (ES256 raw 64-byte R||S, EXT-OPT §O15), plus conjunctive ML-DSA-65
+ * postQuantumSignature when present or required (Base §2.6 v2 pins).
+ */
+export async function verifySignatureV06V07(manifest, opts = {}) {
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    return { ok: false, reason: "invalid-manifest", signatureCheck: "not-evaluated", postQuantumSignatureCheck: "absent", checks: {} };
+  }
+  const sig = manifest.signature;
+  if (!sig || typeof sig !== "object") {
+    return { ok: false, reason: "missing-signature", signatureCheck: "not-evaluated", postQuantumSignatureCheck: "absent", checks: {} };
+  }
+  if (Object.prototype.hasOwnProperty.call(manifest, "manifestVersion") && typeof manifest.manifestVersion !== "string") {
+    return { ok: false, reason: "invalid-manifest-version-type", signatureCheck: "not-evaluated", postQuantumSignatureCheck: "absent", checks: {} };
+  }
+  if (sig.canonicalization !== "JCS-RFC8785" || (sig.algorithm !== "Ed25519" && sig.algorithm !== "ES256")) {
+    return { ok: false, reason: "unsupported-profile", signatureCheck: "unsupported-profile", postQuantumSignatureCheck: "absent", checks: {} };
+  }
+
+  let payload;
+  try {
+    payload = computeSigningInput(manifest, { ...opts, strictNumbers: opts.strictNumbers !== false });
+  } catch (e) {
+    return {
+      ok: false,
+      reason: `invalid-signing-input:${(e && e.message) || "error"}`,
+      signatureCheck: "invalid",
+      postQuantumSignatureCheck: "absent",
+      checks: {},
+    };
+  }
+
+  let classicalOk = false;
+  let checks = {
+    profilePair: true,
+    algorithm: sig.algorithm,
+    signingInputRecomputed: true,
+    keyRefResolution: "not-attempted",
+    keyRefConsistency: "not-applicable",
+  };
+
+  if (sig.algorithm === "Ed25519") {
+    const rep = await verifyDetailed(manifest, sig, opts.didOrKey, opts);
+    classicalOk = rep.ok;
+    checks = { ...checks, ...rep.checks };
+    if (!classicalOk) {
+      return { ok: false, reason: rep.reason, signatureCheck: rep.reason === "unsupported-profile" ? "unsupported-profile" : "invalid", postQuantumSignatureCheck: "absent", checks };
+    }
+  } else {
+    // ES256 (Signature Profile B, EXT-OPT §O15)
+    const spki = typeof opts.publicKeySpkiB64 === "string" ? opts.publicKeySpkiB64 : sig.publicKeySpkiB64;
+    if (typeof spki !== "string" || !spki || typeof sig.value !== "string") {
+      return { ok: false, reason: "no-key-material", signatureCheck: "invalid", postQuantumSignatureCheck: "absent", checks };
+    }
+    classicalOk = profileSignatureVerifiesV06("ES256", spki, payload, sig.value);
+    checks.es256Verified = classicalOk;
+    if (!classicalOk) {
+      return { ok: false, reason: "signature-verification-failed", signatureCheck: "invalid", postQuantumSignatureCheck: "absent", checks };
+    }
+  }
+
+  let postQuantumSignatureCheck = "absent";
+  if (manifest.postQuantumSignature !== undefined) {
+    const pq = verifyPostQuantumSignatureV06(manifest.postQuantumSignature, payload);
+    postQuantumSignatureCheck = pq.check;
+    checks.postQuantumSignatureCheck = pq.check;
+    if (pq.check !== "valid") {
+      return {
+        ok: false,
+        reason: pq.message || `postQuantumSignature:${pq.check}`,
+        signatureCheck: "valid",
+        postQuantumSignatureCheck: pq.check,
+        checks,
+      };
+    }
+  } else if (opts.requirePostQuantum === true) {
+    postQuantumSignatureCheck = "missing";
+    checks.postQuantumSignatureCheck = "missing";
+    return {
+      ok: false,
+      reason: "um:reason:crypto:pq-cosignature-missing",
+      signatureCheck: "valid",
+      postQuantumSignatureCheck: "missing",
+      checks,
+    };
+  }
+
+  return { ok: true, reason: "verified", signatureCheck: "valid", postQuantumSignatureCheck, checks };
 }

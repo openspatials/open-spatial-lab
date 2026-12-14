@@ -1,0 +1,268 @@
+{
+  "schema": "scene-logic/1",
+  "graphId": "gltf-khr-door-puzzle-e1",
+  "sourceFormat": "gltf-khr-interactivity",
+  "ownedLayer": "props-gltf",
+  "layerRole": "overlay",
+  "externalSchemaRefs": [
+    "scene/0",
+    "scene-layers/1",
+    "input-intent/1",
+    "scene-audio/1",
+    "asset-admission/1"
+  ],
+  "securityPolicy": {
+    "allowEval": false,
+    "allowDynamicCode": false,
+    "allowNetworkIo": false,
+    "allowCrossLayerWrites": false,
+    "allowDomOrEngineHandles": false
+  },
+  "executionBudget": {
+    "maxNodesEvaluatedPerTick": 512,
+    "maxLoopIterationsPerNode": 32,
+    "maxEventCascadeDepth": 16,
+    "maxExecutionTimeMs": 2.0,
+    "maxStateBytes": 32768,
+    "maxEmittedWritesPerTick": 64
+  },
+  "variables": [
+    {
+      "id": "doorOpen",
+      "type": "bool",
+      "initialValue": false,
+      "mutable": true
+    },
+    {
+      "id": "latchBoltsReleased",
+      "type": "int",
+      "initialValue": 0,
+      "mutable": true
+    },
+    {
+      "id": "openOffset",
+      "type": "vec3",
+      "initialValue": [1.35, 0.0, 0.0],
+      "mutable": false
+    }
+  ],
+  "sensors": [
+    {
+      "id": "sens-keypad-select",
+      "entityRef": { "layer": "props-gltf", "id": "nodes/2" },
+      "sensorKind": "touch-select",
+      "enabled": true
+    }
+  ],
+  "nodes": [
+    {
+      "id": "khr-on-select",
+      "op": "khr/event/onSelect",
+      "sensorId": "sens-keypad-select"
+    },
+    {
+      "id": "khr-get-open",
+      "op": "khr/variable/get",
+      "variableId": "doorOpen"
+    },
+    {
+      "id": "khr-branch",
+      "op": "khr/flow/branch"
+    },
+    {
+      "id": "khr-bolt-loop",
+      "op": "khr/flow/forLoop",
+      "loopBound": 4
+    },
+    {
+      "id": "khr-set-bolts",
+      "op": "khr/variable/set",
+      "variableId": "latchBoltsReleased"
+    },
+    {
+      "id": "khr-set-open",
+      "op": "khr/variable/set",
+      "variableId": "doorOpen"
+    },
+    {
+      "id": "khr-get-offset",
+      "op": "khr/variable/get",
+      "variableId": "openOffset"
+    },
+    {
+      "id": "khr-ptr-door-pos",
+      "op": "khr/pointer/set",
+      "targetRef": { "layer": "props-gltf", "id": "nodes/4" },
+      "targetProperty": "transform.translation"
+    },
+    {
+      "id": "khr-ptr-led-color",
+      "op": "khr/pointer/set",
+      "targetRef": { "layer": "props-gltf", "id": "materials/2" },
+      "targetProperty": "material.emissiveColor"
+    },
+    {
+      "id": "khr-anim-start",
+      "op": "khr/animation/start",
+      "clipId": "clips/door-slide"
+    },
+    {
+      "id": "khr-audio-servo",
+      "op": "engine/audio/trigger",
+      "audioEmitterId": "emit-door-servo",
+      "audioAction": "play"
+    }
+  ],
+  "edges": [
+    {
+      "edgeId": "e1",
+      "kind": "value",
+      "fromNode": "khr-get-open",
+      "fromSocket": "value",
+      "toNode": "khr-branch",
+      "toSocket": "condition"
+    },
+    {
+      "edgeId": "e2",
+      "kind": "flow",
+      "fromNode": "khr-on-select",
+      "fromSocket": "out",
+      "toNode": "khr-branch",
+      "toSocket": "in"
+    },
+    {
+      "edgeId": "e3",
+      "kind": "flow",
+      "fromNode": "khr-branch",
+      "fromSocket": "false",
+      "toNode": "khr-bolt-loop",
+      "toSocket": "in"
+    },
+    {
+      "edgeId": "e4",
+      "kind": "flow",
+      "fromNode": "khr-bolt-loop",
+      "fromSocket": "loopBody",
+      "toNode": "khr-set-bolts",
+      "toSocket": "in"
+    },
+    {
+      "edgeId": "e5",
+      "kind": "flow",
+      "fromNode": "khr-bolt-loop",
+      "fromSocket": "completed",
+      "toNode": "khr-set-open",
+      "toSocket": "in"
+    },
+    {
+      "edgeId": "e6",
+      "kind": "value",
+      "fromNode": "khr-get-offset",
+      "fromSocket": "value",
+      "toNode": "khr-ptr-door-pos",
+      "toSocket": "value"
+    },
+    {
+      "edgeId": "e7",
+      "kind": "flow",
+      "fromNode": "khr-set-open",
+      "fromSocket": "out",
+      "toNode": "khr-ptr-door-pos",
+      "toSocket": "in"
+    },
+    {
+      "edgeId": "e8",
+      "kind": "flow",
+      "fromNode": "khr-ptr-door-pos",
+      "fromSocket": "out",
+      "toNode": "khr-ptr-led-color",
+      "toSocket": "in"
+    },
+    {
+      "edgeId": "e9",
+      "kind": "flow",
+      "fromNode": "khr-ptr-led-color",
+      "fromSocket": "out",
+      "toNode": "khr-anim-start",
+      "toSocket": "in"
+    },
+    {
+      "edgeId": "e10",
+      "kind": "flow",
+      "fromNode": "khr-anim-start",
+      "fromSocket": "out",
+      "toNode": "khr-audio-servo",
+      "toSocket": "in"
+    }
+  ],
+  "tickTrace": {
+    "clock": {
+      "frameIndex": 310,
+      "timestamp_s": 5.1666667,
+      "dt_s": 0.0166667,
+      "paused": false
+    },
+    "consumedInputIntents": [
+      {
+        "eventId": "evt-310-keypad",
+        "type": "select",
+        "targetRef": { "layer": "props-gltf", "id": "nodes/2" },
+        "targetLayerFormat": "gltf",
+        "triggerGesture": "xr-pinch-select",
+        "point_m": [2.1, 1.35, -1.45],
+        "uv": [0.25, 0.75]
+      }
+    ],
+    "evaluationOrder": [
+      "khr-on-select",
+      "khr-get-open",
+      "khr-branch",
+      "khr-bolt-loop",
+      "khr-set-bolts",
+      "khr-set-open",
+      "khr-get-offset",
+      "khr-ptr-door-pos",
+      "khr-ptr-led-color",
+      "khr-anim-start",
+      "khr-audio-servo"
+    ],
+    "metrics": {
+      "nodesEvaluated": 14,
+      "maxLoopIterationsObserved": 4,
+      "maxCascadeDepthObserved": 7,
+      "executionTimeMs": 0.24,
+      "stateBytesUsed": 192
+    },
+    "emittedSceneWrites": [
+      {
+        "targetRef": { "layer": "props-gltf", "id": "nodes/4" },
+        "component": "transform",
+        "property": "transform.translation",
+        "value": [1.35, 0.0, 0.0],
+        "changeKind": "entity"
+      },
+      {
+        "targetRef": { "layer": "props-gltf", "id": "materials/2" },
+        "component": "material",
+        "property": "material.emissiveColor",
+        "value": [0.1, 0.9, 0.25],
+        "changeKind": "asset-updated"
+      }
+    ],
+    "emittedHostIntents": [
+      {
+        "intentId": "intent-310-clip",
+        "kind": "clip-playback",
+        "layerName": "props-gltf",
+        "clipId": "clips/door-slide"
+      },
+      {
+        "intentId": "intent-310-servo",
+        "kind": "audio-command",
+        "layerName": "props-gltf",
+        "emitterId": "emit-door-servo",
+        "audioAction": "play"
+      }
+    ]
+  }
+}

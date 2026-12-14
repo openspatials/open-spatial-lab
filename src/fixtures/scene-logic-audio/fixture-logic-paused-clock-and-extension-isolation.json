@@ -1,0 +1,131 @@
+{
+  "schema": "scene-logic/1",
+  "graphId": "ext-card-toggle-paused-clock",
+  "sourceFormat": "lab-scene-logic",
+  "ownedLayer": "extensions",
+  "layerRole": "extension",
+  "externalSchemaRefs": [
+    "scene/0",
+    "scene-layers/1",
+    "input-intent/1"
+  ],
+  "securityPolicy": {
+    "allowEval": false,
+    "allowDynamicCode": false,
+    "allowNetworkIo": false,
+    "allowCrossLayerWrites": false,
+    "allowDomOrEngineHandles": false
+  },
+  "executionBudget": {
+    "maxNodesEvaluatedPerTick": 64,
+    "maxLoopIterationsPerNode": 8,
+    "maxEventCascadeDepth": 8,
+    "maxExecutionTimeMs": 0.5,
+    "maxStateBytes": 4096,
+    "maxEmittedWritesPerTick": 16
+  },
+  "variables": [
+    {
+      "id": "cardExpanded",
+      "type": "bool",
+      "initialValue": false,
+      "mutable": true
+    }
+  ],
+  "sensors": [
+    {
+      "id": "sens-glance-select",
+      "entityRef": { "layer": "extensions", "id": "ue-glance:bakery#0" },
+      "sensorKind": "touch-select",
+      "enabled": true
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ext-on-select",
+      "op": "khr/event/onSelect",
+      "sensorId": "sens-glance-select"
+    },
+    {
+      "id": "ext-toggle-expanded",
+      "op": "x3d/booleanToggle",
+      "variableId": "cardExpanded"
+    },
+    {
+      "id": "ext-show-card",
+      "op": "khr/pointer/set",
+      "targetRef": { "layer": "extensions", "id": "ue-card:bakery#0" },
+      "targetProperty": "visible"
+    },
+    {
+      "id": "ext-paused-delay",
+      "op": "khr/flow/delay",
+      "delay_s": 0.5
+    }
+  ],
+  "edges": [
+    {
+      "edgeId": "ex1",
+      "kind": "flow",
+      "fromNode": "ext-on-select",
+      "fromSocket": "out",
+      "toNode": "ext-toggle-expanded",
+      "toSocket": "set_boolean"
+    },
+    {
+      "edgeId": "ex2",
+      "kind": "route",
+      "fromNode": "ext-toggle-expanded",
+      "fromSocket": "toggle_changed",
+      "toNode": "ext-show-card",
+      "toSocket": "value"
+    },
+    {
+      "edgeId": "ex3",
+      "kind": "flow",
+      "fromNode": "ext-on-select",
+      "fromSocket": "out",
+      "toNode": "ext-paused-delay",
+      "toSocket": "in"
+    }
+  ],
+  "tickTrace": {
+    "clock": {
+      "frameIndex": 512,
+      "timestamp_s": 8.5333333,
+      "dt_s": 0.0166667,
+      "paused": true
+    },
+    "consumedInputIntents": [
+      {
+        "eventId": "evt-512-glance-sel",
+        "type": "select",
+        "targetRef": { "layer": "extensions", "id": "ue-glance:bakery#0" },
+        "targetLayerFormat": "application",
+        "triggerGesture": "glasses-tap-confirm"
+      }
+    ],
+    "evaluationOrder": [
+      "ext-on-select",
+      "ext-toggle-expanded",
+      "ext-show-card"
+    ],
+    "metrics": {
+      "nodesEvaluated": 3,
+      "maxLoopIterationsObserved": 0,
+      "maxCascadeDepthObserved": 3,
+      "executionTimeMs": 0.05,
+      "stateBytesUsed": 64
+    },
+    "emittedSceneWrites": [
+      {
+        "targetRef": { "layer": "extensions", "id": "ue-card:bakery#0" },
+        "component": "visible",
+        "property": "visible",
+        "value": true,
+        "changeKind": "entity"
+      }
+    ],
+    "emittedHostIntents": []
+  }
+}

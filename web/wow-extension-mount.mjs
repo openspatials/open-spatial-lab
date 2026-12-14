@@ -83,6 +83,7 @@ import { carrierReferencesOf, extensionTokensNeedingConsent, resolveAssetUri, va
 import { createSceneDrawing, createThreeDrawing, EXTENSION_LAYER } from "./wow-extension-world-entities.mjs";
 import { createWorldCard, paintGlance, WORLD_GLANCE } from "./wow-extension-world-panel.mjs";
 import { createConsentQueue, createGrantStore, placementKeyOf, POINTER_TOKEN, promptedTokens, purposeOf } from "./wow-extension-consent.mjs";
+import { createSharingStore, formatWhoKnowsBadge, makeQdPlacementKey } from "./wow-extension-sharing.mjs";
 import { readCarrierManifest } from "./wow-extension-manifest-adapter.mjs";
 import { createPlaceStore, readPlaceDeclarations, readWithdrawnList, withdrawnStatusOf, WITHDRAWN_STATUSES } from "./wow-extension-place-store.mjs";
 import { verifyManifestProfileA } from "./signing/um-signature-profile-a.mjs";
@@ -342,7 +343,11 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
     if (!place.ok) return refuse(record, "declaration", place.detail);
     if (record.carrier) {
       // The carrier's status, from the place's withdrawn list only: no issuer is asked.
-      const status = withdrawnStatusOf(withdrawn, record.carrier.manifest_id);
+      const status = withdrawnStatusOf(withdrawn, record.carrier.manifest_id, {
+        statusAuthority: record.carrier.status_authority,
+        venueAuthority: opts.venueAuthority,
+        policyWindow: opts.policyWindow,
+      });
       if (WITHDRAWN_STATUSES.includes(status.revocationStatus)) return refuse(record, "status", `${record.carrier.facet_id || "facet"}: ${status.reason}`);
       record.carrier.revocationStatus = status.revocationStatus;
       record.carrier.revocationReason = status.reason;
@@ -373,6 +378,10 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
       record.code_url = code.url;
       bytes = code.bytes.slice();
     } else {
+      if (typeof opts.confirmMakerFetch === "function") {
+        const approvedMakerFetch = await opts.confirmMakerFetch(record, moduleUrl);
+        if (!approvedMakerFetch) return fail(record, "fetch", `maker fetch cancelled before requesting ${moduleUrl}`);
+      }
       record.code_url = moduleUrl;
       try {
         const response = await fetchModule(moduleUrl);
@@ -390,6 +399,14 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
     record.host_grant = [...grant];
     const placement = record.carrier ? { world: "", node: record.carrier.placement } : { world: worldUrl, node: String(record.node_id) };
     record.placement_key = placementKeyOf({ ...placement, integrity: effective.module.integrity, attach: effective.attach });
+    record.qd_placement_key = makeQdPlacementKey({
+      world: worldUrl,
+      subject: record.carrier ? record.carrier.subject : record.label,
+      carrierKeySpkiB64: record.carrier ? record.carrier.key : "",
+      integrity: effective.module.integrity,
+      attach: effective.attach,
+      node: String(record.node_id),
+    });
     for (const token of grantStore.granted(record.placement_key, effective)) if (!grant.includes(token)) grant.push(token);
     record.grant = grant;
     record.needs_consent = extensionTokensNeedingConsent(effective).filter((token) => !grant.includes(token));
@@ -635,6 +652,7 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
     return false;
   }
 
+  const sharingStore = opts.sharingStore || createSharingStore({ storage, now: opts.now || (() => Date.now()) });
   const result = {
     records,
     get mounted() { return withStatus("mounted"); },
@@ -644,6 +662,17 @@ export async function mountWowExtensions(extensionNodes, THREE, opts = {}) {
     needs_consent: needsConsent,
     get summary() { return summaryOf(); },
     grantStore,
+    sharingStore,
+    whoKnowsCount() {
+      const activeKeys = withStatus("mounted").map((r) => r.qd_placement_key || r.placement_key).filter(Boolean);
+      return sharingStore.countWhoKnows(worldUrl, { activePlacementKeys: activeKeys });
+    },
+    whoKnowsBadge() {
+      return formatWhoKnowsBadge(result.whoKnowsCount());
+    },
+    forgetWorld() {
+      return sharingStore.forgetWorld(worldUrl);
+    },
     get consentDone() { return consentDone; },
     advanceFetchDone,
     panels,

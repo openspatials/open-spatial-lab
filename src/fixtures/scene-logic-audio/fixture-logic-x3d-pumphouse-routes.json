@@ -1,0 +1,318 @@
+{
+  "schema": "scene-logic/1",
+  "graphId": "x3d-pumphouse-routes-v1",
+  "sourceFormat": "x3d-routes",
+  "ownedLayer": "world",
+  "layerRole": "world",
+  "externalSchemaRefs": [
+    "scene/0",
+    "scene-layers/1",
+    "input-intent/1",
+    "scene-audio/1"
+  ],
+  "securityPolicy": {
+    "allowEval": false,
+    "allowDynamicCode": false,
+    "allowNetworkIo": false,
+    "allowCrossLayerWrites": false,
+    "allowDomOrEngineHandles": false
+  },
+  "executionBudget": {
+    "maxNodesEvaluatedPerTick": 256,
+    "maxLoopIterationsPerNode": 16,
+    "maxEventCascadeDepth": 12,
+    "maxExecutionTimeMs": 1.5,
+    "maxStateBytes": 16384,
+    "maxEmittedWritesPerTick": 64
+  },
+  "variables": [
+    {
+      "id": "pumpEnabled",
+      "type": "bool",
+      "initialValue": false,
+      "mutable": true
+    }
+  ],
+  "sensors": [
+    {
+      "id": "sens-pump-touch",
+      "entityRef": { "layer": "world", "id": "DEF:PumpTouch" },
+      "sensorKind": "touch-select",
+      "enabled": true
+    },
+    {
+      "id": "sens-valve-cyl",
+      "entityRef": { "layer": "world", "id": "DEF:ValveCylinder" },
+      "sensorKind": "cylinder-drag",
+      "enabled": true,
+      "minAngle_rad": -1.5707963,
+      "maxAngle_rad": 1.5707963
+    },
+    {
+      "id": "sens-pump-clock",
+      "entityRef": { "layer": "world", "id": "DEF:PumpClock" },
+      "sensorKind": "time",
+      "enabled": true,
+      "cycleInterval_s": 2.0,
+      "loop": true,
+      "startTime_s": 4.0,
+      "stopTime_s": 0.0
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n-touch",
+      "op": "x3d/touchSensor",
+      "sensorId": "sens-pump-touch"
+    },
+    {
+      "id": "n-toggle",
+      "op": "x3d/booleanToggle",
+      "variableId": "pumpEnabled"
+    },
+    {
+      "id": "n-clock",
+      "op": "x3d/timeSensor",
+      "sensorId": "sens-pump-clock"
+    },
+    {
+      "id": "n-pos-interp",
+      "op": "x3d/positionInterpolator",
+      "keyframes": {
+        "keys": [0.0, 0.5, 1.0],
+        "values": [
+          [0.0, 1.2, 0.0],
+          [0.0, 1.8, 0.0],
+          [0.0, 1.2, 0.0]
+        ]
+      }
+    },
+    {
+      "id": "n-rot-interp",
+      "op": "x3d/orientationInterpolator",
+      "keyframes": {
+        "keys": [0.0, 0.5, 1.0],
+        "values": [
+          [0.0, 0.0, 0.0, 1.0],
+          [0.0, 0.0, 0.3826834, 0.9238795],
+          [0.0, 0.0, 0.0, 1.0]
+        ]
+      }
+    },
+    {
+      "id": "n-coord-interp",
+      "op": "x3d/coordinateInterpolator",
+      "keyframes": {
+        "keys": [0.0, 1.0],
+        "values": [
+          [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.5, 0.8, 0.0],
+          [0.0, 0.1, 0.0, 1.0, 0.1, 0.0, 0.5, 0.95, 0.0]
+        ]
+      }
+    },
+    {
+      "id": "n-cyl-drag",
+      "op": "x3d/cylinderSensor",
+      "sensorId": "sens-valve-cyl"
+    },
+    {
+      "id": "n-write-rod",
+      "op": "x3d/fieldWrite",
+      "targetRef": { "layer": "world", "id": "DEF:PistonRod" },
+      "targetProperty": "transform.translation"
+    },
+    {
+      "id": "n-write-rocker",
+      "op": "x3d/fieldWrite",
+      "targetRef": { "layer": "world", "id": "DEF:RockerArm" },
+      "targetProperty": "transform.rotation"
+    },
+    {
+      "id": "n-write-bellows",
+      "op": "x3d/fieldWrite",
+      "targetRef": { "layer": "world", "id": "geom-bellows-dyn" },
+      "targetProperty": "geometry.POSITION"
+    },
+    {
+      "id": "n-write-valve",
+      "op": "x3d/fieldWrite",
+      "targetRef": { "layer": "world", "id": "DEF:ValveWheel" },
+      "targetProperty": "transform.rotation"
+    },
+    {
+      "id": "n-audio-chug",
+      "op": "engine/audio/trigger",
+      "audioEmitterId": "emit-pump-chug",
+      "audioAction": "play"
+    }
+  ],
+  "edges": [
+    {
+      "edgeId": "r1",
+      "kind": "route",
+      "fromNode": "n-touch",
+      "fromSocket": "isActive",
+      "toNode": "n-toggle",
+      "toSocket": "set_boolean"
+    },
+    {
+      "edgeId": "r2",
+      "kind": "route",
+      "fromNode": "n-toggle",
+      "fromSocket": "toggle_changed",
+      "toNode": "n-clock",
+      "toSocket": "enabled"
+    },
+    {
+      "edgeId": "r3",
+      "kind": "route",
+      "fromNode": "n-toggle",
+      "fromSocket": "toggle_changed",
+      "toNode": "n-audio-chug",
+      "toSocket": "trigger"
+    },
+    {
+      "edgeId": "r4",
+      "kind": "route",
+      "fromNode": "n-clock",
+      "fromSocket": "fraction_changed",
+      "toNode": "n-pos-interp",
+      "toSocket": "set_fraction"
+    },
+    {
+      "edgeId": "r5",
+      "kind": "route",
+      "fromNode": "n-clock",
+      "fromSocket": "fraction_changed",
+      "toNode": "n-rot-interp",
+      "toSocket": "set_fraction"
+    },
+    {
+      "edgeId": "r6",
+      "kind": "route",
+      "fromNode": "n-clock",
+      "fromSocket": "fraction_changed",
+      "toNode": "n-coord-interp",
+      "toSocket": "set_fraction"
+    },
+    {
+      "edgeId": "r7",
+      "kind": "route",
+      "fromNode": "n-pos-interp",
+      "fromSocket": "value_changed",
+      "toNode": "n-write-rod",
+      "toSocket": "value"
+    },
+    {
+      "edgeId": "r8",
+      "kind": "route",
+      "fromNode": "n-rot-interp",
+      "fromSocket": "value_changed",
+      "toNode": "n-write-rocker",
+      "toSocket": "value"
+    },
+    {
+      "edgeId": "r9",
+      "kind": "route",
+      "fromNode": "n-coord-interp",
+      "fromSocket": "value_changed",
+      "toNode": "n-write-bellows",
+      "toSocket": "value"
+    },
+    {
+      "edgeId": "r10",
+      "kind": "route",
+      "fromNode": "n-cyl-drag",
+      "fromSocket": "rotation_changed",
+      "toNode": "n-write-valve",
+      "toSocket": "value"
+    }
+  ],
+  "tickTrace": {
+    "clock": {
+      "frameIndex": 270,
+      "timestamp_s": 4.5,
+      "dt_s": 0.0166667,
+      "paused": false
+    },
+    "consumedInputIntents": [
+      {
+        "eventId": "evt-270-sel-pump",
+        "type": "select",
+        "targetRef": { "layer": "world", "id": "DEF:PumpTouch" },
+        "targetLayerFormat": "x3d-xml",
+        "triggerGesture": "click",
+        "point_m": [1.15, 1.05, -2.4],
+        "uv": [0.5, 0.5]
+      },
+      {
+        "eventId": "evt-270-drag-valve",
+        "type": "drag",
+        "targetRef": { "layer": "world", "id": "DEF:ValveCylinder" },
+        "targetLayerFormat": "x3d-xml",
+        "triggerGesture": "pointer-drag",
+        "dragAngle_rad": 0.5235988
+      }
+    ],
+    "evaluationOrder": [
+      "n-touch",
+      "n-toggle",
+      "n-audio-chug",
+      "n-clock",
+      "n-pos-interp",
+      "n-rot-interp",
+      "n-coord-interp",
+      "n-write-rod",
+      "n-write-rocker",
+      "n-write-bellows",
+      "n-cyl-drag",
+      "n-write-valve"
+    ],
+    "metrics": {
+      "nodesEvaluated": 12,
+      "maxLoopIterationsObserved": 0,
+      "maxCascadeDepthObserved": 4,
+      "executionTimeMs": 0.18,
+      "stateBytesUsed": 256
+    },
+    "emittedSceneWrites": [
+      {
+        "targetRef": { "layer": "world", "id": "DEF:PistonRod" },
+        "component": "transform",
+        "property": "transform.translation",
+        "value": [0.0, 1.5, 0.0],
+        "changeKind": "entity"
+      },
+      {
+        "targetRef": { "layer": "world", "id": "DEF:RockerArm" },
+        "component": "transform",
+        "property": "transform.rotation",
+        "value": [0.0, 0.0, 0.1950903, 0.9807853],
+        "changeKind": "entity"
+      },
+      {
+        "targetRef": { "layer": "world", "id": "geom-bellows-dyn" },
+        "component": "geometry",
+        "property": "geometry.POSITION",
+        "value": [0.0, 0.025, 0.0, 1.0, 0.025, 0.0, 0.5, 0.8375, 0.0],
+        "changeKind": "geometry"
+      },
+      {
+        "targetRef": { "layer": "world", "id": "DEF:ValveWheel" },
+        "component": "transform",
+        "property": "transform.rotation",
+        "value": [0.0, 0.258819, 0.0, 0.9659258],
+        "changeKind": "entity"
+      }
+    ],
+    "emittedHostIntents": [
+      {
+        "intentId": "intent-270-chug",
+        "kind": "audio-command",
+        "layerName": "world",
+        "emitterId": "emit-pump-chug",
+        "audioAction": "play"
+      }
+    ]
+  }
+}

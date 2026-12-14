@@ -23,14 +23,60 @@ export class OwnX3dRenderAdapter extends ThreeRenderAdapter {
         super.mount(container, { ...options, scene: this._scene, cameraHandle: this._camera || options.cameraHandle, frameLoop: false });
         this.resize();
     }
+    getSupportedGpuTextureFormats() {
+        const gl = this._renderer?.getContext?.();
+        const formats = [];
+        if (gl && typeof gl.getExtension === "function") {
+            if (gl.getExtension("WEBGL_compressed_texture_astc")) {
+                formats.push("astc-4x4-srgb", "astc-4x4-linear");
+            }
+            if (gl.getExtension("EXT_texture_compression_bptc")) {
+                formats.push("bc7-srgb", "bc7-linear");
+            }
+            if (gl.getExtension("WEBGL_compressed_texture_etc")) {
+                formats.push("etc2-rgba8-srgb", "etc2-rgba8-linear");
+            }
+        }
+        formats.push("rgba8-unorm");
+        return Object.freeze(formats);
+    }
     getCapabilities() {
         const base = super.getCapabilities();
+        const supportedGpuFormats = this.getSupportedGpuTextureFormats();
         return { ...base, engine: this.kind, version: "subset-1", backend: `three-r${this.raw.REVISION}`,
+            supportedGpuFormats,
             features: { ...base.features,
                 gltf: { status: "limited", reason: "Explicit avatar-render/1 resources only; no private graph or loader." },
+                gltfCompression: {
+                    status: "supported",
+                    level: "KHR_mesh_quantization + Worker-isolated Draco, Meshopt and BasisU KTX2 mip chains",
+                    supportedGpuFormats,
+                    reason: "Scene view uploads transcoded ASTC_4x4, BC7, ETC2 or RGBA8 mipLevels directly without renderer-side KTX2 parsing.",
+                    limits: [],
+                },
+                outsideWorlds: {
+                    status: "supported",
+                    level: "X3D XML (.x3d), ClassicVRML (.x3dv/.wrl) and compressed glTF 2.0 in report mode",
+                    reason: "Renders canonical mesh, line, point, text, PixelTexture and KTX2 Scene assets produced by ENGINE/import.",
+                    limits: [],
+                },
                 picking: { status: "limited", reason: "Host-filtered ray hits on realized visible geometry; no through-portal interaction." },
                 portalPreview: { status: "limited", reason: "Document route only: the authored PortalAnchor disc is a one-way (front) standard portal window through the shared portal preview manager, with the destination from the listed world's bounded preview; no join, no takeover, no peers; through-view eye height differs from the destination entry." },
                 authoredMaterials: { status: "limited", reason: "Linear RGB classic Phong mapping; canvas serif text metrics and environment-as-ambient require native comparison." },
+                avatars: {
+                    skinnedMesh: { status: "supported", level: "UsdSkel/glTF shared skeletons + avatar-render/1", reason: "Evaluates column-major skinning matrices identically in Three.js and Filament.", limits: [] },
+                    multiMeshSkeleton: { status: "supported", level: "multi-mesh shared skeleton + triangleVisibilityMask index sublist", reason: "Body and modular boned garments share one skeleton; hidden body triangles are skipped via derived index buffer views with zero custom shader patches.", limits: [] },
+                    proceduralGeometry: { status: "supported", level: "in-place POSITION/NORMAL/MORPH_WEIGHTS + writeSkinBind", reason: "Dynamic mesh buffers and skeleton bind matrices update in place during syncScene().", limits: [] },
+                    articulatedSplat: { status: "supported", level: "KHR_gaussian_splatting ellipse + joint-weights/rigid-proxies/cage-deform", reason: "Articulated Gaussians update covariance and opacity mask in place.", limits: [] },
+                },
+                layers: {
+                    multiLayerStack: { status: "supported", level: "ordered content & meaning layers with isolated Three.Group roots", reason: "Builds one subgroup per content layer in stack order.", limits: [] },
+                    inPlaceLayerToggle: { status: "supported", level: "zero-rebuild show/hide/add/remove across all 5 layer roles", reason: "Toggles or disposes per-layer subgroups without touching sibling layers or skins.", limits: [] },
+                    crossLayerAttach: { status: "supported", level: "acyclic world-matrix anchors with orphan withdrawal & rebind", reason: "Evaluates follow() anchors before billboard facing each frame.", limits: [] },
+                    environmentPrecedence: { status: "supported", level: "deterministic single-active skyColor/IBL winner", reason: "Applies resolveActiveEnvironment(scene) without duplicate-background throws.", limits: [] },
+                    postLoadAddIncluded: { status: "supported", level: "in-place textured asset & subtree realization", reason: "Consumes asset-added and entity-added deltas in place.", limits: [] },
+                    inPlaceEnvironmentSwap: { status: "supported", level: "in-place root.background and ambient light swap", reason: "Swaps background colour and environment light without rebuilding layerGroups.", limits: [] },
+                },
             } };
     }
     bindSkin(description) {

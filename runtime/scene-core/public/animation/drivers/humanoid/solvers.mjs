@@ -146,6 +146,23 @@ export class SolverStack {
 
   has(name) { return !this.disabled.has(name); }
 
+  capabilities() {
+    return {
+      contract: 'animation-solver/1',
+      id: 'humanoid-ik-stack',
+      stage: 'kinematic-ik',
+      roleSets: ['vrm-humanoid/1'],
+      supportedBodyKinds: ['glb-body'],
+      deterministic: true,
+      solvers: SOLVER_NAMES.filter((n) => this.has(n)),
+      features: {
+        twoBoneLegIk: { status: this.has('plant-feet') ? 'supported' : 'unavailable', ...(this.has('plant-feet') ? {} : { reason: 'disabled by caller' }) },
+        twoBoneArmIk: { status: this.has('reach-hands') ? 'supported' : 'unavailable', ...(this.has('reach-hands') ? {} : { reason: 'disabled by caller' }) },
+        outerMeshCapsuleClearance: { status: this.has('avoid-arms') ? 'supported' : 'unavailable', ...(this.has('avoid-arms') ? {} : { reason: 'disabled by caller' }) },
+      },
+    };
+  }
+
   setCarry(carry) {
     if (carry) {
       this.carry = carry;

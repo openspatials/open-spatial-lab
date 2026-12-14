@@ -1,0 +1,438 @@
+{
+  "schema": "scene/0",
+  "layersContract": "scene-layers/1",
+  "description": "QD-3B-aligned extension layer attached across layers to a world carrier, dynamic RGBA8 unlit glance/card surfaces, post-load host.addIncluded with canonical images->textures->materials->geometries asset order, and target layer hide/show withdrawal.",
+  "revision": 2,
+  "layerPolicy": {
+    "environmentResolution": "single-active-explicit-precedence",
+    "navigationResolution": "highest-precedence-authored-then-defaults",
+    "crossLayerAttachPolicy": "strict-target-exists-acyclic-orphan-on-withdraw",
+    "postLoadIncludeAssetOrder": ["images", "textures", "materials", "geometries"]
+  },
+  "layers": [
+    {
+      "name": "world",
+      "kind": "content",
+      "role": "world",
+      "order": 0,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "http://127.0.0.1:41300/denver-skyport.json",
+        "format": "wow"
+      },
+      "environmentPrecedence": 10,
+      "navigationPrecedence": 10,
+      "exportable": true,
+      "navigation": {
+        "modes": ["WALK"],
+        "speed": 1.6,
+        "avatarSize": [0.25, 1.65, 0.75],
+        "headlight": false
+      },
+      "environment": {
+        "background": {
+          "skyColor": [0.12, 0.16, 0.22]
+        },
+        "color": [0.95, 0.96, 1.0],
+        "intensity": 0.65,
+        "image": null
+      },
+      "entities": [
+        {
+          "id": "carrier:coffee-stand",
+          "name": "CoffeeStand",
+          "parent": null,
+          "transform": {
+            "translation": [-4.0, 0.0, -6.5],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "mesh": {
+              "primitives": [
+                {
+                  "geometry": "g-counter",
+                  "material": "m-counter"
+                }
+              ]
+            }
+          },
+          "source": {
+            "path": "$.nodes[4]",
+            "type": "node"
+          },
+          "extras": {
+            "wow": {
+              "extensionCount": 1
+            }
+          }
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {
+          "m-counter": {
+            "model": "pbr",
+            "colorSpace": "linear",
+            "baseColorFactor": [0.42, 0.28, 0.18, 1.0],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.75,
+            "emissiveFactor": [0, 0, 0],
+            "doubleSided": false,
+            "alphaMode": "OPAQUE"
+          }
+        },
+        "geometries": {
+          "g-counter": {
+            "type": "box",
+            "size": [1.8, 1.0, 0.8]
+          }
+        }
+      }
+    },
+    {
+      "name": "extensions",
+      "kind": "content",
+      "role": "extension",
+      "order": 300,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "extension-mount",
+        "writerId": "ext:wow-extension-mount"
+      },
+      "source": {
+        "uri": null,
+        "format": "application"
+      },
+      "environmentPrecedence": null,
+      "navigationPrecedence": null,
+      "exportable": false,
+      "navigation": null,
+      "environment": null,
+      "defaults": null,
+      "entities": [],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {},
+        "geometries": {}
+      }
+    }
+  ],
+  "resolvedState": {
+    "visibleLayers": ["world", "extensions"],
+    "activeEnvironmentLayer": "world",
+    "activeNavigationLayer": "world",
+    "activeArrivalCamera": null,
+    "orphanedAttachRefs": []
+  },
+  "lifecycleOps": [
+    {
+      "op": "addAsset",
+      "actor": {
+        "writerKind": "extension-mount",
+        "writerId": "ext:wow-extension-mount",
+        "ownedLayer": "extensions"
+      },
+      "layerName": "extensions",
+      "assetKind": "images",
+      "key": "ue-card:coffee#0",
+      "asset": {
+        "dynamic": true,
+        "width": 320,
+        "height": 232,
+        "pixelsRgbaLength": 296960
+      },
+      "expectedChangeKind": "asset-added",
+      "syncOutcome": "in-place"
+    },
+    {
+      "op": "addAsset",
+      "actor": {
+        "writerKind": "extension-mount",
+        "writerId": "ext:wow-extension-mount",
+        "ownedLayer": "extensions"
+      },
+      "layerName": "extensions",
+      "assetKind": "textures",
+      "key": "ue-card:coffee#0",
+      "asset": {
+        "image": "ue-card:coffee#0"
+      },
+      "expectedChangeKind": "asset-added",
+      "syncOutcome": "in-place"
+    },
+    {
+      "op": "addAsset",
+      "actor": {
+        "writerKind": "extension-mount",
+        "writerId": "ext:wow-extension-mount",
+        "ownedLayer": "extensions"
+      },
+      "layerName": "extensions",
+      "assetKind": "materials",
+      "key": "ue-card:coffee#0",
+      "asset": {
+        "model": "unlit",
+        "baseColorFactor": [1, 1, 1, 1],
+        "baseColorTexture": {
+          "texture": "ue-card:coffee#0",
+          "texCoord": 0
+        },
+        "doubleSided": true,
+        "alphaMode": "BLEND"
+      },
+      "expectedChangeKind": "asset-added",
+      "syncOutcome": "in-place"
+    },
+    {
+      "op": "addAsset",
+      "actor": {
+        "writerKind": "extension-mount",
+        "writerId": "ext:wow-extension-mount",
+        "ownedLayer": "extensions"
+      },
+      "layerName": "extensions",
+      "assetKind": "geometries",
+      "key": "ue-quad:320x232",
+      "asset": {
+        "type": "mesh",
+        "dynamic": false,
+        "mode": 4,
+        "attributes": {
+          "POSITION": [-0.32, 0.232, 0, 0.32, 0.232, 0, -0.32, -0.232, 0, 0.32, -0.232, 0],
+          "NORMAL": [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+          "TEXCOORD_0": [0, 0, 1, 0, 0, 1, 1, 1]
+        },
+        "indices": [0, 2, 1, 1, 2, 3]
+      },
+      "expectedChangeKind": "asset-added",
+      "syncOutcome": "in-place"
+    },
+    {
+      "op": "addEntity",
+      "actor": {
+        "writerKind": "extension-mount",
+        "writerId": "ext:wow-extension-mount",
+        "ownedLayer": "extensions"
+      },
+      "layerName": "extensions",
+      "entity": {
+        "id": "ue-card:coffee#0",
+        "name": "Coffee Stand Card",
+        "parent": null,
+        "attach": {
+          "layer": "world",
+          "id": "carrier:coffee-stand"
+        },
+        "transform": {
+          "translation": [0, 1.55, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        },
+        "components": {
+          "mesh": {
+            "primitives": [
+              {
+                "geometry": "ue-quad:320x232",
+                "material": "ue-card:coffee#0"
+              }
+            ]
+          },
+          "billboard": {
+            "axis": [0, 1, 0]
+          },
+          "sensor": {
+            "type": "select",
+            "enabled": true
+          }
+        },
+        "source": null,
+        "extras": {
+          "ue": {
+            "role": "card",
+            "key": "coffee#0"
+          }
+        }
+      },
+      "expectedChangeKind": "entity-added",
+      "syncOutcome": "in-place"
+    },
+    {
+      "op": "writeImage",
+      "actor": {
+        "writerKind": "extension-mount",
+        "writerId": "ext:wow-extension-mount",
+        "ownedLayer": "extensions"
+      },
+      "layerName": "extensions",
+      "key": "ue-card:coffee#0",
+      "width": 320,
+      "height": 232,
+      "expectedChangeKind": "image",
+      "syncOutcome": "in-place"
+    },
+    {
+      "op": "host.addIncluded",
+      "actor": {
+        "writerKind": "extension-mount",
+        "writerId": "ext:wow-extension-mount",
+        "ownedLayer": "extensions"
+      },
+      "layerName": "extensions",
+      "hostEntity": {
+        "id": "ue-node:coffee#0:cup",
+        "name": "Espresso Cup Node",
+        "parent": null,
+        "attach": {
+          "layer": "world",
+          "id": "carrier:coffee-stand"
+        },
+        "transform": {
+          "translation": [0.25, 1.02, 0.1],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        },
+        "components": {
+          "include": {
+            "uri": "models/EspressoCup.glb",
+            "mediaType": "model/gltf-binary"
+          },
+          "sensor": {
+            "type": "select",
+            "enabled": true
+          }
+        },
+        "source": null,
+        "extras": {
+          "ue": {
+            "role": "node",
+            "key": "coffee#0"
+          }
+        }
+      },
+      "admitOrigin": "http://127.0.0.1:41300",
+      "resolvedUri": "http://127.0.0.1:41300/models/EspressoCup.glb",
+      "assetOrder": ["images", "textures", "materials", "geometries"],
+      "graftedAssets": {
+        "images": {
+          "http://127.0.0.1:41300/models/EspressoCup.glb#images/0": {
+            "dynamic": false,
+            "width": 256,
+            "height": 256,
+            "mimeType": "image/png",
+            "byteLength": 14200
+          }
+        },
+        "textures": {
+          "http://127.0.0.1:41300/models/EspressoCup.glb#textures/0": {
+            "image": "http://127.0.0.1:41300/models/EspressoCup.glb#images/0"
+          }
+        },
+        "materials": {
+          "http://127.0.0.1:41300/models/EspressoCup.glb#materials/0": {
+            "model": "pbr",
+            "colorSpace": "linear",
+            "baseColorFactor": [0.96, 0.95, 0.92, 1.0],
+            "baseColorTexture": {
+              "texture": "http://127.0.0.1:41300/models/EspressoCup.glb#textures/0",
+              "texCoord": 0
+            },
+            "metallicFactor": 0.05,
+            "roughnessFactor": 0.25,
+            "emissiveFactor": [0, 0, 0],
+            "doubleSided": false,
+            "alphaMode": "OPAQUE"
+          }
+        },
+        "geometries": {
+          "http://127.0.0.1:41300/models/EspressoCup.glb#meshes/0/primitives/0": {
+            "type": "mesh",
+            "dynamic": false,
+            "mode": 4,
+            "attributes": {
+              "POSITION": [-0.04, 0, 0, 0.04, 0, 0, 0, 0.07, 0],
+              "NORMAL": [0, 0, 1, 0, 0, 1, 0, 0, 1],
+              "TEXCOORD_0": [0, 1, 1, 1, 0.5, 0]
+            },
+            "indices": [0, 1, 2]
+          }
+        }
+      },
+      "graftedEntities": [
+        {
+          "id": "ue-node:coffee#0:cup/nodes/0",
+          "name": "CupMesh",
+          "parent": "ue-node:coffee#0:cup",
+          "transform": {
+            "translation": [0, 0, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "mesh": {
+              "primitives": [
+                {
+                  "geometry": "http://127.0.0.1:41300/models/EspressoCup.glb#meshes/0/primitives/0",
+                  "material": "http://127.0.0.1:41300/models/EspressoCup.glb#materials/0"
+                }
+              ]
+            }
+          },
+          "source": {
+            "path": "nodes/0",
+            "type": "node"
+          },
+          "extras": {}
+        }
+      ],
+      "syncOutcome": "in-place"
+    },
+    {
+      "op": "setLayerVisible",
+      "actor": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host",
+        "ownedLayer": "*"
+      },
+      "layerName": "world",
+      "visible": false,
+      "expectedChangeKind": "layer-visible",
+      "syncOutcome": "in-place",
+      "activeEnvironmentLayerAfter": null,
+      "drawnAttachRefsAfter": []
+    },
+    {
+      "op": "setLayerVisible",
+      "actor": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host",
+        "ownedLayer": "*"
+      },
+      "layerName": "world",
+      "visible": true,
+      "expectedChangeKind": "layer-visible",
+      "syncOutcome": "in-place",
+      "activeEnvironmentLayerAfter": "world",
+      "drawnAttachRefsAfter": [
+        { "layer": "extensions", "id": "ue-card:coffee#0" },
+        { "layer": "extensions", "id": "ue-node:coffee#0:cup" }
+      ]
+    }
+  ]
+}

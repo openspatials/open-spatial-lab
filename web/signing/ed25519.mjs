@@ -30,6 +30,7 @@ import {
   bytesToHex,
   hexToBytes,
 } from "./codecs.mjs";
+import { verifyEd25519V05 } from "#universal-manifest";
 
 // ASN.1 DER prefix for an Ed25519 SubjectPublicKeyInfo (RFC 8410):
 // SEQUENCE(42) { SEQUENCE(5) { OID 1.3.101.112 }, BIT STRING(33: 0x00 + key) }
@@ -192,12 +193,21 @@ export async function signBytes(payload, privateKeyInput) {
   return new Uint8Array(sig);
 }
 
-/** Verify an Ed25519 signature (64 bytes or base64url string) over a byte payload. */
+/** Verify an Ed25519 signature (64 bytes or base64url string) over a byte payload.
+ *  Enforces all 6 Base §1.6.1.1 uncofactored prime-order subgroup predicates via @universal-manifest/core. */
 export async function verifyBytes(payload, signature, publicKeyInput) {
-  const pub = await importPublicKey(publicKeyInput);
   const sigBytes = typeof signature === "string" ? base64UrlToBytes(signature) : signature;
   if (!(sigBytes instanceof Uint8Array) || sigBytes.length !== 64) return false;
-  return subtle().verify("Ed25519", pub, sigBytes, payload);
+  let spki;
+  if (isCryptoKey(publicKeyInput)) {
+    const raw = new Uint8Array(await subtle().exportKey("raw", publicKeyInput));
+    spki = rawPublicKeyToSpki(raw);
+  } else {
+    const raw = publicKeyInputToRaw(publicKeyInput);
+    spki = rawPublicKeyToSpki(raw);
+  }
+  const msgBytes = payload instanceof Uint8Array ? payload : new Uint8Array(payload);
+  return verifyEd25519V05(spki, msgBytes, sigBytes);
 }
 
 function isCryptoKey(v) {

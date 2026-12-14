@@ -1,0 +1,80 @@
+{
+  "schema": "scene/0",
+  "layersContract": "scene-layers/1",
+  "description": "PLANTED INVALID: two visible layers ('world' and 'sky-overlay') both define active sky/environment without explicit unique environmentPrecedence (must be rejected with conflicting-active-environment).",
+  "revision": 2,
+  "layers": [
+    {
+      "name": "world",
+      "kind": "content",
+      "role": "world",
+      "order": 0,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "/x3d-worlds/anchor-portal-world.x3d.json",
+        "format": "x3d-json"
+      },
+      "environmentPrecedence": null,
+      "environment": {
+        "background": {
+          "skyColor": [0.1, 0.2, 0.4]
+        },
+        "color": [1, 1, 1],
+        "intensity": 0.4,
+        "image": null
+      },
+      "entities": [],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {},
+        "geometries": {}
+      }
+    },
+    {
+      "name": "sky-overlay",
+      "kind": "content",
+      "role": "overlay",
+      "order": 100,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "/assets/worlds/AltSky.gltf",
+        "format": "gltf"
+      },
+      "environmentPrecedence": null,
+      "environment": {
+        "background": {
+          "skyColor": [0.8, 0.3, 0.1]
+        },
+        "color": [1, 0.8, 0.6],
+        "intensity": 0.7,
+        "image": "/x3d-worlds/environments/sky-gradient.hdr"
+      },
+      "entities": [],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {},
+        "geometries": {}
+      }
+    }
+  ]
+}

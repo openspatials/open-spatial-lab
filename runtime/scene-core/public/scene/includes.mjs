@@ -1,16 +1,17 @@
-// Included sources (docs/engine/SCENE-CONTRACT-V0.md, section 14): the Scene Manager's step that turns each `include`
-// of a layer into children of its entity, before the layer enters the Scene. It knows no format: the application hands
-// it the admit rule (`resolve`) and the importers by media type, and the media type of the answer picks the importer.
-// Each address is fetched and imported once; every entity that includes it gets the same children, whose ids are the
-// included file's ids with the including entity's id in front, and the same assets, whose keys are the address and the
-// included file's own key. An include that cannot be fetched, has no importer or fails to import leaves its entity in
-// place, empty, and is listed in the load report. An included file's own includes are resolved the same way, to a
-// depth limit, and an address that would include itself is refused. The application may claim an include, to fill it
-// itself: its admit rule answers { claimed: true } for that address. A claimed include is fetched by no one here, its
-// entity stays in place, empty, and the load report lists it under `claimed`, apart from the includes not fetched.
+// Included sources (docs/engine/SCENE-CONTRACT-V0.md, section 14 and section 17): the Scene Manager's step that turns
+// each `include` of a layer into children of its entity, before the layer enters the Scene or during post-load include
+// grafting. It knows no format: the application hands it the admit rule (`resolve`) and the importers by media type,
+// and the media type of the answer picks the importer. Each address is fetched and imported once; every entity that
+// includes it gets the same children, whose ids are the included file's ids with the including entity's id in front,
+// and the same assets, whose keys are the address and the included file's own key. An include that cannot be fetched,
+// has no importer or fails to import leaves its entity in place, empty, and is listed in the load report. An included
+// file's own includes are resolved the same way, to a depth limit, and an address that would include itself is refused.
+// The application may claim an include, to fill it itself: its admit rule answers { claimed: true } for that address.
+// A claimed include is fetched by no one here, its entity stays in place, empty, and the load report lists it under
+// `claimed`, apart from the includes not fetched.
 import { freezeDeep } from "./check.mjs";
 
-const ASSET_KINDS = ["geometries", "materials", "textures", "images", "bodies"];
+const ASSET_KINDS = ["images", "textures", "materials", "geometries", "bodies", "skeletons", "splats"];
 const TEXTURE_SLOTS = ["baseColorTexture", "metallicRoughnessTexture", "normalTexture", "occlusionTexture", "emissiveTexture"];
 const MEDIA_TYPE = /^([^;\s]+)/;
 
@@ -41,7 +42,29 @@ function graft(included, host, prefix) {
         if (components.body?.dynamicGeometry) components.body = { ...components.body, dynamicGeometry: asset(components.body.dynamicGeometry) };
         if (components.joint) components.joint = { ...components.joint, bodyA: `${host.id}/${components.joint.bodyA}`, bodyB: `${host.id}/${components.joint.bodyB}` };
         if (components.text?.material) components.text = { ...components.text, material: asset(components.text.material) };
-        if (components.skin) components.skin = { ...components.skin, body: asset(components.skin.body) };
+        if (components.skin) {
+            if (Object.hasOwn(components.skin, "body")) {
+                components.skin = { ...components.skin, body: asset(components.skin.body) };
+            } else {
+                components.skin = {
+                    ...components.skin,
+                    skeleton: asset(components.skin.skeleton),
+                    meshes: (components.skin.meshes ?? []).map((m) => ({
+                        ...m,
+                        primitives: (m.primitives ?? []).map((p) => ({ ...p, geometry: asset(p.geometry), material: asset(p.material) })),
+                    })),
+                };
+            }
+        }
+        if (components.splat) {
+            const sop = components.splat.skeletonOrProxy;
+            components.splat = {
+                ...components.splat,
+                asset: asset(components.splat.asset),
+                ...(sop?.kind === "skeleton" ? { skeletonOrProxy: { ...sop, skeleton: asset(sop.skeleton) } }
+                    : sop?.kind === "cage" ? { skeletonOrProxy: { ...sop, cageGeometry: asset(sop.cageGeometry) } } : {}),
+            };
+        }
         // The host's arrival camera stays the one the visitor arrives at.
         if (components.camera?.arrival) { const { arrival, ...camera } = components.camera; components.camera = camera; }
         return { ...entity, id: `${host.id}/${entity.id}`, parent: entity.parent === null ? host.id : `${host.id}/${entity.parent}`, components };
@@ -56,6 +79,10 @@ function graft(included, host, prefix) {
                 for (const slot of TEXTURE_SLOTS) if (made[slot]) made[slot] = { ...made[slot], texture: asset(made[slot].texture) };
             }
             if (kind === "textures" && value.image) made = { ...value, image: asset(value.image) };
+            if (kind === "splats" && value.binding) {
+                if (value.binding.mode === "joint-weights") made = { ...value, binding: { ...value.binding, skeleton: asset(value.binding.skeleton) } };
+                else if (value.binding.mode === "cage-deform") made = { ...value, binding: { ...value.binding, cageGeometry: asset(value.binding.cageGeometry) } };
+            }
             assets[kind][asset(key)] = made;
         }
     }

@@ -253,9 +253,9 @@ export function createPortalTraversalHandoffController(options) {
   function beginOptionalDiagnostics(packet, operation) {
     if (!crypto.enrichManifest) return;
     const handoffId = packet.handoff_id;
-    const manifest = packet.avatar_context?.um_manifest_v04;
+    const manifest = packet.avatar_context?.um_session_v07?.manifest || packet.avatar_context?.um_manifest_v04;
     const isCurrent = () => isCurrentOperation(operation) && packet.handoff_id === handoffId &&
-      packet.avatar_context?.um_manifest_v04 === manifest;
+      (packet.avatar_context?.um_session_v07?.manifest || packet.avatar_context?.um_manifest_v04) === manifest;
     const publish = (record) => {
       if (!isCurrent()) return;
       umOptionalDiagnostics = record;

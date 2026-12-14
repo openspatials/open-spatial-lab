@@ -170,6 +170,9 @@ const RENDERER_ALIASES = Object.freeze({
     "three.js": "three",
     threejs: "three",
     "own-x3d": "own-x3d",
+    filament: "filament",
+    "filament-webgl2": "filament",
+    "filament-wasm": "filament",
     x3dom: "x3dom",
     x_ite: "x_ite",
     "x-ite": "x_ite",
@@ -180,6 +183,7 @@ const RENDERER_ALIASES = Object.freeze({
 const RENDERER_CHOICES = Object.freeze({
     three: Object.freeze({ kind: "three", label: "three.js" }),
     "own-x3d": Object.freeze({ kind: "own-x3d", label: "Own X3D" }),
+    filament: Object.freeze({ kind: "filament", label: "Google Filament" }),
     x3dom: Object.freeze({ kind: "x3dom", label: "X3DOM" }),
     x_ite: Object.freeze({ kind: "x_ite", label: "X_ITE" }),
 });

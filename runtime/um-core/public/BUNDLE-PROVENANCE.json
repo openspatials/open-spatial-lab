@@ -1,0 +1,42 @@
+{
+  "bundleName": "@universal-manifest/core",
+  "specVersions": [
+    "0.6",
+    "0.7"
+  ],
+  "upstreamPackage": "universal-manifest",
+  "upstreamPackageVersion": "0.1.0",
+  "upstreamCommitSha": "7b8454eff8b4800e045ef52a570681c1c898c778",
+  "contextSha256V06V07": "67091f7f1db101b9007a91991c8ae973664db05604f74f94d2e3caa5492718bf",
+  "builtAt": "2026-12-13T18:48:17Z",
+  "licenses": [
+    {
+      "name": "Universal Manifest",
+      "spdx": "Apache-2.0",
+      "file": "licenses/UNIVERSAL-MANIFEST-APACHE-2.0.txt"
+    },
+    {
+      "name": "@noble/{curves,hashes,ciphers,post-quantum}",
+      "spdx": "MIT",
+      "file": "licenses/NOBLE-MIT.txt"
+    }
+  ],
+  "files": {
+    "universal-manifest.mjs": {
+      "bytes": 1381941,
+      "sha256": "210f10b4e384ee7d1be12d1b980e472374ea007912f406a16adffa3c036e17d2"
+    },
+    "schema-v07.json": {
+      "bytes": 200612,
+      "sha256": "339f3cf67f32c7b736d79ba1ce945fa093c2b8d8697ae0b91898d33473643736"
+    },
+    "schema-v06.json": {
+      "bytes": 92333,
+      "sha256": "09559d28a135456ac74963d9a7bf0646c44b223e82a9cfa297abcf9a9e8a4be1"
+    },
+    "context-v07.jsonld": {
+      "bytes": 11376,
+      "sha256": "67091f7f1db101b9007a91991c8ae973664db05604f74f94d2e3caa5492718bf"
+    }
+  }
+}

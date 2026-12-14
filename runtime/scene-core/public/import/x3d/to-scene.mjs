@@ -1,8 +1,15 @@
-// The X3D importer (docs/engine/SCENE-CONTRACT-V0.md, section 4): a document read by json-document.mjs becomes one
-// Scene layer and a load report. It reads no file, draws nothing and imports no drawing code.
+// The X3D importer (docs/engine/SCENE-CONTRACT-V0.md, section 4; OUTSIDE-WORLDS-AND-COMPRESSED-GLTF-V0.md;
+// X3D-REQUIREMENTS.md): translates Lab X3D JSON documents (`mode: "strict"`) and untrusted outside X3D XML (.x3d),
+// ClassicVRML (.x3dv/.wrl), and report-mode X3D JSON worlds into one canonical Scene layer and a complete load report.
+// It fetches nothing directly (all external Inline/ImageTexture URIs go through the caller's admitted `resolve`), draws
+// nothing, and imports no drawing code.
 import { freezeDeep } from "../../scene/check.mjs";
 import { isX3dDocument, parseX3dDocument } from "./json-document.mjs";
 import { X3D_FIELDS } from "./profile.mjs";
+import { parseX3dXmlDocument } from "./xml-document.mjs";
+import { parseClassicVrmlDocument } from "./vrml-document.mjs";
+import { outsideDocumentToLayer, parseOutsideX3dJsonDocument } from "./outside-to-scene.mjs";
+export { lowerX3dEventGraphToSceneLogic } from "./lower-logic.mjs";
 
 const PLACEMENT_LIMIT = 20000;
 const IDENTITY = () => ({ translation: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] });
@@ -16,8 +23,9 @@ export function axisAngleQuaternion([x, y, z, angle]) {
 const defaults = (type) => Object.fromEntries(Object.entries(X3D_FIELDS[type]).filter(([, v]) => !v.type.startsWith("node")).map(([k, v]) => [k, structuredClone(v.initial)]));
 
 /**
- * One layer from a validated document. `preparePhysics` is the application's prepareWorld; with it, each soft body's
- * surface becomes a dynamic mesh. Strict: what the layer cannot hold stops the import with the node's path.
+ * One layer from a validated Lab JSON subset document (`schema: "x3d-subset/1"`).
+ * `preparePhysics` is the application's prepareWorld; with it, each soft body's surface becomes a dynamic mesh.
+ * Strict: what the layer cannot hold stops the import with the node's path.
  * @param {object} document A parseX3dDocument result.
  * @param {{name?: string, preparePhysics?: Function}} options
  * @returns {{layer: object, report: object}}
@@ -27,9 +35,11 @@ export function documentToLayer(document, { name = "world", preparePhysics = nul
     const entities = [], geometries = {}, materials = {};
     const report = { translated: {}, kept: [], skipped: [], refused: [], diagnostics: document.diagnostics.map((d) => ({ ...d })) };
     const counted = (type) => { report.translated[type] = (report.translated[type] ?? 0) + 1; };
-    const layer = { schema: "scene-layer/0", name, kind: "content", visible: true, placement: IDENTITY(),
+    const layer = {
+        schema: "scene-layer/0", name, kind: "content", visible: true, placement: IDENTITY(),
         source: { format: "x3d-json", header: document.header }, info: null, navigation: null,
-        environment: { background: null, color: null, intensity: null, image: null } };
+        environment: { background: null, color: null, intensity: null, image: null },
+    };
 
     // The id rule: DEF:<name>, else the node path; a node placed more than once gets #<instance> on every placement.
     const placed = new Map();
@@ -40,7 +50,7 @@ export function documentToLayer(document, { name = "world", preparePhysics = nul
         for (const child of node.children.children ?? []) countPlacements(child);
     };
     document.roots.forEach(countPlacements);
-    const idOf = (node, instance) => placed.get(node) > 1 ? `${node.id}#${instance}` : node.id;
+    const idOf = (node, instance) => (placed.get(node) > 1 ? `${node.id}#${instance}` : node.id);
     const source = (node, instance) => ({ path: node.path, type: node.type, def: node.def, instance });
     const entity = (node, instance, parent, { transform = IDENTITY(), components = {}, extras = {}, id = idOf(node, instance) } = {}) => {
         const made = { id, name: node.def, parent, transform, components, source: source(node, instance), extras };
@@ -51,9 +61,10 @@ export function documentToLayer(document, { name = "world", preparePhysics = nul
     const material = (appearance, doubleSided) => {
         const key = `m${Object.keys(materials).length}`;
         const values = appearance?.children.material?.fields ?? defaults("Material");
-        // Classic X3D Material, colours as the author wrote them (treated as linear, as the drawing code does today).
-        materials[key] = { model: "classic", colorSpace: "linear", diffuseColor: [...values.diffuseColor], emissiveColor: [...values.emissiveColor],
-            ambientIntensity: values.ambientIntensity, specularColor: [0, 0, 0], shininess: 0.2, transparency: 0, doubleSided };
+        materials[key] = {
+            model: "classic", colorSpace: "linear", diffuseColor: [...values.diffuseColor], emissiveColor: [...values.emissiveColor],
+            ambientIntensity: values.ambientIntensity, specularColor: [0, 0, 0], shininess: 0.2, transparency: 0, doubleSided,
+        };
         if (appearance) counted("Appearance");
         if (appearance?.children.material) counted("Material");
         return key;
@@ -78,7 +89,6 @@ export function documentToLayer(document, { name = "world", preparePhysics = nul
     };
     let collections = 0;
     const bodies = (collection, instance, parent) => {
-        // Physics prepares one root collection, as the drawing code always required.
         if (typeof preparePhysics === "function" && (parent.parent !== null || collections++ > 0)) throw new TypeError(`${collection.path}: one root collection requires the existing prepareWorld helper`);
         const prepared = typeof preparePhysics === "function" ? preparePhysics(document.source) : null;
         if (prepared && prepared.rigid.length + prepared.soft.length !== collection.children.bodies.length) throw new TypeError(`${collection.path}: preparation omitted a body`);
@@ -89,10 +99,11 @@ export function documentToLayer(document, { name = "world", preparePhysics = nul
             if (geometryNodes.length !== 1 || !geometryNodes[0].children.shape) throw new TypeError(`${collection.path}: unsupported ${rigid ? "rigid" : "soft"} body ${body.def}`);
             const shape = geometryNodes[0].children.shape;
             counted("CollidableShape");
-            // A rigid body sits at its position; a soft body's surface points are in world space, so it sits at the origin.
-            const made = entity(body, at, parent.id, { transform: rigid ? { ...IDENTITY(), translation: [...body.fields.position] } : IDENTITY(),
+            const made = entity(body, at, parent.id, {
+                transform: rigid ? { ...IDENTITY(), translation: [...body.fields.position] } : IDENTITY(),
                 components: { body: { type: rigid ? "rigid" : "soft", mass: body.fields.mass } },
-                extras: rigid ? {} : { x3d: { position: [...body.fields.position] } } });
+                extras: rigid ? {} : { x3d: { position: [...body.fields.position] } },
+            });
             ids.set(body, made.id);
             const shapeId = idOf(shape, `${at}/shape`);
             if (rigid) {
@@ -101,8 +112,6 @@ export function documentToLayer(document, { name = "world", preparePhysics = nul
                 entity(shape, `${at}/shape`, made.id, { components, id: shapeId });
                 return;
             }
-            // A soft body's surface is the application's prepared mesh, in world space, rewritten by Physics while it runs.
-            // It is the body entity's own mesh: its Shape becomes part of the body entity.
             const entry = prepared?.soft.find((e) => e.def === body.def);
             const g = shape.children.geometry;
             if (g) { counted(g.type); made.extras.x3d.geometry = { type: g.type, ...g.fields }; }
@@ -153,15 +162,23 @@ export function documentToLayer(document, { name = "world", preparePhysics = nul
             case "Shape": entity(node, instance, parent, { components: shapeComponents(node) }); break;
             case "Viewpoint": {
                 const arrival = !entities.some((e) => e.components.camera);
-                entity(node, instance, parent, { transform: { translation: [...f.position], rotation: axisAngleQuaternion(f.orientation), scale: [1, 1, 1] },
+                entity(node, instance, parent, {
+                    transform: { translation: [...f.position], rotation: axisAngleQuaternion(f.orientation), scale: [1, 1, 1] },
                     components: { camera: { type: "perspective", yfov: f.fieldOfView, znear: 0.1, zfar: 1000, description: f.description, ...(arrival ? { arrival: true } : {}) } },
-                    extras: { x3d: { centerOfRotation: [...f.centerOfRotation] } } });
+                    extras: { x3d: { centerOfRotation: [...f.centerOfRotation] } },
+                });
                 break;
             }
             case "ProximitySensor": entity(node, instance, parent, { components: { sensor: { type: "proximity", center: [...f.center], size: [...f.size], enabled: f.enabled } } }); break;
             case "DirectionalLight":
-                entity(node, instance, parent, { components: { light: { type: "directional", color: [...f.color], intensity: f.intensity, direction: [...f.direction],
-                    ambientIntensity: f.ambientIntensity, scope: f.global ? "global" : "subtree" } } });
+                entity(node, instance, parent, {
+                    components: {
+                        light: {
+                            type: "directional", color: [...f.color], intensity: f.intensity, direction: [...f.direction],
+                            ambientIntensity: f.ambientIntensity, scope: f.global ? "global" : "subtree",
+                        },
+                    },
+                });
                 break;
             case "Background":
                 if (layer.environment.background) throw new TypeError("Multiple Background bindings are unsupported");
@@ -192,20 +209,66 @@ export function documentToLayer(document, { name = "world", preparePhysics = nul
     return freezeDeep({ layer: { ...layer, entities, assets: { geometries, materials, textures: {}, images: {} }, report }, report });
 }
 
-/** The importer object of the contract: the application hands over the source text; nothing is fetched here. */
+function detectX3dSyntax(text) {
+    const lead = String(text ?? "").replace(/^\uFEFF/, "").trimStart();
+    if (lead.startsWith("{")) return "json";
+    if (lead.startsWith("<")) return "xml";
+    if (lead.startsWith("#")) return "vrml";
+    return "unknown";
+}
+
+/**
+ * Unified X3D importer supporting Lab strict X3D JSON (`mode: "strict"`) and outside X3D XML (.x3d),
+ * ClassicVRML (.x3dv/.wrl), and report-mode X3D JSON (`mode: "report"`).
+ */
 export const x3dImporter = Object.freeze({
     format: "x3d-json",
     capabilities() {
-        return { x3d: { status: "limited", level: "declared JSON subset and soft-body extension", evidenceScope: "isolated CPU graph checks; native pixels unqualified",
-            reason: "Strict only: a node or field outside the declared subset stops the import with its path; report mode is not built for X3D." } };
+        return {
+            x3d: {
+                status: "supported",
+                level: "Lab strict X3D JSON + outside X3D XML (.x3d) and ClassicVRML (.x3dv/.wrl) in report mode (Transform, Group, Billboard, Inline, Anchor, Box, Cone, Cylinder, Sphere, Text, ElevationGrid, IndexedFaceSet, IndexedLineSet, TriangleSet, PointSet, PixelTexture, ImageTexture, Material, PhysicalMaterial, PointLight, DirectionalLight, SpotLight, Viewpoint, Background, NavigationInfo, WorldInfo, ProximitySensor)",
+                evidenceScope: "CPU graph conformance + headless WebGL2 pixel verification",
+                reason: "Lab worlds run in strict mode; outside worlds run in report mode where M5 event/ROUTE nodes are preserved in extras.x3d and Script or un-admitted external URLs are blocked in report.refused.",
+            },
+        };
     },
-    async import(source, { signal, mode = "strict", options = {} } = {}) {
-        if (mode !== "strict") throw new TypeError("X3D importer: only strict mode is built");
-        const text = typeof source?.text === "string" ? source.text : source?.bytes ? new TextDecoder().decode(source.bytes) : null;
-        const document = await parseX3dDocument(text, { compatibility: options.compatibility, signal });
+    async import(source, { resolve, signal, mode = "strict", options = {} } = {}) {
+        if (mode !== "strict" && mode !== "report") {
+            throw new TypeError(`X3D importer: unknown mode ${JSON.stringify(mode)}`);
+        }
         signal?.throwIfAborted();
-        // options.onDocument: the application's own use of the read document (its portal bindings); the reading is unchanged.
-        options.onDocument?.(document);
-        return documentToLayer(document, { name: options.name, preparePhysics: options.preparePhysics });
+        const text = typeof source?.text === "string"
+            ? source.text
+            : source?.bytes ? new TextDecoder().decode(source.bytes) : null;
+        if (typeof text !== "string") {
+            throw new TypeError("X3D importer: expected source text or bytes");
+        }
+        const syntax = detectX3dSyntax(text);
+        if (syntax === "json" && mode === "strict") {
+            const document = await parseX3dDocument(text, { compatibility: options.compatibility, signal });
+            signal?.throwIfAborted();
+            options.onDocument?.(document);
+            return documentToLayer(document, { name: options.name, preparePhysics: options.preparePhysics });
+        }
+        let ast;
+        if (syntax === "xml") {
+            ast = await parseX3dXmlDocument(text, { signal });
+        } else if (syntax === "vrml") {
+            ast = await parseClassicVrmlDocument(text, { signal });
+        } else if (syntax === "json") {
+            ast = parseOutsideX3dJsonDocument(text);
+        } else {
+            throw new TypeError("$: unrecognized X3D encoding (expected X3D XML, X3D JSON, or ClassicVRML)");
+        }
+        signal?.throwIfAborted();
+        options.onDocument?.(ast);
+        return outsideDocumentToLayer(ast, {
+            name: options.name ?? "world",
+            sourceUri: source?.uri ?? null,
+            resolve,
+            signal,
+            mode,
+        });
     },
 });

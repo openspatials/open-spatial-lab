@@ -1,32 +1,36 @@
-// The Three.js module's view of a Scene (docs/engine/SCENE-CONTRACT-V0.md, section 5). It builds Three objects from
-// Scene data only, never writes the Scene and keeps no world state: everything here can be rebuilt from revision 0.
-// Moved from x3d/scene-renderer.mjs, which built the same objects from an X3D document. It imports no reader.
-// It draws both material models: "classic" (X3D's Material, Phong) and "pbr" (glTF's metallic-roughness, Standard),
-// meshes from typed arrays, directional, point and spot lights, and textures it decodes from the Scene's image bytes.
-// Movers (contract section 12): an entity with a `skin` is a body the adapter builds from the layer's `bodies` entry
-// (bindSkin), posed with the entity's latest completed pose (setSkinPose) and freed once (disposeSkin). A layer whose
-// entities are all movers (the application's `visitors`) is added, removed, shown and hidden in place, and so is a
-// second writer's layer that sets nothing for the view (it fills and empties in place, section 16, item 14); a change to
-// any other layer rebuilds the view. One entity added or removed (contract section 13, items 1 and 2) is built or freed in
-// place in any shown layer: its objects, its own resources (cached pbr materials and textures stay until the view goes)
-// and its body, which is built once and freed once.
-// Sections 14 and 15: a dynamic image is a texture of the image's own bytes; an "image" change rewrites that texture in
-// place (the latest write a sync brings is the one uploaded). Assets added are drawn when an entity uses them; an asset
-// removed drops what the view cached for it. The "unlit" model is drawn by a basic material, which light does not change.
-// An entity attached to another (`attach`) sits in an anchor that follows its target's world matrix and is not drawn
-// while the target is gone or not drawn. A `billboard` is turned to face the camera each time the view's root is drawn,
-// with the camera it is drawn with; nothing is written to the Scene.
+// The Three.js module's view of a Scene (docs/engine/SCENE-CONTRACT-V0.md, sections 5 and 18; LAYERS-CONTRACT-V0.md,
+// sections 3, 5, 6 and 8). It builds Three objects from Scene data only, never writes the Scene and keeps no world
+// state: everything here can be rebuilt from revision 0. It imports no reader.
+// Every content layer (`world`, `overlay`, `application`, `extension`, `debug`) builds into its own isolated
+// `THREE.Group` in `layerGroups` so `show`, `hide`, `addLayer`, and `removeLayer` update in place with zero unintended
+// world rebuilds and deterministic active-environment handoff.
+
+import {
+    readSceneRtcFrame,
+    resolveActiveEnvironment,
+    resolveActiveNavigation,
+    resolveArrivalCamera,
+} from "../../scene/scene.mjs";
+import {
+    applyModularGeometryUpdate,
+    applyModularSkinBind,
+    applyModularTriangleMasks,
+    bindModularSkin,
+    bindSplatAvatar,
+    setModularSkinPose,
+    setSplatAvatarPose,
+} from "./avatar-representations.mjs";
 
 const isScene = (value) => value && typeof value === "object" && value.schema === "scene/0" && typeof value.changes === "function";
 const where = (entity) => entity.source?.path ?? entity.id;
 const key = (ref) => `${ref.layer}\u0000${ref.id}`;
 // Entities that only carry data for other systems draw nothing.
 const DATA_ONLY = ["camera", "sensor", "joint"];
-// What a mover may carry besides its skin: nothing else of it is drawn.
-const MOVER_ONLY = ["skin", "meaning"];
+// What a mover may carry besides its skin or splat: nothing else of it is drawn.
+const MOVER_ONLY = ["skin", "splat", "meaning"];
 // Change kinds the view applies in place; any other kind rebuilds it.
 const MEMBERSHIP = ["entity-added", "entity-removed"];
-const IN_PLACE = ["entity", "geometry", "pose", "layer-added", "layer-removed", "layer-visible", ...MEMBERSHIP, "image", "asset-added", "asset-removed"];
+const IN_PLACE = ["entity", "geometry", "skin-bind", "triangle-mask", "pose", "splat-mask", "layer-added", "layer-removed", "layer-visible", ...MEMBERSHIP, "image", "asset-added", "asset-removed"];
 const isIdentity = ({ translation, rotation, scale }) => translation.every((v) => v === 0)
     && rotation[0] === 0 && rotation[1] === 0 && rotation[2] === 0 && rotation[3] === 1 && scale.every((v) => v === 1);
 // glTF sampler numbers (the WebGL enums the format uses) and the five texture slots of the pbr model.
@@ -35,9 +39,11 @@ const WRAPS = { 33071: "ClampToEdgeWrapping", 33648: "MirroredRepeatWrapping", 1
 const SLOTS = [["baseColorTexture", "map", true], ["metallicRoughnessTexture", "metalnessMap", false], ["metallicRoughnessTexture", "roughnessMap", false],
     ["normalTexture", "normalMap", false], ["occlusionTexture", "aoMap", false], ["emissiveTexture", "emissiveMap", true]];
 
+const slotSignatureOf = (skin) => JSON.stringify(skin.meshes.map((m) => [m.slotId, m.role, m.wearOrder ?? 0, m.primitives]));
+
 /**
  * Builds one view of every visible layer of a Scene. `createCanvas` is the host's canvas factory, for text.
- * The view's `root` is a Three scene; `camera` is built for the layer's arrival camera entity.
+ * The view's `root` is a Three scene; `camera` is built for the resolved arrival camera entity (or framed defaults).
  * `root.userData.imagesReady` is a promise that settles when every texture image has been decoded (null when there
  * are none); `root.userData.notDrawn` lists what the view could not draw, with the reason.
  * @returns {{scene: object, root: object, camera: object, apply: Function, refresh: Function, dispose: Function}}
@@ -45,47 +51,152 @@ const SLOTS = [["baseColorTexture", "map", true], ["metallicRoughnessTexture", "
 export function createSceneView(adapter, scene, { createCanvas } = {}) {
     if (!isScene(scene)) throw new TypeError("Expected a Scene (scene/scene.mjs)");
     const THREE = adapter.raw, root = new THREE.Scene(), owned = new Set(), objects = new Map(), dynamic = new Map();
-    // bodies: key(ref) -> { ref, asset, binding, freed }, one per drawn skinned entity.
+    // bodies: key(ref) -> { ref, kind, ... }, one per drawn avatar entity.
     const bodies = new Map();
-    const shown = () => scene.layers().filter((name) => scene.layer(name).visible);
+    const shown = () => scene.layers().filter((name) => {
+        const header = scene.layer(name);
+        return header.visible && header.kind !== "meaning";
+    });
     /** A layer that holds only movers and sets nothing for the view (no environment, navigation or defaults). */
     const isMoverLayer = (name) => {
         const header = scene.layer(name);
         if (header.environment?.background || header.environment?.color || header.navigation || header.defaults) return false;
         return scene.find({ layer: name }).every((ref) => {
             const components = scene.get(ref).components ?? {};
-            return !!components.skin && Object.keys(components).every((component) => MOVER_ONLY.includes(component));
+            return Boolean(components.skin || components.splat) && Object.keys(components).every((component) => MOVER_ONLY.includes(component));
         });
     };
     const shownMovers = () => shown().filter(isMoverLayer);
     /**
-     * A layer a second writer owns (source.format "application", section 16, item 2) that sets no environment,
-     * navigation or defaults. Its group is built and freed in place when it fills or empties, or comes, goes, shows or
-     * hides, so the first entity added to it and the last one removed rebuild nothing (section 16, item 14).
+     * A layer a second writer owns (`source.format === "application"`, section 16, item 2) that sets no environment,
+     * navigation or defaults.
      */
     const isLoose = (name) => {
         const header = scene.layer(name);
         return header.source?.format === "application" && !header.environment?.background && !header.environment?.color && !header.navigation && !header.defaults;
     };
-    // The world: the shown layers that are not mover layers. A change to the fixed part of this list (the layers that are
-    // not loose), or a fixed layer replaced or shown again (a new header), rebuilds the view. Loose layers join and leave
-    // it in place; looseHeaders holds the header each was built from, fresh the loose layers the last reconcile built.
+    /**
+     * Every content role (`world`, `overlay`, `application`, `extension`, `debug`) updates in place when the adapter
+     * supports `inPlaceLayerToggle`; `source.format === "application"` layers remain gated on `isLoose`.
+     */
+    const isManagedInPlace = (name) => {
+        const header = scene.layer(name);
+        if (header.source?.format === "application") return isLoose(name);
+        return adapter.getCapabilities?.()?.features?.layers?.inPlaceLayerToggle?.status !== "unavailable";
+    };
     const layers = shown().filter((name) => !isMoverLayer(name));
-    const worldHeaders = layers.filter((name) => !isLoose(name)).map((name) => scene.layer(name));
-    const looseHeaders = new Map(layers.filter(isLoose).map((name) => [name, scene.layer(name)]));
+    const worldHeaders = layers.filter((name) => !isManagedInPlace(name)).map((name) => scene.layer(name));
+    const looseHeaders = new Map(layers.filter(isManagedInPlace).map((name) => [name, scene.layer(name)]));
     let fresh = new Set();
     let disposed = false, camera = null, arrival = null;
-    // layerGroups: layer -> the object its top entities sit in; containers: key(ref) -> the object its children sit in;
-    // pieces: key(ref) -> { layer, added, resources, own }, what building the entity added, for freeing it in place.
+    let activeEnvLayer = null, envBackground = null, envAmbient = null, headlightRig = null;
+    let activeRtcFrame = readSceneRtcFrame(scene);
+    const rtcOffsetForLayer = (layerName, frame = activeRtcFrame) => {
+        const off = frame?.layerRtcOffsetsEusM?.[layerName];
+        if (!Array.isArray(off) || off.length !== 3 || !off.every((n) => typeof n === "number" && Number.isFinite(n))) {
+            return [0, 0, 0];
+        }
+        return off;
+    };
+    const shiftPoseByRtc = (layerName, pose) => {
+        const off = rtcOffsetForLayer(layerName);
+        if (!pose || (off[0] === 0 && off[1] === 0 && off[2] === 0)) return pose;
+        const rootMatrix = [...pose.rootMatrix];
+        rootMatrix[12] += off[0];
+        rootMatrix[13] += off[1];
+        rootMatrix[14] += off[2];
+        return { ...pose, rootMatrix };
+    };
+    const applySplatRtc = (binding, layerName) => {
+        const off = rtcOffsetForLayer(layerName);
+        binding.root.position.set(off[0], off[1], off[2]);
+        binding.root.updateMatrixWorld(true);
+    };
+    const applyLegacyBodyRtc = (binding, layerName) => {
+        const off = rtcOffsetForLayer(layerName);
+        if (off[0] === 0 && off[1] === 0 && off[2] === 0) return;
+        if (binding?.root?.matrixAutoUpdate === false && binding.root.matrix?.elements) {
+            binding.root.matrix.elements[12] += off[0];
+            binding.root.matrix.elements[13] += off[1];
+            binding.root.matrix.elements[14] += off[2];
+            binding.root.updateMatrixWorld(true);
+        } else if (binding?.root?.position) {
+            binding.root.position.x += off[0];
+            binding.root.position.y += off[1];
+            binding.root.position.z += off[2];
+            binding.root.updateMatrixWorld(true);
+        }
+    };
     const layerGroups = new Map(), containers = new Map(), pieces = new Map();
     let collecting = null;
     const own = (resource) => { owned.add(resource); collecting?.push(resource); return resource; };
     const decoded = new Map(), textures = new Map(), pbrMaterials = new Map(), notDrawn = [];
-    // imageTextures: layer\0image -> the textures drawn from a dynamic image; anchors: key(ref) -> { group, target } of an
-    // attached entity; billboards: key(ref) -> { object, ref }; viewer: the world matrix of the camera last drawn with.
-    // sources: layer\0kind\0key -> the Scene asset a cached texture, pbr material or decoded image was made from.
     const imageTextures = new Map(), anchors = new Map(), billboards = new Map(), sources = new Map();
     let viewer = null;
+    root.userData.layerGroups = layerGroups;
+
+    const updateImagesReady = () => {
+        const pending = [...textures.values()].filter(Boolean).map((texture) => texture.userData.pending).filter(Boolean);
+        root.userData.imagesReady = pending.length ? Promise.all(pending).then(() => undefined) : null;
+    };
+
+    const recordNotDrawn = (entry) => {
+        if (!notDrawn.some((e) => e.layer === entry.layer && e.id === entry.id && e.key === entry.key && e.reason === entry.reason)) {
+            notDrawn.push(entry);
+        }
+    };
+    const unavailableAvatarCap = (capKeys) => {
+        const avatarCaps = adapter.getCapabilities?.()?.features?.avatars;
+        if (!avatarCaps) return null;
+        for (const capKey of capKeys) {
+            if (avatarCaps[capKey]?.status === "unavailable") {
+                return { capKey, reason: avatarCaps[capKey].reason || `avatar capability ${capKey} is unavailable` };
+            }
+        }
+        return null;
+    };
+
+    /** Synchronizes the winning active sky/environment and navigation headlight in place without rebuilding layers. */
+    const syncEnvironment = () => {
+        const resolvedEnv = resolveActiveEnvironment(scene);
+        activeEnvLayer = resolvedEnv?.layer ?? null;
+        const env = resolvedEnv?.environment ?? null;
+        if (env?.background?.skyColor) {
+            envBackground = new THREE.Color().fromArray(env.background.skyColor);
+            root.background = envBackground;
+        } else {
+            if (root.background === envBackground) root.background = null;
+            envBackground = null;
+        }
+        if (envAmbient) {
+            envAmbient.removeFromParent();
+            envAmbient = null;
+        }
+        if (env?.color) {
+            envAmbient = new THREE.AmbientLight(new THREE.Color().fromArray(env.color), env.intensity ?? 1);
+            envAmbient.name = "scene-active-environment-ambient";
+            root.add(envAmbient);
+        }
+        root.userData.activeEnvironmentLayer = activeEnvLayer;
+
+        const resolvedNav = resolveActiveNavigation(scene);
+        root.userData.activeNavigationLayer = resolvedNav?.layer ?? null;
+        if (camera) {
+            const wantHeadlight = Boolean(resolvedNav?.navigation?.headlight);
+            if (wantHeadlight && !headlightRig) {
+                const headlight = new THREE.DirectionalLight(0xffffff, 1);
+                headlight.target.position.set(0, 0, -1);
+                headlightRig = { light: headlight, target: headlight.target };
+                camera.add(headlight, headlight.target);
+                if (camera.parent !== root) root.add(camera);
+            } else if (!wantHeadlight && headlightRig) {
+                headlightRig.light.removeFromParent();
+                headlightRig.target.removeFromParent();
+                headlightRig = null;
+            }
+        }
+    };
+
     const dispose = () => {
         if (disposed) return false;
         disposed = true;
@@ -96,6 +207,7 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         for (const pending of decoded.values()) pending.then((bitmap) => bitmap?.close?.(), () => {});
         owned.clear(); objects.clear(); dynamic.clear(); decoded.clear(); textures.clear(); pbrMaterials.clear();
         layerGroups.clear(); containers.clear(); pieces.clear(); imageTextures.clear(); anchors.clear(); billboards.clear();
+        sources.clear();
         if (failures.length) throw new AggregateError(failures, "X3D scene disposal failed");
         return true;
     };
@@ -107,72 +219,248 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         return object;
     };
     /**
-     * A body for a skinned entity, posed with its latest pose. It sits under the view's root: the pose's rootMatrix
-     * places it in the world, so neither the entity's transform nor its layer's placement applies (contract section 12).
+     * Builds a skinned or splat avatar entity under the view's root: `pose.rootMatrix` places it in the world,
+     * and non-fatal capability or validation refusals record in `notDrawn` without stopping the frame (section 18.7).
      */
     const buildBody = (ref) => {
-        const entity = scene.get(ref), asset = scene.asset(ref.layer, "bodies", entity.components.skin.body);
+        const entity = scene.get(ref);
+        if (entity.components?.splat) {
+            const splatComp = entity.components.splat, splatKey = splatComp.asset;
+            const denied = unavailableAvatarCap(["articulatedSplat"]);
+            if (denied) {
+                recordNotDrawn({ layer: ref.layer, id: ref.id, key: splatKey, reason: denied.reason });
+                return;
+            }
+            try {
+                const splatAsset = scene.asset(ref.layer, "splats", splatKey);
+                const skeletonKey = splatAsset.binding.mode === "joint-weights" ? splatAsset.binding.skeleton : null;
+                const cageKey = splatAsset.binding.mode === "cage-deform" ? splatAsset.binding.cageGeometry : null;
+                const skeletonAsset = skeletonKey ? scene.asset(ref.layer, "skeletons", skeletonKey) : null;
+                const cageGeometryAsset = cageKey ? scene.asset(ref.layer, "geometries", cageKey) : null;
+                const binding = bindSplatAvatar(THREE, { splatAsset, skeletonAsset, cageGeometryAsset });
+                binding.root.userData.ref = Object.freeze({ layer: ref.layer, id: ref.id });
+                binding.root.visible = entity.visible !== false;
+                setSplatAvatarPose(binding, { splatAsset, splatComponent: splatComp, skeletonAsset, cageGeometryAsset });
+                applySplatRtc(binding, ref.layer);
+                bodies.set(key(ref), { ref, kind: "splat", splatKey, skeletonKey, cageKey, asset: splatAsset, binding, freed: false });
+                root.add(binding.root);
+            } catch (error) {
+                recordNotDrawn({ layer: ref.layer, id: ref.id, key: splatKey, reason: error?.message ?? String(error) });
+            }
+            return;
+        }
+        const skin = entity.components.skin;
+        if (!Object.hasOwn(skin, "body")) {
+            const reqCaps = ["skinnedMesh"];
+            if (skin.meshes.length > 1 || skin.meshes.some((m) => m.hiding)) reqCaps.push("multiMeshSkeleton");
+            if (skin.representation === "procedural-mesh") reqCaps.push("proceduralGeometry");
+            const denied = unavailableAvatarCap(reqCaps);
+            if (denied) {
+                recordNotDrawn({ layer: ref.layer, id: ref.id, key: skin.skeleton, reason: denied.reason });
+                return;
+            }
+            try {
+                const skeletonAsset = scene.asset(ref.layer, "skeletons", skin.skeleton);
+                const binding = bindModularSkin(THREE, {
+                    skin,
+                    skeletonAsset,
+                    getGeometry: (gKey) => scene.asset(ref.layer, "geometries", gKey),
+                    getMaterial: (mKey) => scene.asset(ref.layer, "materials", mKey),
+                    resolveTexture: (tKey, srgb) => textureFor(ref.layer, tKey, srgb),
+                });
+                binding.root.userData.ref = Object.freeze({ layer: ref.layer, id: ref.id });
+                binding.root.visible = entity.visible !== false;
+                setModularSkinPose(THREE, binding, shiftPoseByRtc(ref.layer, skin.pose));
+                bodies.set(key(ref), {
+                    ref,
+                    kind: "modular-skin",
+                    skeletonKey: skin.skeleton,
+                    slotSignature: slotSignatureOf(skin),
+                    binding,
+                    freed: false,
+                });
+                root.add(binding.root);
+            } catch (error) {
+                recordNotDrawn({ layer: ref.layer, id: ref.id, key: skin.skeleton, reason: error?.message ?? String(error) });
+            }
+            return;
+        }
+        const bodyKey = skin.body;
+        const denied = unavailableAvatarCap(["skinnedMesh"]);
+        if (denied) {
+            recordNotDrawn({ layer: ref.layer, id: ref.id, key: bodyKey, reason: denied.reason });
+            return;
+        }
+        const asset = scene.asset(ref.layer, "bodies", bodyKey);
         const binding = adapter.bindSkin(asset);
         if (!binding?.supported || !binding.root) {
-            notDrawn.push({ layer: ref.layer, key: entity.components.skin.body, reason: `no body: ${binding?.reason ?? "the adapter built none"}` });
+            recordNotDrawn({ layer: ref.layer, id: ref.id, key: bodyKey, reason: `no body: ${binding?.reason ?? "the adapter built none"}` });
             return;
         }
         binding.root.userData.ref = Object.freeze({ layer: ref.layer, id: ref.id });
-        bodies.set(key(ref), { ref, asset, binding, freed: false });
+        binding.root.visible = entity.visible !== false;
+        bodies.set(key(ref), { ref, kind: "legacy-skin", bodyKey, asset, binding, freed: false });
         root.add(binding.root);
         adapter.setSkinPose(binding, entity.components.skin.pose);
+        applyLegacyBodyRtc(binding, ref.layer);
+    };
+    const updateSplatInPlace = (body) => {
+        const splatComp = scene.get(body.ref).components?.splat;
+        if (!splatComp) return;
+        const splatAsset = scene.asset(body.ref.layer, "splats", body.splatKey);
+        const skeletonAsset = body.skeletonKey ? scene.asset(body.ref.layer, "skeletons", body.skeletonKey) : null;
+        const cageGeometryAsset = body.cageKey ? scene.asset(body.ref.layer, "geometries", body.cageKey) : null;
+        setSplatAvatarPose(body.binding, { splatAsset, splatComponent: splatComp, skeletonAsset, cageGeometryAsset });
+        applySplatRtc(body.binding, body.ref.layer);
     };
     /** The latest pose of a drawn body. */
     const setPose = (ref) => {
         const body = bodies.get(key(ref));
         if (!body) return;
+        if (body.kind === "splat") {
+            try { updateSplatInPlace(body); }
+            catch (error) { freeBody(body); recordNotDrawn({ layer: ref.layer, id: ref.id, key: body.splatKey, reason: error?.message ?? String(error) }); }
+            return;
+        }
+        if (body.kind === "modular-skin") {
+            try { setModularSkinPose(THREE, body.binding, shiftPoseByRtc(ref.layer, scene.get(ref).components.skin.pose)); }
+            catch (error) { freeBody(body); recordNotDrawn({ layer: ref.layer, id: ref.id, key: body.skeletonKey, reason: error?.message ?? String(error) }); }
+            return;
+        }
         adapter.setSkinPose(body.binding, scene.get(ref).components.skin.pose);
+        applyLegacyBodyRtc(body.binding, ref.layer);
+    };
+    const setTriangleMask = (ref) => {
+        const body = bodies.get(key(ref));
+        if (body?.kind === "modular-skin") applyModularTriangleMasks(THREE, body.binding, scene.get(ref).components.skin);
+    };
+    const setSplatMask = (ref) => {
+        const body = bodies.get(key(ref));
+        if (body?.kind === "splat") updateSplatInPlace(body);
+    };
+    const setSkinBind = (skeletonRefKey) => {
+        const [layer, skeletonKey] = skeletonRefKey.split("\u0000");
+        let skeletonAsset;
+        try { skeletonAsset = scene.asset(layer, "skeletons", skeletonKey); } catch { return; }
+        for (const body of bodies.values()) {
+            if (body.ref.layer !== layer || body.skeletonKey !== skeletonKey) continue;
+            if (body.kind === "modular-skin") {
+                applyModularSkinBind(body.binding, skeletonAsset);
+                setModularSkinPose(THREE, body.binding, shiftPoseByRtc(body.ref.layer, scene.get(body.ref).components.skin.pose));
+            } else if (body.kind === "splat") {
+                updateSplatInPlace(body);
+            }
+        }
     };
     /** Frees a body once; the adapter may already have retired it (a rebuild retires every skin it holds). */
     const freeBody = (body) => {
         if (body.freed) return;
         body.freed = true;
         bodies.delete(key(body.ref));
-        adapter.disposeSkin(body.binding);
+        if (body.kind === "legacy-skin") adapter.disposeSkin(body.binding);
+        else body.binding.dispose();
+    };
+    const canKeepBody = (body, entity) => {
+        if (body.kind === "splat") {
+            const splat = entity.components?.splat;
+            return !!splat && splat.asset === body.splatKey && scene.asset(body.ref.layer, "splats", splat.asset) === body.asset;
+        }
+        const skin = entity.components?.skin;
+        if (!skin) return false;
+        if (body.kind === "legacy-skin") {
+            return Object.hasOwn(skin, "body") && skin.body === body.bodyKey && scene.asset(body.ref.layer, "bodies", skin.body) === body.asset;
+        }
+        return !Object.hasOwn(skin, "body") && skin.skeleton === body.skeletonKey && slotSignatureOf(skin) === body.slotSignature;
+    };
+    const syncExistingBody = (body) => {
+        const entity = scene.get(body.ref);
+        body.binding.root.visible = entity.visible !== false;
+        if (body.kind === "splat") {
+            updateSplatInPlace(body);
+            return;
+        }
+        if (body.kind === "modular-skin") {
+            const skin = entity.components.skin;
+            const skeletonAsset = scene.asset(body.ref.layer, "skeletons", body.skeletonKey);
+            applyModularSkinBind(body.binding, skeletonAsset);
+            for (const [geomName, entries] of body.binding.dynamicGeometries) {
+                const g = scene.asset(body.ref.layer, "geometries", geomName);
+                const attrs = new Set(["POSITION"]);
+                if (g.attributes.NORMAL) attrs.add("NORMAL");
+                if (g.morphWeights) attrs.add("MORPH_WEIGHTS");
+                applyModularGeometryUpdate(THREE, entries, g, attrs);
+            }
+            applyModularTriangleMasks(THREE, body.binding, skin);
+            setModularSkinPose(THREE, body.binding, skin.pose);
+            return;
+        }
+        setPose(body.ref);
     };
     /**
-     * The bodies of the shown mover layers, made current: a body whose entity is gone, hidden or names another body is
-     * freed; a new one is built; one whose entity and body stay is kept and posed. False when the world changed.
+     * Reconciles visible layers and mover bodies in place:
+     * - Drops hidden or removed layer subgroups and disposes their GPU resources once.
+     * - Builds newly shown or added layer subgroups in stack order without touching sibling layers or skins.
+     * - Updates active environment/sky and navigation headlight in place (or requests rebuild only if an adapter
+     *   explicitly declares `inPlaceEnvironmentSwap` limited/unavailable).
      */
     const reconcile = () => {
-        const world = shown().filter((name) => !isMoverLayer(name)), fixed = world.filter((name) => !isLoose(name));
+        const world = shown().filter((name) => !isMoverLayer(name));
+        const fixed = world.filter((name) => !isManagedInPlace(name));
         if (fixed.length !== worldHeaders.length || fixed.some((name, i) => scene.layer(name) !== worldHeaders[i])) return false;
+
+        const nextEnvLayer = resolveActiveEnvironment(scene)?.layer ?? null;
+        if (nextEnvLayer !== activeEnvLayer) {
+            const swapStatus = adapter.getCapabilities?.()?.features?.layers?.inPlaceEnvironmentSwap?.status ?? "supported";
+            if (swapStatus === "limited" || swapStatus === "unavailable") return false;
+        }
+
         fresh = new Set();
         for (const [name, header] of [...looseHeaders]) if (!world.includes(name) || scene.layer(name) !== header) dropLayer(name);
         for (const name of world) {
-            if (!isLoose(name) || looseHeaders.has(name)) continue;
+            if (!isManagedInPlace(name) || looseHeaders.has(name)) continue;
             for (const body of [...bodies.values()]) if (body.ref.layer === name) freeBody(body);
             buildLayer(name); layers.push(name); looseHeaders.set(name, scene.layer(name)); fresh.add(name);
         }
         const wanted = new Map();
-        for (const name of shownMovers()) for (const ref of scene.find({ component: "skin", layer: name })) wanted.set(key(ref), ref);
+        for (const name of shownMovers()) {
+            for (const ref of scene.find({ component: "skin", layer: name })) wanted.set(key(ref), ref);
+            for (const ref of scene.find({ component: "splat", layer: name })) wanted.set(key(ref), ref);
+        }
         for (const body of [...bodies.values()]) {
             if (layers.includes(body.ref.layer)) continue;
-            const ref = wanted.get(key(body.ref));
-            const keep = !!ref && scene.asset(ref.layer, "bodies", scene.get(ref).components.skin.body) === body.asset;
+            const ref = wanted.get(key(body.ref)), entity = ref && scene.get(ref);
+            const keep = !!entity && canKeepBody(body, entity);
             if (!keep) freeBody(body);
         }
         for (const ref of wanted.values()) {
-            if (bodies.has(key(ref))) setPose(ref);
+            if (bodies.has(key(ref))) syncExistingBody(bodies.get(key(ref)));
             else buildBody(ref);
         }
+        syncEnvironment();
         return true;
     };
     const place = (object, { translation, rotation, scale }) => {
         object.position.fromArray(translation); object.quaternion.fromArray(rotation); object.scale.fromArray(scale);
     };
-    const materialFor = (description, doubleSide = false) => {
+    const materialFor = (description, doubleSide = false, layer = null, { vertexColors = false } = {}) => {
         if (description.model !== "classic") throw new Error(`${description.model} materials are not drawn by this view yet`);
-        // Classic X3D Material uses diffuse/emissive and defaults to no specular.
-        // Values are retained as linear RGB; raster/color parity is a separate check.
-        const material = own(new THREE.MeshPhongMaterial({ color: new THREE.Color().fromArray(description.diffuseColor),
-            emissive: new THREE.Color().fromArray(description.emissiveColor), specular: new THREE.Color().fromArray(description.specularColor),
-            shininess: description.shininess * 128, side: doubleSide || description.doubleSided ? THREE.DoubleSide : THREE.FrontSide }));
+        const transparency = description.transparency ?? 0;
+        const opacity = Math.max(0, Math.min(1, 1 - transparency));
+        const material = own(new THREE.MeshPhongMaterial({
+            color: new THREE.Color().fromArray(description.diffuseColor),
+            emissive: new THREE.Color().fromArray(description.emissiveColor),
+            specular: new THREE.Color().fromArray(description.specularColor),
+            shininess: description.shininess * 128,
+            opacity,
+            transparent: transparency > 0,
+            depthWrite: transparency <= 0,
+            vertexColors,
+            side: doubleSide || description.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
+        }));
+        if (layer && description.baseColorTexture) {
+            const tex = textureFor(layer, description.baseColorTexture.texture, true);
+            if (tex) material.map = tex;
+        }
         material.userData.x3dAmbientIntensity = description.ambientIntensity;
         material.onBeforeCompile = (shader) => {
             shader.uniforms.x3dAmbientIntensity = { value: description.ambientIntensity };
@@ -236,27 +524,41 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
                 geometry.setAttribute("position", new THREE.Float32BufferAttribute(g.attributes.POSITION, 3));
                 const count = g.attributes.POSITION.length / 3;
                 if (NORMAL) geometry.setAttribute("normal", new THREE.Float32BufferAttribute(NORMAL, 3));
-                // TEXCOORD_0 is kept as the Scene holds it (top left is [0, 0]); a pick reads it back unchanged.
                 if (TEXCOORD_0) { geometry.setAttribute("uv", new THREE.Float32BufferAttribute(TEXCOORD_0, 2)); geometry.userData.texcoord = true; }
                 if (COLOR_0) geometry.setAttribute("color", new THREE.Float32BufferAttribute(COLOR_0, COLOR_0.length / count));
                 const indices = g.mode === 5 || g.mode === 6 ? fanOrStrip(g.indices, count, g.mode) : g.indices;
                 if (indices) geometry.setIndex(Array.from(indices));
                 if (!NORMAL && g.mode >= 4) geometry.computeVertexNormals();
                 geometry.computeBoundingBox(); geometry.computeBoundingSphere();
-                if (g.dynamic) { const list = dynamic.get(`${layer}\u0000${geometryKey}`) ?? []; list.push(geometry); dynamic.set(`${layer}\u0000${geometryKey}`, list); }
                 const drawn = material.model === "pbr" ? pbrMaterial(materialKey, material, layer, { vertexColors: !!COLOR_0, flat: !NORMAL })
-                    : material.model === "unlit" ? unlitMaterial(materialKey, material, layer, { vertexColors: !!COLOR_0 }) : materialFor(material);
-                if (g.mode >= 4) return new THREE.Mesh(geometry, drawn);
-                // Points and lines take the material's colour and base colour map, as glTF viewers draw them.
-                const basic = own(g.mode === 0 ? new THREE.PointsMaterial({ size: 1, sizeAttenuation: false }) : new THREE.LineBasicMaterial());
-                basic.color.copy(drawn.color); basic.map = drawn.map ?? null; basic.vertexColors = !!COLOR_0;
-                return new (g.mode === 0 ? THREE.Points : g.mode === 1 ? THREE.LineSegments : g.mode === 2 ? THREE.LineLoop : THREE.Line)(geometry, basic);
+                    : material.model === "unlit" ? unlitMaterial(materialKey, material, layer, { vertexColors: !!COLOR_0 }) : materialFor(material, false, layer, { vertexColors: !!COLOR_0 });
+                let mesh;
+                if (g.mode >= 4) {
+                    mesh = new THREE.Mesh(geometry, drawn);
+                } else {
+                    const basic = own(g.mode === 0 ? new THREE.PointsMaterial({ size: 2, sizeAttenuation: false }) : new THREE.LineBasicMaterial());
+                    basic.color.copy(drawn.color); basic.map = drawn.map ?? null; basic.vertexColors = !!COLOR_0;
+                    mesh = new (g.mode === 0 ? THREE.Points : g.mode === 1 ? THREE.LineSegments : g.mode === 2 ? THREE.LineLoop : THREE.Line)(geometry, basic);
+                }
+                if (Array.isArray(g.morphTargets) && g.morphTargets.length > 0) {
+                    geometry.morphTargetsRelative = true;
+                    geometry.morphAttributes.position = g.morphTargets.map((mt) => new THREE.Float32BufferAttribute(Float32Array.from(mt.POSITION), 3));
+                    if (g.morphTargets.some((mt) => mt.NORMAL)) {
+                        geometry.morphAttributes.normal = g.morphTargets.map((mt) => new THREE.Float32BufferAttribute(mt.NORMAL ? Float32Array.from(mt.NORMAL) : new Float32Array(g.attributes.POSITION.length), 3));
+                    }
+                    if (typeof mesh.updateMorphTargets === "function") {
+                        mesh.updateMorphTargets();
+                        g.morphTargets.forEach((mt, idx) => { mesh.morphTargetDictionary[mt.name] = idx; mesh.morphTargetInfluences[idx] = g.morphWeights?.[idx] ?? 0; });
+                    }
+                }
+                if (g.dynamic) { const list = dynamic.get(`${layer}\u0000${geometryKey}`) ?? []; list.push({ geometry, mesh }); dynamic.set(`${layer}\u0000${geometryKey}`, list); }
+                return mesh;
             }
             default: throw new Error(`${geometryKey}: geometry type ${g.type} is not drawn`);
         }
         const geometry = own(adapter.createGeometry(description));
         return adapter.createMesh(geometry, material.model === "pbr" ? pbrMaterial(materialKey, material, layer, {})
-            : material.model === "unlit" ? unlitMaterial(materialKey, material, layer) : materialFor(material));
+            : material.model === "unlit" ? unlitMaterial(materialKey, material, layer) : materialFor(material, false, layer));
     };
     /** Triangle-strip (5) and triangle-fan (6) indices as a triangle list. */
     const fanOrStrip = (indices, count, mode) => {
@@ -291,7 +593,6 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         const image = scene.asset(layer, "images", description.image);
         sources.set(`${layer}\u0000textures\u0000${textureKey}`, description);
         if (image.dynamic) {
-            // A dynamic image (section 15.6): its RGBA rows as they are, linear filtering, clamped, no smaller copies.
             const texture = own(new THREE.DataTexture(image.pixels, image.width, image.height, THREE.RGBAFormat, THREE.UnsignedByteType));
             texture.flipY = false; texture.generateMipmaps = false;
             texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -301,6 +602,39 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
             const imageId = `${layer}\u0000${description.image}`;
             if (!imageTextures.has(imageId)) imageTextures.set(imageId, new Set());
             imageTextures.get(imageId).add(texture);
+            textures.set(id, texture);
+            return texture;
+        }
+        if (image.mimeType === "image/ktx2" && Array.isArray(image.mipLevels) && image.mipLevels.length > 0) {
+            sources.set(`${layer}\u0000images\u0000${description.image}`, image);
+            const mips = image.mipLevels.map((m) => ({
+                data: m.bytes instanceof Uint8Array ? m.bytes : new Uint8Array(m.bytes),
+                width: m.width,
+                height: m.height,
+            }));
+            const { magFilter, minFilter, wrapS, wrapT } = description.sampler ?? {};
+            const fmt = image.transcodedFormat ?? "rgba8-unorm";
+            let texture;
+            if (fmt === "rgba8-unorm") {
+                texture = own(new THREE.DataTexture(mips[0].data, image.width, image.height, THREE.RGBAFormat, THREE.UnsignedByteType));
+                if (mips.length > 1) texture.mipmaps = mips;
+                texture.generateMipmaps = false;
+            } else {
+                const gpuFormat = fmt.startsWith("astc-4x4") ? THREE.RGBA_ASTC_4x4_Format
+                    : fmt.startsWith("bc7") ? THREE.RGBA_BPTC_Format
+                    : fmt.startsWith("etc2") ? THREE.RGBA_ETC2_EAC_Format
+                    : THREE.RGBAFormat;
+                texture = own(new THREE.CompressedTexture(mips, image.width, image.height, gpuFormat, THREE.UnsignedByteType));
+                texture.generateMipmaps = false;
+            }
+            texture.flipY = false;
+            texture.colorSpace = (srgb || image.colorSpace === "srgb") ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+            texture.magFilter = THREE[FILTERS[magFilter]] ?? THREE.LinearFilter;
+            texture.minFilter = mips.length > 1 ? (THREE[FILTERS[minFilter]] ?? THREE.LinearMipmapLinearFilter) : THREE.LinearFilter;
+            texture.wrapS = THREE[WRAPS[wrapS]] ?? THREE.RepeatWrapping;
+            texture.wrapT = THREE[WRAPS[wrapT]] ?? THREE.RepeatWrapping;
+            texture.name = textureKey;
+            texture.needsUpdate = true;
             textures.set(id, texture);
             return texture;
         }
@@ -314,7 +648,10 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         texture.wrapT = THREE[WRAPS[wrapT]] ?? THREE.RepeatWrapping;
         texture.name = textureKey;
         texture.userData.pending = decodeImage(layer, description.image).then((bitmap) => {
-            if (disposed) return;
+            if (disposed || !textures.has(id)) {
+                bitmap?.close?.();
+                return;
+            }
             texture.image = bitmap; texture.needsUpdate = true;
         }, () => {});
         textures.set(id, texture);
@@ -335,12 +672,10 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         for (const [slot, property, srgb] of SLOTS) {
             const ref = description[slot];
             if (!ref) continue;
-            if (ref.texCoord !== 0) { notDrawn.push({ layer, key: `${materialKey}/${slot}`, reason: `uses TEXCOORD_${ref.texCoord}; only TEXCOORD_0 is drawn` }); continue; }
+            if ((ref.texCoord ?? 0) !== 0) { notDrawn.push({ layer, key: `${materialKey}/${slot}`, reason: `uses TEXCOORD_${ref.texCoord}; only TEXCOORD_0 is drawn` }); continue; }
             const texture = textureFor(layer, ref.texture, srgb);
             if (texture) material[property] = texture;
         }
-        // The Scene has no tangents, so normal maps use screen-space derivatives; glTF's green channel then points the
-        // other way (Three.js's glTF loader makes the same change when a file has no tangents).
         if (material.normalMap) material.normalScale.set(description.normalTexture.scale ?? 1, -(description.normalTexture.scale ?? 1));
         if (material.aoMap) material.aoMapIntensity = description.occlusionTexture.strength ?? 1;
         material.name = materialKey;
@@ -353,7 +688,6 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         if (!mesh) return null;
         if (mesh.primitives.length === 1) return primitiveMesh(mesh.primitives[0], layer);
         const group = new THREE.Group();
-        // Each primitive's object says which primitive it is, so a pick can answer it (section 14).
         mesh.primitives.forEach((primitive, i) => { const made = primitiveMesh(primitive, layer); made.userData.primitive = i; group.add(made); });
         return group;
     };
@@ -363,16 +697,10 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         if (entity.parent !== null && light.scope !== "global") throw new Error(`${where(entity)}: subtree-scoped lighting is unsupported`);
         const directional = new THREE.DirectionalLight(new THREE.Color().fromArray(light.color), light.intensity);
         place(directional, entity.transform);
-        // The direction is in the entity's frame; an X3D light's frame is its parent's (its rotation is the identity).
         directional.target.position.copy(directional.position).add(new THREE.Vector3().fromArray(light.direction).applyQuaternion(directional.quaternion));
         parent.add(register(directional, entity, layer), directional.target);
         if (light.ambientIntensity) parent.add(new THREE.AmbientLight(new THREE.Color().fromArray(light.color), light.ambientIntensity));
     };
-    /**
-     * A light that sits at its entity's origin and shines down the entity's local direction, inside the entity's own
-     * group (glTF's KHR_lights_punctual: point and spot lights, and any light on a placed node or one with children).
-     * Point and spot lights fall off with the square of distance and stop at `range`, as that extension says.
-     */
     const nodeLight = (entity, into, layer) => {
         const light = entity.components.light, color = new THREE.Color().setRGB(...light.color, THREE.LinearSRGBColorSpace);
         const group = register(new THREE.Group(), entity, layer);
@@ -391,24 +719,43 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         if (shape) group.add(shape);
         return group;
     };
-    /** True when an entity is drawn as far as attaching goes: it exists, its layer is shown, and so is its root's target. */
+    /** True when an entity is drawn as far as attaching goes: it exists, its layer is shown, its ancestors are visible, and so is its root's target. */
     const drawnTarget = (ref, seen = new Set()) => {
         if (seen.has(key(ref)) || !exists(ref) || !scene.layer(ref.layer).visible) return false;
         seen.add(key(ref));
         let entity = scene.get(ref);
-        while (entity.parent !== null) entity = scene.get({ layer: ref.layer, id: entity.parent });
+        if (entity.visible === false) return false;
+        while (entity.parent !== null) {
+            entity = scene.get({ layer: ref.layer, id: entity.parent });
+            if (entity.visible === false) return false;
+        }
         return entity.attach != null ? drawnTarget(entity.attach, seen) : true;
     };
     /** An anchor follows its target's world matrix; it is hidden while the target is gone, hidden or not drawn. */
+    const syncLayerRtcTransform = (parent, layerName, frame = activeRtcFrame) => {
+        const header = scene.layer(layerName);
+        const offset = rtcOffsetForLayer(layerName, frame);
+        const tr = header.placement.translation;
+        parent.position.set(tr[0] + offset[0], tr[1] + offset[1], tr[2] + offset[2]);
+        parent.userData.rtcOffsetEusM = [...offset];
+        parent.updateMatrixWorld(true);
+    };
     const placeAnchor = (anchor) => {
         const matrix = drawnTarget(anchor.target) ? scene.worldMatrix(anchor.target) : null;
         anchor.group.visible = !!matrix;
-        if (matrix) anchor.group.matrix.fromArray(matrix);
+        if (matrix) {
+            const offset = rtcOffsetForLayer(anchor.target.layer);
+            const shifted = [...matrix];
+            shifted[12] += offset[0];
+            shifted[13] += offset[1];
+            shifted[14] += offset[2];
+            anchor.group.matrix.fromArray(shifted);
+        }
         anchor.group.updateMatrixWorld(true);
     };
     /** The object an entity with no parent that is attached to another sits in (section 15.1); null for any other. */
     const anchorFor = (ref, entity) => {
-        if (entity.parent !== null || entity.attach == null || entity.components?.skin) return null;
+        if (entity.parent !== null || entity.attach == null || entity.components?.skin || entity.components?.splat) return null;
         const anchor = { group: new THREE.Group(), target: entity.attach };
         anchor.group.matrixAutoUpdate = false;
         root.add(anchor.group);
@@ -416,10 +763,7 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         placeAnchor(anchor);
         return anchor.group;
     };
-    /**
-     * Turns every billboard to face a viewer (section 15.3): the entity's frame is turned about its axis (in that frame)
-     * so that its +Z points at the viewer, or, with no axis, so that +Z points at the viewer and +Y along the viewer's up.
-     */
+    /** Turns every billboard to face a viewer (section 15.3). */
     const face = (viewerMatrix) => {
         const eye = new THREE.Vector3().setFromMatrixPosition(viewerMatrix), up = new THREE.Vector3(0, 1, 0).transformDirection(viewerMatrix);
         for (const { object, ref } of billboards.values()) {
@@ -440,22 +784,17 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
             object.updateMatrixWorld(true);
         }
     };
-    /**
-     * One entity of a world layer, in its parent's object. `asParent`: others name it as their parent, so it needs an
-     * object of its own and its children sit in its frame.
-     */
     const buildEntity = (ref, asParent = false) => {
         const entity = scene.get(ref), components = entity.components ?? {}, layer = ref.layer;
         const into = (entity.parent !== null && containers.get(key({ layer, id: entity.parent }))) || anchorFor(ref, entity) || layerGroups.get(layer);
         const start = into.children.length, resources = [];
         let container = into;
-        // `built.set` names the object the entity's children sit in; each branch ends the one-pass loop with `continue`.
         const built = { set: (_id, object) => { container = object; } };
         collecting = resources;
         try {
             do {
                 if (components.camera?.arrival && !arrival) arrival = ref;
-                if (components.skin) { buildBody(ref); continue; }
+                if (components.skin || components.splat) { buildBody(ref); continue; }
                 if (DATA_ONLY.some((name) => components[name]) && !components.mesh && !components.text && !components.light && !asParent) continue;
                 if (components.light && (components.light.type !== "directional" || components.mesh || components.text || asParent || !isIdentity(entity.transform))) {
                     built.set(entity.id, nodeLight(entity, into, layer)); continue;
@@ -467,11 +806,13 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
                 place(group, entity.transform); into.add(group); built.set(entity.id, group);
             } while (false);
         } finally { collecting = null; }
+        const added = into.children.slice(start);
+        if (entity.visible === false) for (const obj of added) obj.visible = false;
         containers.set(key(ref), container);
         if (components.billboard && container !== into) billboards.set(key(ref), { object: container, ref });
-        pieces.set(key(ref), { layer, added: into.children.slice(start), resources, own: container !== into });
+        pieces.set(key(ref), { layer, added, resources, own: container !== into });
     };
-    /** Frees one entity of a world layer in place: its body once, its objects, and the resources only it used. */
+    /** Frees one entity of a layer in place: its body once, its objects, and the resources only it used. */
     const freeEntity = (entityKey) => {
         const body = bodies.get(entityKey);
         if (body) freeBody(body);
@@ -484,12 +825,14 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         for (const resource of piece.resources) {
             if (cached.has(resource)) continue;
             owned.delete(resource);
-            for (const list of dynamic.values()) { const at = list.indexOf(resource); if (at >= 0) list.splice(at, 1); }
+            for (const list of dynamic.values()) {
+                for (let at = list.length - 1; at >= 0; at--) if (list[at].geometry === resource) list.splice(at, 1);
+            }
             resource.dispose();
         }
     };
     const exists = (ref) => { try { scene.get(ref); return true; } catch { return false; } };
-    /** Builds an entity added to a shown world layer; a parent built without an object of its own is rebuilt with one. */
+    /** Builds an entity added to a shown layer; a parent built without an object of its own is rebuilt with one. */
     const placeIn = (ref) => {
         const parent = scene.get(ref).parent;
         if (parent !== null) {
@@ -498,81 +841,100 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         }
         buildEntity(ref);
     };
-    /** Frees a loose layer in place: every entity built for it, its bodies and its group. */
+    /** Frees a layer in place: every entity built for it, its bodies, its cached GPU materials/textures/bitmaps, and its group. */
     const dropLayer = (name) => {
         for (const [entityKey, piece] of [...pieces]) if (piece.layer === name) freeEntity(entityKey);
         for (const body of [...bodies.values()]) if (body.ref.layer === name) freeBody(body);
+        const prefix = `${name}\u0000`;
+        for (const cache of [pbrMaterials, textures]) {
+            for (const [cachedKey, resource] of [...cache]) {
+                if (!cachedKey.startsWith(prefix)) continue;
+                cache.delete(cachedKey);
+                if (!resource) continue;
+                if (owned.delete(resource)) resource.dispose();
+            }
+        }
+        for (const [decodedKey, pending] of [...decoded]) {
+            if (!decodedKey.startsWith(prefix)) continue;
+            decoded.delete(decodedKey);
+            pending.then((bitmap) => bitmap?.close?.(), () => {});
+        }
+        for (const [imgKey] of [...imageTextures]) if (imgKey.startsWith(prefix)) imageTextures.delete(imgKey);
+        for (const [srcKey] of [...sources]) if (srcKey.startsWith(prefix)) sources.delete(srcKey);
+        for (const [dynKey] of [...dynamic]) if (dynKey.startsWith(prefix)) dynamic.delete(dynKey);
         const group = layerGroups.get(name);
         if (group && group !== root) group.removeFromParent();
         layerGroups.delete(name); looseHeaders.delete(name);
-        layers.splice(layers.indexOf(name), 1);
+        const idx = layers.indexOf(name);
+        if (idx >= 0) layers.splice(idx, 1);
     };
     const buildLayer = (layer) => {
-        const header = scene.layer(layer), environment = header.environment ?? {};
-        let parent = root;
-        const { translation, rotation, scale } = header.placement;
-        if (translation.some((v) => v !== 0) || rotation[3] !== 1 || scale.some((v) => v !== 1)) {
-            parent = new THREE.Group(); place(parent, header.placement); root.add(parent);
-        }
-        if (environment.background) {
-            if (root.background) throw new Error("Multiple Background bindings are unsupported");
-            root.background = new THREE.Color().fromArray(environment.background.skyColor);
-        }
-        if (environment.color) parent.add(new THREE.AmbientLight(new THREE.Color().fromArray(environment.color), environment.intensity));
+        const header = scene.layer(layer);
+        const parent = new THREE.Group();
+        parent.name = `layer:${layer}`;
+        parent.userData.layer = layer;
+        parent.userData.role = header.role ?? null;
+        place(parent, header.placement);
+        syncLayerRtcTransform(parent, layer);
+        root.add(parent);
         layerGroups.set(layer, parent);
         const refs = scene.find({ layer });
-        // An entity that others name as their parent needs an object of its own, so its children sit in its frame.
         const parents = new Set(refs.map((ref) => scene.get(ref).parent).filter((id) => id !== null));
         for (const ref of refs) buildEntity(ref, parents.has(ref.id));
         return header;
     };
-    let navigation = null, fallback = null;
+
     try {
-        // What the author wrote comes first; layer.defaults holds what the application supplied (contract 11, item 6).
-        for (const layer of layers) {
-            const header = buildLayer(layer);
-            navigation ??= header.navigation ?? header.defaults?.navigation ?? null;
-            fallback ??= header.defaults?.camera ?? null;
-        }
+        for (const layer of layers) buildLayer(layer);
         reconcile();
-        // The camera for the arrival camera entity, else the layer's default camera; the application moves it.
-        // znear and zfar are in the camera entity's own frame (contract 11, item 7): the entity's world scale applies.
-        // A null zfar means no far limit; the view then chooses 1000 (in world units) and records it in lens.farChosen.
-        const lens = arrival ? scene.get(arrival).components.camera : fallback;
+        const resolvedArrival = resolveArrivalCamera(scene);
+        const arrivalRef = resolvedArrival?.ref ?? arrival;
+        const fallback = resolvedArrival?.source === "defaults" ? resolvedArrival.camera : null;
+        const lens = arrivalRef ? scene.get(arrivalRef).components.camera : fallback;
         const pose = new THREE.Matrix4(), position = new THREE.Vector3(), quaternion = new THREE.Quaternion(), scale = new THREE.Vector3(1, 1, 1);
-        if (arrival) pose.fromArray(scene.worldMatrix(arrival)).decompose(position, quaternion, scale);
+        if (arrivalRef) pose.fromArray(scene.worldMatrix(arrivalRef)).decompose(position, quaternion, scale);
         else if (fallback) { position.fromArray(fallback.position); quaternion.fromArray(fallback.rotation ?? [0, 0, 0, 1]); }
         const worldScale = (Math.abs(scale.x) + Math.abs(scale.y) + Math.abs(scale.z)) / 3;
         const farChosen = lens ? lens.zfar == null : true;
         const near = (lens?.znear ?? 0.1) * (lens ? worldScale : 1), far = farChosen ? 1000 : lens.zfar * worldScale;
         camera = adapter.createPerspectiveCamera({ fov: (lens?.yfov ?? Math.PI / 4) * 180 / Math.PI, aspect: 1, near, far });
-        camera.userData.lens = Object.freeze({ near, far, farChosen, worldScale, from: arrival ? "entity" : fallback ? "defaults" : "none" });
-        if (arrival || fallback) { camera.position.copy(position); camera.quaternion.copy(quaternion); }
-        if (navigation?.headlight) {
-            const headlight = new THREE.DirectionalLight(0xffffff, 1);
-            headlight.target.position.set(0, 0, -1); camera.add(headlight, headlight.target); root.add(camera);
-        }
-        // Billboards turn to the camera each draw uses; Three calls this after it has updated the world matrices.
+        camera.userData.lens = Object.freeze({ near, far, farChosen, worldScale, from: arrivalRef ? "entity" : fallback ? "defaults" : "none" });
+        if (arrivalRef || fallback) { camera.position.copy(position); camera.quaternion.copy(quaternion); }
+        syncEnvironment();
         root.onBeforeRender = (_renderer, _scene, drawnWith) => { viewer = drawnWith.matrixWorld.clone(); face(viewer); };
         root.updateMatrixWorld(true);
-        const pending = [...textures.values()].filter(Boolean).map((texture) => texture.userData.pending).filter(Boolean);
-        root.userData.imagesReady = pending.length ? Promise.all(pending).then(() => undefined) : null;
+        updateImagesReady();
         root.userData.notDrawn = notDrawn;
     } catch (error) { try { dispose(); } catch (cleanup) { throw new AggregateError([error, cleanup], "X3D construction and rollback failed"); } throw error; }
 
     const alive = () => { if (disposed) throw new Error("X3D scene disposed"); };
-    const setTransform = (ref) => {
+    const setEntityState = (ref) => {
+        const entity = scene.get(ref);
+        const visible = entity.visible !== false;
+        const body = bodies.get(key(ref));
+        if (body) body.binding.root.visible = visible;
+        const piece = pieces.get(key(ref));
+        if (piece) for (const obj of piece.added) obj.visible = visible;
         const object = objects.get(key(ref));
         if (!object) return;
-        place(object, scene.get(ref).transform); object.updateMatrixWorld(true);
+        place(object, entity.transform);
+        object.visible = visible;
+        object.updateMatrixWorld(true);
     };
-    const setPoints = (geometryKey) => {
-        const [layer, name] = geometryKey.split("\u0000"), points = scene.asset(layer, "geometries", name).attributes.POSITION;
-        for (const geometry of dynamic.get(geometryKey) ?? []) {
-            const attribute = geometry.attributes.position;
-            if (points.length !== attribute.array.length) throw new TypeError("Soft-body vertex count changed");
-            attribute.array.set(points); attribute.needsUpdate = true;
-            geometry.computeVertexNormals(); geometry.computeBoundingBox(); geometry.computeBoundingSphere();
+    const setGeometry = (geometryKey, writtenAttrs) => {
+        const [layer, name] = geometryKey.split("\u0000");
+        let g;
+        try { g = scene.asset(layer, "geometries", name); } catch { return; }
+        const worldEntries = dynamic.get(geometryKey) ?? [];
+        if (worldEntries.length) applyModularGeometryUpdate(THREE, worldEntries, g, writtenAttrs);
+        for (const body of bodies.values()) {
+            if (body.ref.layer !== layer) continue;
+            if (body.kind === "modular-skin") {
+                const entries = body.binding.dynamicGeometries.get(name);
+                if (entries) applyModularGeometryUpdate(THREE, entries, g, writtenAttrs);
+            } else if (body.kind === "splat" && body.cageKey === name) {
+                updateSplatInPlace(body);
+            }
         }
     };
     /** A dynamic image's latest pixels into every texture drawn from it, uploaded at the next draw. */
@@ -601,47 +963,94 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         }
     };
     const follow = () => { for (const anchor of anchors.values()) placeAnchor(anchor); if (viewer) face(viewer); };
+    const applyRtcFrame = (nextRtcFrame = readSceneRtcFrame(scene)) => {
+        alive();
+        activeRtcFrame = nextRtcFrame ?? null;
+        const updatedLayers = new Set();
+        for (const [layerName, parentGroup] of layerGroups.entries()) {
+            syncLayerRtcTransform(parentGroup, layerName, activeRtcFrame);
+            updatedLayers.add(layerName);
+        }
+        for (const body of bodies.values()) {
+            if (body.freed) continue;
+            updatedLayers.add(body.ref.layer);
+            if (body.kind === "splat") applySplatRtc(body.binding, body.ref.layer);
+            else if (exists(body.ref)) setPose(body.ref);
+        }
+        if (camera && activeRtcFrame?.cameraRelActiveOriginEusM) {
+            camera.position.fromArray(activeRtcFrame.cameraRelActiveOriginEusM);
+            if (activeRtcFrame.cameraQuaternion) {
+                camera.quaternion.fromArray(activeRtcFrame.cameraQuaternion);
+            }
+            camera.updateMatrixWorld(true);
+        }
+        root.userData.rtcFrame = activeRtcFrame ? Object.freeze({
+            activeOriginEcefM: activeRtcFrame.activeOriginEcefM ? [...activeRtcFrame.activeOriginEcefM] : null,
+            frameCommitMode: "atomic-single-frame",
+            vertexBuffersRebuilt: 0,
+        }) : null;
+        follow();
+        root.updateMatrixWorld(true);
+        return Object.freeze({
+            frameCommitMode: "atomic-single-frame",
+            vertexBuffersRebuilt: 0,
+            updatedLayers: [...updatedLayers],
+        });
+    };
+    if (activeRtcFrame) applyRtcFrame(activeRtcFrame);
     return {
         scene, root, camera,
-        /**
-         * Applies entity, geometry and pose changes, entities added and removed, and the adding, removing, showing and
-         * hiding of mover layers, in place; false when the world's layer stack changed (or an unknown change came) and
-         * the view must be rebuilt.
-         */
+        applyRtcFrame,
         apply(changes) {
             alive();
             if (changes.some((change) => !IN_PLACE.includes(change.kind))) return false;
             fresh = new Set();
             if (changes.some((change) => change.kind.startsWith("layer-") || MEMBERSHIP.includes(change.kind)) && !reconcile()) return false;
-            const transforms = new Map(), geometries = new Set(), poses = new Map(), touched = new Map(), images = new Set(), removed = [];
+            const shownLayers = new Set(shown());
+            const transforms = new Map(), geometries = new Map(), skinBinds = new Set(), poses = new Map();
+            const triangleMasks = new Map(), splatMasks = new Map(), touched = new Map(), images = new Set(), removed = [];
             for (const change of changes) {
                 if (change.kind === "pose") { poses.set(key(change.ref), change.ref); continue; }
+                if (change.kind === "triangle-mask") { triangleMasks.set(key(change.ref), change.ref); continue; }
+                if (change.kind === "splat-mask") { splatMasks.set(key(change.ref), change.ref); continue; }
+                if (change.kind === "skin-bind") { if (shownLayers.has(change.ref.layer)) skinBinds.add(key(change.ref)); continue; }
+                if (change.kind === "geometry") {
+                    if (shownLayers.has(change.ref.layer)) {
+                        const gKey = key(change.ref), attrs = geometries.get(gKey) ?? new Set();
+                        attrs.add(change.component ?? "POSITION");
+                        geometries.set(gKey, attrs);
+                    }
+                    continue;
+                }
+                if (change.kind === "asset-removed") { removed.push(change); continue; }
+                if (change.kind === "entity" && shownLayers.has(change.ref.layer) && bodies.has(key(change.ref))) {
+                    transforms.set(key(change.ref), change.ref);
+                    continue;
+                }
                 if (!layers.includes(change.ref.layer)) continue;
-                // A loose layer built by this reconcile already holds what the Scene holds.
+                // A layer built by this reconcile already holds what the Scene holds.
                 if (MEMBERSHIP.includes(change.kind)) { if (!fresh.has(change.ref.layer)) touched.set(key(change.ref), change.ref); }
                 else if (change.kind === "entity") transforms.set(key(change.ref), change.ref);
-                else if (change.kind === "geometry") geometries.add(key(change.ref));
                 else if (change.kind === "image") images.add(key(change.ref));
-                else if (change.kind === "asset-removed") removed.push(change);
             }
             for (const change of removed) forgetAsset(change.ref, change.component);
-            // An entity of a world layer added or removed: what was built for it goes, and what the Scene now holds is built.
             for (const [entityKey, ref] of touched) { freeEntity(entityKey); if (exists(ref)) placeIn(ref); }
-            for (const ref of transforms.values()) setTransform(ref);
-            for (const geometryKey of geometries) setPoints(geometryKey);
+            for (const ref of transforms.values()) setEntityState(ref);
+            for (const [geometryKey, writtenAttrs] of geometries) setGeometry(geometryKey, writtenAttrs);
+            for (const skeletonRefKey of skinBinds) setSkinBind(skeletonRefKey);
             for (const ref of poses.values()) setPose(ref);
+            for (const ref of triangleMasks.values()) setTriangleMask(ref);
+            for (const ref of splatMasks.values()) setSplatMask(ref);
             for (const imageId of images) setPixels(imageId);
-            follow();
+            const latestRtc = readSceneRtcFrame(scene);
+            if (latestRtc) applyRtcFrame(latestRtc);
+            else follow();
+            updateImagesReady();
             return true;
         },
-        /**
-         * Re-reads every transform, dynamic geometry and pose, and builds or frees the entities added to or removed from
-         * the shown layers, for a Scene whose change log no longer reaches this view.
-         */
         refresh() {
             alive();
             if (!reconcile()) return false;
-            // An asset removed and added again under the same key, out of reach of the log: the view is rebuilt.
             const current = (source) => { const [layer, kind, name] = source.split("\u0000"); try { return scene.asset(layer, kind, name); } catch { return null; } };
             if ([...sources].some(([source, asset]) => current(source) !== asset)) return false;
             for (const layer of layers) {
@@ -649,11 +1058,22 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
                 for (const [entityKey, piece] of [...pieces]) if (piece.layer === layer && !present.has(entityKey)) freeEntity(entityKey);
                 for (const ref of scene.find({ layer })) if (!pieces.has(key(ref))) placeIn(ref);
             }
-            for (const layer of layers) for (const ref of scene.find({ layer })) setTransform(ref);
-            for (const geometryKey of dynamic.keys()) setPoints(geometryKey);
-            for (const body of bodies.values()) setPose(body.ref);
+            for (const layer of layers) for (const ref of scene.find({ layer })) setEntityState(ref);
+            for (const geometryKey of dynamic.keys()) {
+                const [layer, name] = geometryKey.split("\u0000");
+                let g;
+                try { g = scene.asset(layer, "geometries", name); } catch { continue; }
+                const attrs = new Set(["POSITION"]);
+                if (g.attributes.NORMAL) attrs.add("NORMAL");
+                if (g.morphWeights) attrs.add("MORPH_WEIGHTS");
+                setGeometry(geometryKey, attrs);
+            }
+            for (const body of bodies.values()) syncExistingBody(body);
             for (const imageId of imageTextures.keys()) setPixels(imageId);
-            follow();
+            const latestRtc = readSceneRtcFrame(scene);
+            if (latestRtc) applyRtcFrame(latestRtc);
+            else follow();
+            updateImagesReady();
             return true;
         },
         dispose,

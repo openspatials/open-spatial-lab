@@ -1,8 +1,11 @@
 import { createPresenceController, PRESENCE_TIMING } from "./live-adapter-presence-controller.mjs";
 import { createPeerPresenceReducer, PEER_PRESENCE_TIMING } from "./live-adapter-peer-presence-reducer.mjs";
 import { createRuntimeStreamController } from "./live-adapter-runtime-stream-controller.mjs";
+import { createLivePresenceTransport, PRESENCE_TRANSPORT_MODES } from "./live-adapter-presence-transport.mjs";
 import { DEFAULT_AVATAR_VARIANT } from "./avatar-equipment-layer.js";
 import { resolveEquipmentItems } from "./equipment-view.js";
+
+export { createLivePresenceTransport, PRESENCE_TRANSPORT_MODES };
 
 export function bindLivePresence({
   transport, clientMode, clientId, supported, getBase, getLocationId, getAvatar,

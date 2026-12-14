@@ -1,0 +1,135 @@
+{
+  "schema": "asset-admission/1",
+  "recordId": "gltfcomp-draco-ktx2-hero-world-desktop",
+  "milestone": "m4+gltfcomp",
+  "environment": "production",
+  "deviceTier": "desktop",
+  "tierLimits": {
+    "maxCompressedBytes": 67108864,
+    "maxDecompressedBytes": 268435456,
+    "maxExpansionRatio": 32.0,
+    "maxTriangles": 2000000,
+    "maxVertices": 4000000,
+    "maxTextureDimension_px": 4096,
+    "maxEstimatedVramBytes": 536870912,
+    "decodeTimeout_ms": 5000,
+    "maxMainThreadSubmit_ms": 1.0
+  },
+  "quietDiscoveryContext": {
+    "stage": "engage",
+    "visitorEngaged": true,
+    "worldOrigin": "https://worlds.openspatiallab.org",
+    "admittedPlaceOrigins": [
+      "https://worlds.openspatiallab.org",
+      "https://assets.openspatiallab.org"
+    ],
+    "extensionEntityDeferredUntilSelect": true
+  },
+  "admissionRequest": {
+    "sourceUri": "https://assets.openspatiallab.org/worlds/skyport-concourse-draco-ktx2.glb",
+    "scheme": "https:",
+    "localTestOverride": false,
+    "resolvedIp": "93.184.215.14",
+    "redirectCount": 0,
+    "redirectChain": [
+      "https://assets.openspatiallab.org/worlds/skyport-concourse-draco-ktx2.glb"
+    ],
+    "originRole": "admitted-cdn",
+    "cacheMode": "network-admitted",
+    "casStoreKey": "sha256-DracoKtx2HeroWorld01AbCdEfGhIjKlMnOpQrStUvW.glb",
+    "expectedDigestSRI": "sha256-DracoKtx2HeroWorld01AbCdEfGhIjKlMnOpQrStUvW=",
+    "observedDigestSRI": "sha256-DracoKtx2HeroWorld01AbCdEfGhIjKlMnOpQrStUvW=",
+    "mediaType": "model/gltf-binary",
+    "importerMode": "report"
+  },
+  "payloadMetrics": {
+    "compressedBytes": 6291456,
+    "declaredDecompressedBytes": 50331648,
+    "expansionRatio": 8.0,
+    "totalTriangles": 420000,
+    "totalVertices": 265000,
+    "maxTextureWidth_px": 2048,
+    "maxTextureHeight_px": 2048,
+    "estimatedVramBytes": 67108864,
+    "includeDepth": 0
+  },
+  "gltfCompression": {
+    "extensionsUsed": [
+      "KHR_draco_mesh_compression",
+      "KHR_texture_basisu",
+      "KHR_lights_punctual"
+    ],
+    "extensionsRequired": [
+      "KHR_draco_mesh_compression",
+      "KHR_texture_basisu"
+    ],
+    "decoders": [
+      {
+        "extension": "KHR_draco_mesh_compression",
+        "upstreamProject": "google/draco",
+        "spdxLicense": "Apache-2.0",
+        "localBundlePath": "runtime/scene-core/public/import/gltf/decoders/draco/draco_decoder_gltf.wasm",
+        "binaryDigestSRI": "sha256-DracoWasmDecoder0001AbCdEfGhIjKlMnOpQrStUvW=",
+        "executionContext": "web-worker-wasm",
+        "lazyLoaded": true,
+        "verifyReleaseAccounted": true,
+        "thirdPartyNoticesAccounted": true,
+        "decodeDuration_ms": 18.4,
+        "mainThreadSubmit_ms": 0.35
+      },
+      {
+        "extension": "KHR_texture_basisu",
+        "upstreamProject": "BinomialLLC/basis_universal",
+        "spdxLicense": "Apache-2.0",
+        "localBundlePath": "runtime/scene-core/public/import/gltf/decoders/basisu/msc_basis_transcoder.wasm",
+        "binaryDigestSRI": "sha256-BasisUTranscoder0001AbCdEfGhIjKlMnOpQrStUvW=",
+        "executionContext": "web-worker-wasm",
+        "lazyLoaded": true,
+        "verifyReleaseAccounted": true,
+        "thirdPartyNoticesAccounted": true,
+        "decodeDuration_ms": 14.2,
+        "mainThreadSubmit_ms": 0.42
+      }
+    ],
+    "transcoding": {
+      "active": true,
+      "rendererTarget": "filament-m6",
+      "supportedGpuFormats": [
+        "astc-4x4-srgb",
+        "astc-4x4-linear",
+        "bc7-srgb",
+        "bc7-linear",
+        "rgba8-unorm"
+      ],
+      "selectedFormat": "astc-4x4-srgb"
+    }
+  },
+  "sceneBridge": {
+    "targetSceneSchemaRef": "scene/0",
+    "targetLayerSchemaRef": "scene-layer/0",
+    "optionalAvatarSchemaRef": null,
+    "loadReport": {
+      "translated": {
+        "scene": 1,
+        "node": 48,
+        "mesh": 22,
+        "primitive": 31,
+        "material": 12,
+        "texture": 18,
+        "image": 18,
+        "light": 4,
+        "camera": 2
+      },
+      "kept": [],
+      "skipped": [],
+      "refused": [],
+      "claimed": [],
+      "diagnostics": []
+    }
+  },
+  "decision": {
+    "status": "admitted",
+    "refusalCode": null,
+    "reason": null
+  }
+}

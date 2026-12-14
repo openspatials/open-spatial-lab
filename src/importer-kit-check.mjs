@@ -8,7 +8,7 @@
 // and nothing an extension's own member or the world-level extension member names is fetched.
 // Prints one JSON summary; exits 1 when a check fails or a planted fault is missed.
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { x3dImporter } from "../runtime/scene-core/public/import/x3d/to-scene.mjs";
@@ -48,9 +48,9 @@ const FIXTURE_LIST = [
 const REJECTIONS = [
     { name: "x3d-not-x3d", importer: x3dImporter, source: { text: "{}" }, mode: "strict", expect: /X3D/ },
     { name: "x3d-unsupported-geometry", importer: x3dImporter, source: { text: JSON.stringify({ X3D: { "@version": "4.0", "@profile": "Interactive", Scene: { "-children": [{ Shape: { "-geometry": { ElevationGrid: {} } } }] } } }) }, mode: "strict", expect: /soft-body topology/ },
-    { name: "x3d-report-mode-not-built", importer: x3dImporter, source: { text: read("web/x3d-worlds/anchor-portal-world.x3d.json").toString("utf8") }, mode: "report", expect: /only strict mode/ },
-    { name: "gltf-draco-required", importer: gltfImporter, source: { text: readFileSync(join(FIXTURES, "draco-required.gltf"), "utf8") }, mode: "report", expect: /refused: .*compressed-mesh decoder/, refused: true },
-    { name: "gltf-basisu-required", importer: gltfImporter, source: { text: readFileSync(join(FIXTURES, "basisu-required.gltf"), "utf8") }, mode: "report", expect: /refused: .*compressed-texture decoder/, refused: true },
+    { name: "x3d-script-refused", importer: x3dImporter, source: { text: '<X3D version="4.0" profile="Interactive"><Scene><Script>ecmascript: function initialize(){}</Script></Scene></X3D>' }, mode: "strict", expect: /refused: .*Script/, refused: true },
+    { name: "gltf-draco-required", importer: gltfImporter, source: { text: readFileSync(join(FIXTURES, "draco-required.gltf"), "utf8") }, mode: "report", options: { decoders: false }, expect: /refused: .*compressed-mesh decoder/, refused: true },
+    { name: "gltf-basisu-required", importer: gltfImporter, source: { text: readFileSync(join(FIXTURES, "basisu-required.gltf"), "utf8") }, mode: "report", options: { decoders: false }, expect: /refused: .*compressed-texture decoder/, refused: true },
     { name: "gltf-version-1", importer: gltfImporter, source: { text: readFileSync(join(FIXTURES, "version-1.gltf"), "utf8") }, mode: "report", expect: /not glTF 2/ },
     { name: "gltf-not-json", importer: gltfImporter, source: { bytes: new Uint8Array([1, 2, 3]) }, mode: "report", expect: /does not parse/ },
     { name: "gltf-linked-without-resolve", importer: gltfImporter, source: { text: readFileSync(join(FIXTURES, "linked.gltf"), "utf8") }, mode: "report", expect: /needs the application's resolve; the importer never fetches/ },
@@ -146,15 +146,23 @@ function uncovered(fixture, paths, layer, report) {
 function importsOf(text) {
     return [...text.matchAll(/\b(?:import|export)\s+(?:[^"';]*?\s+from\s*)?["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)].map((m) => m[1] ?? m[2]);
 }
+function collectMjs(root) {
+    const out = [];
+    for (const entry of readdirSync(root)) {
+        const full = join(root, entry);
+        if (statSync(full).isDirectory()) out.push(...collectMjs(full));
+        else if (entry.endsWith(".mjs")) out.push(full);
+    }
+    return out;
+}
 function rendererImports(extraFiles = {}) {
-    const files = [];
-    for (const dir of readdirSync(IMPORT_DIR)) for (const name of readdirSync(join(IMPORT_DIR, dir))) if (name.endsWith(".mjs")) files.push(join(IMPORT_DIR, dir, name));
+    const files = collectMjs(IMPORT_DIR);
     const queue = [...files, ...Object.keys(extraFiles)], seen = new Set(), crossings = [];
     while (queue.length) {
         const file = queue.shift();
         if (seen.has(file)) continue;
         seen.add(file);
-        const text = extraFiles[file] ?? readFileSync(file, "utf8");
+        const text = extraFiles[file] ?? (existsSync(file) ? readFileSync(file, "utf8") : "");
         for (const specifier of importsOf(text)) {
             const target = specifier.startsWith(".") ? resolvePath(dirname(file), specifier) : specifier;
             const rel = target.startsWith("/") ? relative(join(CODE, "runtime", "scene-core", "public"), target) : target;
@@ -263,7 +271,7 @@ const GLOBAL_CHECKS = {
     },
     "rejections": async (list = REJECTIONS) => {
         for (const item of list) {
-            const outcome = await item.importer.import(item.source, { mode: item.mode, options: { name: "world" } }).then((value) => ({ value }), (error) => ({ error }));
+            const outcome = await item.importer.import(item.source, { mode: item.mode, options: { name: "world", ...item.options } }).then((value) => ({ value }), (error) => ({ error }));
             if (!outcome.error) throw new Error(`${item.name}: imported, expected a rejection matching ${item.expect}`);
             if (!item.expect.test(outcome.error.message)) throw new Error(`${item.name}: rejected with "${outcome.error.message}", expected ${item.expect}`);
             if (item.refused && !outcome.error.report?.refused?.length) throw new Error(`${item.name}: the refusal carries no report`);

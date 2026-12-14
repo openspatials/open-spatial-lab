@@ -92,6 +92,33 @@ import {
   capTier,
   defaultHolderBindingStatusOf,
 } from "./trust-tier.mjs";
+import {
+  evaluateLabManifestSession,
+  checkHolderLocalNonProjection,
+  FORBIDDEN_LOCAL_TYPES,
+  FORBIDDEN_LOCAL_PREF_KEYS,
+  OVERDISCLOSED_SENSITIVE_CLAIM_FIELDS,
+} from "#um-lab-evaluator";
+
+export {
+  evaluateLabManifestSession,
+  checkHolderLocalNonProjection,
+  FORBIDDEN_LOCAL_TYPES,
+  FORBIDDEN_LOCAL_PREF_KEYS,
+  OVERDISCLOSED_SENSITIVE_CLAIM_FIELDS,
+};
+
+/** Run full 6-stage v0.6/v0.7 evaluation and return the Stage-5 minimal-projection verdict + trace. */
+export function evaluateMinimalProjectionV07(sessionInput, options = {}) {
+  const result = evaluateLabManifestSession(sessionInput, options);
+  return {
+    ok: result.ok,
+    stage: result.evalTrace.stages[4],
+    evalTrace: result.evalTrace,
+    receipt: result.receipt,
+    reasonCodes: result.reasonCodes,
+  };
+}
 
 // v0.4 vocabulary (pinned to the reference implementation)
 

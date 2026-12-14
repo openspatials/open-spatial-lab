@@ -1,0 +1,224 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "open-spatial-lab meshopt-quantized fixture"
+  },
+  "extensionsUsed": [
+    "EXT_meshopt_compression",
+    "KHR_mesh_quantization",
+    "KHR_texture_basisu"
+  ],
+  "extensionsRequired": [
+    "EXT_meshopt_compression",
+    "KHR_mesh_quantization",
+    "KHR_texture_basisu"
+  ],
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "MeshoptQuantizedProp",
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "QuantizedObelisk",
+      "mesh": 0,
+      "scale": [
+        2.2,
+        2.2,
+        2.2
+      ]
+    }
+  ],
+  "meshes": [
+    {
+      "name": "QuantizedObeliskMesh",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "Etc1sTileMaterial",
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.95,
+          1,
+          0.98,
+          1
+        ],
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicFactor": 0.1,
+        "roughnessFactor": 0.5
+      },
+      "doubleSided": true
+    }
+  ],
+  "textures": [
+    {
+      "sampler": 0,
+      "extensions": {
+        "KHR_texture_basisu": {
+          "source": 0
+        }
+      }
+    }
+  ],
+  "samplers": [
+    {
+      "magFilter": 9729,
+      "minFilter": 9987,
+      "wrapS": 10497,
+      "wrapT": 10497
+    }
+  ],
+  "images": [
+    {
+      "name": "hero-tile-etc1s.ktx2",
+      "mimeType": "image/ktx2",
+      "bufferView": 4
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "byteOffset": 0,
+      "componentType": 5122,
+      "normalized": true,
+      "count": 112,
+      "type": "VEC3",
+      "min": [
+        -11559,
+        0,
+        -11559
+      ],
+      "max": [
+        11559,
+        31956,
+        11559
+      ]
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 0,
+      "componentType": 5120,
+      "normalized": true,
+      "count": 112,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 0,
+      "componentType": 5123,
+      "normalized": true,
+      "count": 112,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "byteOffset": 0,
+      "componentType": 5123,
+      "count": 144,
+      "type": "SCALAR"
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteLength": 896,
+      "byteStride": 8,
+      "extensions": {
+        "EXT_meshopt_compression": {
+          "buffer": 1,
+          "byteOffset": 0,
+          "byteLength": 945,
+          "byteStride": 8,
+          "count": 112,
+          "mode": "ATTRIBUTES",
+          "filter": "NONE"
+        }
+      }
+    },
+    {
+      "buffer": 0,
+      "byteLength": 448,
+      "byteStride": 4,
+      "extensions": {
+        "EXT_meshopt_compression": {
+          "buffer": 1,
+          "byteOffset": 948,
+          "byteLength": 489,
+          "byteStride": 4,
+          "count": 112,
+          "mode": "ATTRIBUTES",
+          "filter": "NONE"
+        }
+      }
+    },
+    {
+      "buffer": 0,
+      "byteLength": 448,
+      "byteStride": 4,
+      "extensions": {
+        "EXT_meshopt_compression": {
+          "buffer": 1,
+          "byteOffset": 1440,
+          "byteLength": 489,
+          "byteStride": 4,
+          "count": 112,
+          "mode": "ATTRIBUTES",
+          "filter": "NONE"
+        }
+      }
+    },
+    {
+      "buffer": 0,
+      "byteLength": 288,
+      "extensions": {
+        "EXT_meshopt_compression": {
+          "buffer": 1,
+          "byteOffset": 1932,
+          "byteLength": 149,
+          "byteStride": 2,
+          "count": 144,
+          "mode": "INDICES",
+          "filter": "NONE"
+        }
+      }
+    },
+    {
+      "buffer": 1,
+      "byteOffset": 2084,
+      "byteLength": 1466
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 2080,
+      "extensions": {
+        "EXT_meshopt_compression": {
+          "fallback": true
+        }
+      }
+    },
+    {
+      "byteLength": 3552,
+      "uri": "data:application/octet-stream;base64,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"
+    }
+  ]
+}

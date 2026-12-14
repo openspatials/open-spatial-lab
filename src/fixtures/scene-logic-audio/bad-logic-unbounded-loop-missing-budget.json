@@ -1,0 +1,70 @@
+{
+  "schema": "scene-logic/1",
+  "graphId": "bad-unbounded-while-and-missing-budget",
+  "sourceFormat": "gltf-khr-interactivity",
+  "ownedLayer": "world",
+  "layerRole": "world",
+  "externalSchemaRefs": [
+    "scene/0",
+    "scene-layers/1"
+  ],
+  "securityPolicy": {
+    "allowEval": true,
+    "allowDynamicCode": false,
+    "allowNetworkIo": false,
+    "allowCrossLayerWrites": false,
+    "allowDomOrEngineHandles": false
+  },
+  "executionBudget": {
+    "maxLoopIterationsPerNode": 5000,
+    "maxEventCascadeDepth": 16,
+    "maxExecutionTimeMs": 25.0,
+    "maxStateBytes": 1024,
+    "maxEmittedWritesPerTick": 64
+  },
+  "variables": [],
+  "sensors": [],
+  "nodes": [
+    {
+      "id": "n-tick",
+      "op": "khr/lifecycle/onTick"
+    },
+    {
+      "id": "n-spin-forever",
+      "op": "khr/flow/whileLoop"
+    },
+    {
+      "id": "n-illegal-script",
+      "op": "x3d/scriptEval"
+    }
+  ],
+  "edges": [
+    {
+      "edgeId": "e1",
+      "kind": "flow",
+      "fromNode": "n-tick",
+      "fromSocket": "out",
+      "toNode": "n-spin-forever",
+      "toSocket": "in"
+    }
+  ],
+  "tickTrace": {
+    "clock": {
+      "frameIndex": 12,
+      "timestamp_s": 0.2,
+      "dt_s": 0.0166667,
+      "paused": false
+    },
+    "consumedInputIntents": [],
+    "evaluationOrder": ["n-tick", "n-spin-forever", "n-illegal-script"],
+    "metrics": {
+      "nodesEvaluated": 9000,
+      "maxLoopIterationsObserved": 5000,
+      "maxCascadeDepthObserved": 90,
+      "executionTimeMs": 22.4,
+      "stateBytesUsed": 512
+    },
+    "emittedSceneWrites": [],
+    "emittedHostIntents": []
+  }
+}

@@ -1,0 +1,585 @@
+{
+  "schema": "scene/0",
+  "layersContract": "scene-layers/1",
+  "description": "M3 headline multi-layer world: X3D base world + placed glTF PBR overlay + world-model meaning layer + application visitors layer, with in-place show/hide/addLayer/removeLayer transitions.",
+  "revision": 4,
+  "layerPolicy": {
+    "environmentResolution": "single-active-explicit-precedence",
+    "navigationResolution": "highest-precedence-authored-then-defaults",
+    "crossLayerAttachPolicy": "strict-target-exists-acyclic-orphan-on-withdraw",
+    "postLoadIncludeAssetOrder": ["images", "textures", "materials", "geometries"]
+  },
+  "layers": [
+    {
+      "name": "world",
+      "kind": "content",
+      "role": "world",
+      "order": 0,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "/x3d-worlds/anchor-portal-world.x3d.json",
+        "format": "x3d-json",
+        "digest": "db7491aaa754aa3e33ef409e3812d6803ecb986b07f9f21cbbbe93405b043441"
+      },
+      "environmentPrecedence": 100,
+      "navigationPrecedence": 100,
+      "exportable": true,
+      "info": {
+        "title": "Anchor Portal World",
+        "notes": ["M3 base X3D layer"]
+      },
+      "navigation": {
+        "modes": ["WALK", "EXAMINE"],
+        "speed": 1.8,
+        "avatarSize": [0.25, 1.6, 0.75],
+        "headlight": true
+      },
+      "environment": {
+        "background": {
+          "skyColor": [0.08, 0.14, 0.24]
+        },
+        "color": [1.0, 1.0, 1.0],
+        "intensity": 0.4,
+        "image": null
+      },
+      "defaults": null,
+      "importer": {
+        "format": "x3d-json",
+        "capabilities": {}
+      },
+      "entities": [
+        {
+          "id": "DEF:Floor",
+          "name": "Floor",
+          "parent": null,
+          "transform": {
+            "translation": [0, -0.05, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "mesh": {
+              "primitives": [
+                {
+                  "geometry": "g-floor",
+                  "material": "m-floor"
+                }
+              ]
+            }
+          },
+          "source": {
+            "path": "$.X3D.Scene.-children[5].Transform",
+            "type": "Transform",
+            "def": "Floor"
+          },
+          "extras": {}
+        },
+        {
+          "id": "DEF:PortalAnchor",
+          "name": "PortalAnchor",
+          "parent": null,
+          "transform": {
+            "translation": [0, 1.2, -2.5],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "link": {
+              "url": ["/w/b/"],
+              "parameter": ["target=_self"],
+              "description": "Portal to Location B",
+              "metadata": {
+                "name": "wow:portal"
+              }
+            },
+            "mesh": {
+              "primitives": [
+                {
+                  "geometry": "g-disc",
+                  "material": "m-floor"
+                }
+              ]
+            }
+          },
+          "source": {
+            "path": "$.X3D.Scene.-children[6].Anchor",
+            "type": "Anchor",
+            "def": "PortalAnchor"
+          },
+          "extras": {}
+        },
+        {
+          "id": "DEF:PortalTrigger",
+          "name": "PortalTrigger",
+          "parent": null,
+          "transform": {
+            "translation": [0, 0, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "sensor": {
+              "type": "proximity",
+              "center": [0, 1.2, -2.5],
+              "size": [2.4, 3.0, 1.2],
+              "enabled": true
+            }
+          },
+          "source": {
+            "path": "$.X3D.Scene.-children[7].ProximitySensor",
+            "type": "ProximitySensor",
+            "def": "PortalTrigger"
+          },
+          "extras": {}
+        },
+        {
+          "id": "DEF:Entry",
+          "name": "Entry",
+          "parent": null,
+          "transform": {
+            "translation": [0, 1.6, 4.5],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "camera": {
+              "type": "perspective",
+              "yfov": 0.9,
+              "znear": 0.1,
+              "zfar": 500,
+              "description": "Entry Viewpoint",
+              "arrival": true
+            }
+          },
+          "source": {
+            "path": "$.X3D.Scene.-children[1].Viewpoint",
+            "type": "Viewpoint",
+            "def": "Entry"
+          },
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "geometries": {
+          "g-floor": {
+            "type": "box",
+            "size": [14, 0.1, 18]
+          },
+          "g-disc": {
+            "type": "cylinder",
+            "radius": 1.1,
+            "height": 0.08
+          }
+        },
+        "materials": {
+          "m-floor": {
+            "model": "classic",
+            "colorSpace": "linear",
+            "diffuseColor": [0.11, 0.32, 0.5],
+            "emissiveColor": [0, 0, 0],
+            "specularColor": [0, 0, 0],
+            "ambientIntensity": 1.0,
+            "shininess": 0.1,
+            "transparency": 0.0,
+            "doubleSided": false
+          }
+        },
+        "textures": {},
+        "images": {}
+      }
+    },
+    {
+      "name": "props-gltf",
+      "kind": "content",
+      "role": "overlay",
+      "order": 100,
+      "visible": true,
+      "placement": {
+        "translation": [2.2, 0.0, -1.4],
+        "rotation": [0, 0.3826834, 0, 0.9238795],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "/assets/worlds/Lantern.glb",
+        "format": "gltf",
+        "digest": "a79458c4b02d695187a952f23a63b8bf278e7bc3d316a3c2a314f2d6974181f1"
+      },
+      "environmentPrecedence": null,
+      "navigationPrecedence": null,
+      "exportable": true,
+      "navigation": null,
+      "environment": null,
+      "defaults": null,
+      "importer": {
+        "format": "gltf",
+        "capabilities": {}
+      },
+      "entities": [
+        {
+          "id": "nodes/0",
+          "name": "LanternRoot",
+          "parent": null,
+          "transform": {
+            "translation": [0, 0, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "mesh": {
+              "primitives": [
+                {
+                  "geometry": "meshes/0/primitives/0",
+                  "material": "materials/0"
+                }
+              ]
+            }
+          },
+          "source": {
+            "path": "nodes/0",
+            "type": "node"
+          },
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {
+          "images/0": {
+            "dynamic": false,
+            "width": 512,
+            "height": 512,
+            "mimeType": "image/png",
+            "byteLength": 38420
+          }
+        },
+        "textures": {
+          "textures/0": {
+            "image": "images/0",
+            "sampler": {
+              "magFilter": 9729,
+              "minFilter": 9987,
+              "wrapS": 10497,
+              "wrapT": 10497
+            }
+          }
+        },
+        "materials": {
+          "materials/0": {
+            "model": "pbr",
+            "colorSpace": "linear",
+            "baseColorFactor": [0.95, 0.88, 0.72, 1.0],
+            "baseColorTexture": {
+              "texture": "textures/0",
+              "texCoord": 0
+            },
+            "metallicFactor": 0.8,
+            "roughnessFactor": 0.35,
+            "emissiveFactor": [0.1, 0.08, 0.02],
+            "doubleSided": false,
+            "alphaMode": "OPAQUE"
+          }
+        },
+        "geometries": {
+          "meshes/0/primitives/0": {
+            "type": "mesh",
+            "dynamic": false,
+            "mode": 4,
+            "attributes": {
+              "POSITION": [-0.2, 0.0, 0.0, 0.2, 0.0, 0.0, 0.0, 0.9, 0.0],
+              "NORMAL": [0, 0, 1, 0, 0, 1, 0, 0, 1],
+              "TEXCOORD_0": [0, 1, 1, 1, 0.5, 0]
+            },
+            "indices": [0, 1, 2]
+          }
+        }
+      }
+    },
+    {
+      "name": "world-meaning",
+      "kind": "meaning",
+      "role": "overlay",
+      "order": 150,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "/worlds/portal-room.meaning.json",
+        "format": "meaning-json"
+      },
+      "environmentPrecedence": null,
+      "navigationPrecedence": null,
+      "exportable": true,
+      "navigation": null,
+      "environment": null,
+      "defaults": null,
+      "entities": [],
+      "entries": [
+        {
+          "target": {
+            "layer": "world",
+            "id": "DEF:Floor"
+          },
+          "meaning": {
+            "walkable": true,
+            "physical": {
+              "friction": 0.8
+            }
+          },
+          "extras": {}
+        },
+        {
+          "target": {
+            "layer": "props-gltf",
+            "id": "nodes/0"
+          },
+          "meaning": {
+            "is": [
+              {
+                "vocabulary": "https://schema.org",
+                "term": "LightSource"
+              }
+            ],
+            "affords": ["inspect"]
+          },
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {},
+        "geometries": {}
+      }
+    },
+    {
+      "name": "visitors",
+      "kind": "content",
+      "role": "application",
+      "order": 200,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "application",
+        "writerId": "app:visitors"
+      },
+      "source": {
+        "uri": null,
+        "format": "application"
+      },
+      "environmentPrecedence": null,
+      "navigationPrecedence": null,
+      "exportable": false,
+      "navigation": null,
+      "environment": null,
+      "defaults": null,
+      "externalSchemaRefs": [
+        "scene-avatar/1",
+        "avatar-outer-mesh/0",
+        "clothing-solver/0"
+      ],
+      "entities": [
+        {
+          "id": "visitor:mira--coat-long",
+          "name": "Mira",
+          "parent": null,
+          "transform": {
+            "translation": [0, 0, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "skin": {
+              "avatarSchemaRef": "scene-avatar/1",
+              "representation": "skinned-mesh",
+              "skeleton": "skel-mira"
+            }
+          },
+          "source": null,
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {},
+        "geometries": {},
+        "skeletons": {
+          "skel-mira": {
+            "avatarSchemaRef": "scene-avatar/1",
+            "roleSet": "vrm-humanoid/1"
+          }
+        }
+      }
+    }
+  ],
+  "resolvedState": {
+    "visibleLayers": ["world", "props-gltf", "world-meaning", "visitors"],
+    "activeEnvironmentLayer": "world",
+    "activeNavigationLayer": "world",
+    "activeArrivalCamera": {
+      "layer": "world",
+      "id": "DEF:Entry"
+    },
+    "orphanedAttachRefs": [],
+    "hotSwapEquivalentFromRevisionZero": true
+  },
+  "lifecycleOps": [
+    {
+      "op": "setLayerVisible",
+      "actor": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host",
+        "ownedLayer": "*"
+      },
+      "layerName": "props-gltf",
+      "visible": false,
+      "expectedChangeKind": "layer-visible",
+      "syncOutcome": "in-place",
+      "activeEnvironmentLayerAfter": "world"
+    },
+    {
+      "op": "setLayerVisible",
+      "actor": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host",
+        "ownedLayer": "*"
+      },
+      "layerName": "props-gltf",
+      "visible": false,
+      "expectedChangeKind": "noop",
+      "syncOutcome": "noop",
+      "activeEnvironmentLayerAfter": "world"
+    },
+    {
+      "op": "setLayerVisible",
+      "actor": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host",
+        "ownedLayer": "*"
+      },
+      "layerName": "props-gltf",
+      "visible": true,
+      "expectedChangeKind": "layer-visible",
+      "syncOutcome": "in-place",
+      "activeEnvironmentLayerAfter": "world"
+    },
+    {
+      "op": "addLayer",
+      "actor": {
+        "writerKind": "diagnostics",
+        "writerId": "diag:inspector",
+        "ownedLayer": "debug"
+      },
+      "layer": {
+        "name": "debug",
+        "kind": "content",
+        "role": "debug",
+        "order": 900,
+        "visible": true,
+        "placement": {
+          "translation": [0, 0, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        },
+        "owner": {
+          "writerKind": "diagnostics",
+          "writerId": "diag:inspector"
+        },
+        "source": {
+          "uri": null,
+          "format": "application"
+        },
+        "environmentPrecedence": null,
+        "navigationPrecedence": null,
+        "exportable": false,
+        "navigation": null,
+        "environment": null,
+        "defaults": null,
+        "entities": [
+          {
+            "id": "debug:portal-trigger-box",
+            "name": "Portal Trigger Wire",
+            "parent": null,
+            "attach": {
+              "layer": "world",
+              "id": "DEF:PortalTrigger"
+            },
+            "transform": {
+              "translation": [0, 1.2, -2.5],
+              "rotation": [0, 0, 0, 1],
+              "scale": [1, 1, 1]
+            },
+            "components": {
+              "mesh": {
+                "primitives": [
+                  {
+                    "geometry": "g-debug-box",
+                    "material": "m-debug-wire"
+                  }
+                ]
+              }
+            },
+            "source": null,
+            "extras": {}
+          }
+        ],
+        "assets": {
+          "images": {},
+          "textures": {},
+          "materials": {
+            "m-debug-wire": {
+              "model": "unlit",
+              "baseColorFactor": [0.2, 0.9, 1.0, 0.5],
+              "doubleSided": true,
+              "alphaMode": "BLEND"
+            }
+          },
+          "geometries": {
+            "g-debug-box": {
+              "type": "box",
+              "size": [2.4, 3.0, 1.2]
+            }
+          }
+        }
+      },
+      "expectedChangeKind": "layer-added",
+      "syncOutcome": "in-place",
+      "activeEnvironmentLayerAfter": "world"
+    },
+    {
+      "op": "removeLayer",
+      "actor": {
+        "writerKind": "diagnostics",
+        "writerId": "diag:inspector",
+        "ownedLayer": "debug"
+      },
+      "layerName": "debug",
+      "expectedChangeKind": "layer-removed",
+      "syncOutcome": "in-place",
+      "activeEnvironmentLayerAfter": "world"
+    }
+  ]
+}

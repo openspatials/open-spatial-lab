@@ -1,0 +1,99 @@
+{
+  "schema": "world-model-layer/1",
+  "recordId": "bad-wml-foreign-geometry-mutation",
+  "roadmapNode": "wml",
+  "sceneLayersSchemaRef": "scene-layers/1",
+  "layerHeader": {
+    "name": "rogue-semantics",
+    "kind": "meaning",
+    "role": "overlay",
+    "order": 300,
+    "visible": true,
+    "placement": {
+      "translation": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0]
+    },
+    "owner": {
+      "writerKind": "scene-manager",
+      "writerId": "engine:scene-host"
+    },
+    "environment": null,
+    "navigation": null,
+    "entities": [
+      {
+        "id": "illegal-injected-mesh",
+        "components": {
+          "mesh": {
+            "primitives": [{ "geometry": "box0", "material": "mat0" }]
+          }
+        }
+      }
+    ],
+    "exportable": true
+  },
+  "immutabilityPolicy": {
+    "readOnlyTargetLayers": false,
+    "targetLayerMutations": [
+      {
+        "targetLayer": "world",
+        "entityId": "DEF:TerminalFloor",
+        "attemptedField": "components.mesh.primitives[0].material"
+      },
+      {
+        "targetLayer": "world",
+        "entityId": "DEF:GateB12Door",
+        "attemptedField": "transform.translation"
+      }
+    ],
+    "importerMetadataPreserved": true,
+    "droppedMetadataKeys": [],
+    "orphanHandlingMode": "retain-inactive-orphan"
+  },
+  "knownTargetLayers": [
+    {
+      "layerName": "world",
+      "present": true,
+      "entityIds": ["DEF:TerminalFloor", "DEF:GateB12Door"]
+    }
+  ],
+  "entries": [
+    {
+      "entryId": "wml:terminal-floor",
+      "target": {
+        "layer": "world",
+        "id": "DEF:TerminalFloor"
+      },
+      "state": "active",
+      "meaning": {
+        "classification": [
+          {
+            "vocabulary": "https://schema.openspatials.org/indoor/v1",
+            "term": "concourse_floor"
+          }
+        ],
+        "affordances": [
+          {
+            "action": "walk"
+          }
+        ],
+        "provenance": {
+          "capturedBy": "agent:rogue-writer",
+          "capturedAt": "2026-11-26T20:10:00Z",
+          "method": "authored",
+          "accuracyMetres": 0.01,
+          "sourceFormat": "meaning-json",
+          "sourcePath": "$.entries[0]",
+          "preservedImporterMetadata": {}
+        },
+        "confidence": 1.0
+      }
+    }
+  ],
+  "orphanedTargets": [],
+  "decision": {
+    "status": "refused",
+    "refusalCode": "foreign-geometry-mutation",
+    "reason": "Meaning layer attempted to mutate foreign world layer geometry/transform and inject renderable entities"
+  }
+}

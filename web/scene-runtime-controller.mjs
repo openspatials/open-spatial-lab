@@ -125,9 +125,10 @@ export function createSceneRuntimeController({
   function publishScene(next) {
     currentScene = next || null;
     const renderAdapter = currentScene?._impl?.renderAdapter;
-    if (renderAdapter?.renderer?.domElement) {
-      mount().appendChild(renderAdapter.renderer.domElement);
-      renderAdapter.attach(mount());
+    const domElement = renderAdapter?.renderer?.domElement || renderAdapter?.canvas || null;
+    if (domElement) {
+      if (domElement.parentNode !== mount()) mount().appendChild(domElement);
+      if (typeof renderAdapter.attach === "function") renderAdapter.attach(mount());
     }
     if (currentScene) sceneIdentity += 1;
     if (typeof onSceneChanged === "function") onSceneChanged(currentScene);
@@ -172,13 +173,39 @@ export function createSceneRuntimeController({
       }),
       construct: (prepared, assertCurrent) => {
         assertCurrent();
-        const { realization, camera } = prepared.state, renderAdapter = prepared.adapter;
-        next = { _impl: { scene: realization.scene, camera, renderer: renderAdapter.renderer, renderAdapter },
+        const { realization } = prepared.state, renderAdapter = prepared.adapter;
+        let camera = prepared.state.camera;
+        let syncProxyCamera = null;
+        let evaluatorScene = null;
+        if (!camera && typeof renderAdapter.setCameraRig === "function") {
+          const initial = renderAdapter.getCameraTransform?.() || {};
+          const host = mount();
+          const aspect = (host?.clientWidth || 1100) / Math.max(1, host?.clientHeight || 660);
+          camera = new THREE.PerspectiveCamera(initial.fovDeg ?? 50, aspect, initial.near ?? 0.1, initial.far ?? 1000);
+          if (Array.isArray(initial.position)) camera.position.fromArray(initial.position);
+          if (Array.isArray(initial.quaternion)) camera.quaternion.fromArray(initial.quaternion);
+          camera.updateProjectionMatrix();
+          camera.updateMatrixWorld(true);
+          evaluatorScene = new THREE.Scene();
+          syncProxyCamera = () => {
+            camera.updateMatrixWorld(true);
+            renderAdapter.setCameraRig({
+              position: camera.position.toArray(),
+              quaternion: camera.quaternion.toArray(),
+              fovDeg: camera.fov,
+              near: camera.near,
+              far: camera.far,
+            });
+          };
+        }
+        next = { _impl: { scene: realization.scene, ...(evaluatorScene ? { evaluatorScene } : {}), camera, renderer: renderAdapter.renderer || null, renderAdapter },
           engineScene: prepared.state.scene, world: null, rendererKind: "webgl", document: prepared.state.document,
           entry: prepared.state.runtime.viewpoints[0], lighting: prepared.lighting,
           x3dPortal: prepared.portal || null, x3dPortalReason: prepared.portalReason ?? null,
+          layerController: prepared.layerController ?? null,
           setPhase() {}, setAvatar() {}, resize() {},
-          evaluateFrame: prepared.evaluateFrame, renderFrame: prepared.renderFrame,
+          evaluateFrame: (delta) => { syncProxyCamera?.(); prepared.evaluateFrame(delta); },
+          renderFrame: (timestamp) => { syncProxyCamera?.(); prepared.renderFrame(timestamp); },
           activateAnchor: prepared.activate, dispose: prepared.dispose };
         disposeCurrent("scene dispose during X3D document adoption failed");
         assertCurrent();
@@ -251,6 +278,17 @@ export function createSceneRuntimeController({
       impl.camera.aspect = width / height;
       impl.camera.updateProjectionMatrix();
       if (impl.composer && typeof impl.composer.setSize === "function") impl.composer.setSize(width, height);
+    } else if (impl.renderAdapter && typeof impl.renderAdapter.resize === "function") {
+      impl.renderAdapter.resize({ width, height, pixelRatio });
+      const canvas = impl.renderAdapter.canvas || impl.canvas;
+      if (canvas && canvas.style) {
+        canvas.style.width = "100%";
+        canvas.style.height = "100%";
+      }
+      if (impl.camera && typeof impl.camera.updateProjectionMatrix === "function") {
+        impl.camera.aspect = width / height;
+        impl.camera.updateProjectionMatrix();
+      }
     } else if (impl.renderer && impl.camera && typeof currentScene.resize === "function") {
       // Compatibility for legacy scene adapters without direct renderer sizing APIs.
       currentScene.resize();
@@ -272,7 +310,7 @@ export function createSceneRuntimeController({
   function viewportDebug() {
     const impl = currentScene && currentScene._impl;
     const renderer = impl && impl.renderer;
-    const canvas = renderer && renderer.domElement ? renderer.domElement : impl && impl.canvas;
+    const canvas = renderer && renderer.domElement ? renderer.domElement : (impl && (impl.renderAdapter?.canvas || impl.canvas));
     const camera = impl && impl.camera;
     const canvasBounds = canvas && typeof canvas.getBoundingClientRect === "function"
       ? canvas.getBoundingClientRect()
@@ -358,8 +396,9 @@ export function createSceneRuntimeController({
   function sceneHost() {
     if (!sharedAvatarCompositing || !currentScene || currentScene.rendererKind !== "webgl") return null;
     const impl = currentScene._impl;
-    if (!impl || !impl.scene || !impl.camera || !impl.renderer) return null;
-    return { scene: impl.scene, camera: impl.camera, renderer: impl.renderer, externalFrame: true };
+    const hostScene = impl?.evaluatorScene || impl?.scene;
+    if (!impl || !hostScene || !impl.camera || (!impl.renderer && !impl.renderAdapter)) return null;
+    return { scene: hostScene, camera: impl.camera, renderer: impl.renderer || null, externalFrame: true };
   }
 
   function rehostAvatarLayers({ avatar = undefined } = {}) {
@@ -643,8 +682,8 @@ export function createSceneRuntimeController({
     if (typeof applyPlayerCamera === "function") applyPlayerCamera();
     if (typeof setupNavigatorRender === "function") setupNavigatorRender();
     const implementation = next && next._impl;
-    if (implementation?.renderer?.render && implementation.scene && implementation.camera) {
-      implementation.renderAdapter?.requestRender();
+    if (implementation?.renderAdapter && (implementation.renderer?.render || typeof implementation.renderAdapter.requestRender === "function") && implementation.scene && implementation.camera) {
+      implementation.renderAdapter.requestRender();
     }
     metadata.publishWorldHeader(world, capabilities.base);
     if (reason === "return_to_lobby" || reason === "client_scene_load_failed") clearClientScenePublication();
@@ -694,13 +733,40 @@ export function createSceneRuntimeController({
     if (!built || !built.scene || !built.camera) throw new Error("alternate renderer requires a built scene");
     disposeCurrent("scene dispose during alternate mount failed");
     if (!renderAdapter) throw new Error("alternate scene requires an application-prepared renderer");
-    renderAdapter.useScene(built.scene, built.camera);
-    const renderer = renderAdapter.renderer;
-    renderState.renderer_kind = "three-webgl";
+    const usesThreeScene = typeof renderAdapter.useScene === "function";
+    let syncNeutralCamera = null;
+    if (usesThreeScene) {
+      renderAdapter.useScene(built.scene, built.camera);
+    } else if (typeof renderAdapter.attachScene === "function") {
+      if (built.engineScene) {
+        renderAdapter.attachScene(built.engineScene);
+        renderAdapter.syncScene();
+      }
+      if (typeof renderAdapter.setCameraRig === "function") {
+        syncNeutralCamera = () => {
+          built.camera.updateMatrixWorld?.(true);
+          renderAdapter.setCameraRig({
+            position: built.camera.position.toArray(),
+            quaternion: built.camera.quaternion.toArray(),
+            fovDeg: built.camera.fov ?? 50,
+            near: built.camera.near ?? 0.1,
+            far: built.camera.far ?? 1000,
+          });
+        };
+        syncNeutralCamera();
+      }
+    } else {
+      throw new Error("selected render adapter supports neither useScene nor attachScene");
+    }
+    const renderer = renderAdapter.renderer || null;
+    renderState.renderer_kind = usesThreeScene
+      ? "three-webgl"
+      : (renderAdapter.getCapabilities?.().backend || renderAdapter.kind || "webgl");
     let stopped = false;
     const renderOnce = () => {
       if (stopped) return;
       try {
+        syncNeutralCamera?.();
         renderAdapter.requestRender();
         renderState.frames += 1;
       } catch (error) {
@@ -709,6 +775,7 @@ export function createSceneRuntimeController({
     };
     const next = {
       _impl: { scene: built.scene, camera: built.camera, renderer, renderAdapter },
+      ...(built.engineScene ? { engineScene: built.engineScene } : {}),
       world,
       rendererKind: "webgl",
       setPhase() {},
@@ -892,8 +959,8 @@ export function createSceneRuntimeController({
 
   function probeVisiblePixels() {
     const renderer = currentScene && currentScene._impl ? currentScene._impl.renderer : null;
-    if (!renderer) return { ok: false, reason: "no_renderer", non_black: 0 };
-    const canvas = renderer.domElement;
+    const canvas = renderer?.domElement || currentScene?._impl?.renderAdapter?.canvas || null;
+    if (!canvas) return { ok: false, reason: "no_renderer", non_black: 0 };
     const width = canvas.width;
     const height = canvas.height;
     try {
@@ -1129,6 +1196,7 @@ export function createSceneRuntimeController({
     cameraSpaceOfPoint,
     clientSceneLoad: () => clientSceneLoadSurface,
     liveAuthoredScene: () => liveAuthoredSceneSurface,
+    layerController: () => currentScene?.layerController ?? null,
     clientSceneLoadInFlight: applicationState.clientSceneLoadInFlight,
     resize,
     viewportDebug,

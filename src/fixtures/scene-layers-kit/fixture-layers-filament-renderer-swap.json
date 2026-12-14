@@ -1,0 +1,388 @@
+{
+  "schema": "scene/0",
+  "layersContract": "scene-layers/1",
+  "description": "4-layer Scene at revision 18 proving Three.js and Filament (m6) renderer capability parity, plain-text reasons on limited capabilities, and revision-0 hot-swap equivalence.",
+  "revision": 18,
+  "layerPolicy": {
+    "environmentResolution": "single-active-explicit-precedence",
+    "navigationResolution": "highest-precedence-authored-then-defaults",
+    "crossLayerAttachPolicy": "strict-target-exists-acyclic-orphan-on-withdraw",
+    "postLoadIncludeAssetOrder": ["images", "textures", "materials", "geometries", "skeletons", "splats"]
+  },
+  "rendererCapabilities": {
+    "three-own-x3d": {
+      "multiLayerStack": {
+        "status": "supported",
+        "level": "ordered content & meaning layers with isolated Three.Group roots",
+        "reason": "Builds one subgroup per content layer in stack order.",
+        "limits": []
+      },
+      "inPlaceLayerToggle": {
+        "status": "supported",
+        "level": "zero-rebuild show/hide/add/remove across all 5 layer roles",
+        "reason": "Toggles or disposes per-layer subgroups without touching sibling layers or skins.",
+        "limits": []
+      },
+      "crossLayerAttach": {
+        "status": "supported",
+        "level": "acyclic world-matrix anchors with orphan withdrawal & rebind",
+        "reason": "Evaluates follow() anchors before billboard facing each frame.",
+        "limits": []
+      },
+      "environmentPrecedence": {
+        "status": "supported",
+        "level": "deterministic single-active skyColor/IBL winner",
+        "reason": "Applies resolveActiveEnvironment(scene) without duplicate-background throws.",
+        "limits": []
+      },
+      "postLoadAddIncluded": {
+        "status": "supported",
+        "level": "in-place textured asset & subtree realization",
+        "reason": "Consumes asset-added and entity-added deltas in place.",
+        "limits": []
+      },
+      "inPlaceEnvironmentSwap": {
+        "status": "supported",
+        "level": "in-place root.background and ambient light swap",
+        "reason": "Swaps background colour and environment light without rebuilding layerGroups.",
+        "limits": []
+      }
+    },
+    "filament-m6": {
+      "multiLayerStack": {
+        "status": "supported",
+        "level": "ordered TransformManager layer roots in Filament Scene",
+        "reason": "Maps each visible content layer to a root entity transform in Filament.",
+        "limits": []
+      },
+      "inPlaceLayerToggle": {
+        "status": "supported",
+        "level": "in-place Scene.addEntities / removeEntities per layer",
+        "reason": "Adds or removes layer entity sets in Filament Scene without touching world buffers.",
+        "limits": []
+      },
+      "crossLayerAttach": {
+        "status": "supported",
+        "level": "world-matrix anchor sync on TransformManager",
+        "reason": "Updates attached root transforms from scene.worldMatrix(target).",
+        "limits": []
+      },
+      "environmentPrecedence": {
+        "status": "supported",
+        "level": "single IndirectLight + Skybox bound from winning layer",
+        "reason": "Binds IndirectLight and Skybox exclusively from resolveActiveEnvironment(scene).",
+        "limits": []
+      },
+      "postLoadAddIncluded": {
+        "status": "supported",
+        "level": "dependency-ordered Texture -> MaterialInstance -> Renderable build",
+        "reason": "Realizes post-load included textures, materials, and meshes in place.",
+        "limits": []
+      },
+      "inPlaceEnvironmentSwap": {
+        "status": "limited",
+        "level": "Skybox/IndirectLight handle replacement re-uploads prefiltered IBL cubemap",
+        "reason": "Replacing an HDR image environment in Filament re-creates IndirectLight KTX2 mipmaps while keeping all layer VertexBuffer and IndexBuffer allocations intact.",
+        "limits": ["IBL cubemap swap incurs one async KTX2 upload"]
+      }
+    }
+  },
+  "layers": [
+    {
+      "name": "world",
+      "kind": "content",
+      "role": "world",
+      "order": 0,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "/x3d-worlds/anchor-portal-world.x3d.json",
+        "format": "x3d-json"
+      },
+      "environmentPrecedence": 100,
+      "navigationPrecedence": 100,
+      "exportable": true,
+      "navigation": {
+        "modes": ["WALK"],
+        "speed": 1.8,
+        "avatarSize": [0.25, 1.6, 0.75],
+        "headlight": true
+      },
+      "environment": {
+        "background": {
+          "skyColor": [0.1, 0.15, 0.25]
+        },
+        "color": [1, 1, 1],
+        "intensity": 0.35,
+        "image": null
+      },
+      "entities": [
+        {
+          "id": "DEF:Floor",
+          "name": "Floor",
+          "parent": null,
+          "transform": {
+            "translation": [0, -0.05, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "mesh": {
+              "primitives": [
+                {
+                  "geometry": "g0",
+                  "material": "m0"
+                }
+              ]
+            }
+          },
+          "source": null,
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {
+          "m0": {
+            "model": "pbr",
+            "colorSpace": "linear",
+            "baseColorFactor": [0.2, 0.35, 0.5, 1.0],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.85,
+            "emissiveFactor": [0, 0, 0],
+            "doubleSided": false,
+            "alphaMode": "OPAQUE"
+          }
+        },
+        "geometries": {
+          "g0": {
+            "type": "box",
+            "size": [14, 0.1, 18]
+          }
+        }
+      }
+    },
+    {
+      "name": "overlay-arch",
+      "kind": "content",
+      "role": "overlay",
+      "order": 100,
+      "visible": false,
+      "placement": {
+        "translation": [0, 0, -4.0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "/assets/worlds/BoomBox.glb",
+        "format": "gltf"
+      },
+      "environmentPrecedence": null,
+      "navigationPrecedence": null,
+      "exportable": true,
+      "navigation": null,
+      "environment": null,
+      "entities": [
+        {
+          "id": "nodes/0",
+          "name": "BoomBox",
+          "parent": null,
+          "transform": {
+            "translation": [0, 0.4, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "mesh": {
+              "primitives": [
+                {
+                  "geometry": "g-boom",
+                  "material": "m-boom"
+                }
+              ]
+            }
+          },
+          "source": null,
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {
+          "m-boom": {
+            "model": "pbr",
+            "colorSpace": "linear",
+            "baseColorFactor": [0.3, 0.3, 0.34, 1.0],
+            "metallicFactor": 0.9,
+            "roughnessFactor": 0.3,
+            "emissiveFactor": [0, 0, 0],
+            "doubleSided": false,
+            "alphaMode": "OPAQUE"
+          }
+        },
+        "geometries": {
+          "g-boom": {
+            "type": "box",
+            "size": [0.5, 0.3, 0.25]
+          }
+        }
+      }
+    },
+    {
+      "name": "visitors",
+      "kind": "content",
+      "role": "application",
+      "order": 200,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "application",
+        "writerId": "app:visitors"
+      },
+      "source": {
+        "uri": null,
+        "format": "application"
+      },
+      "environmentPrecedence": null,
+      "navigationPrecedence": null,
+      "exportable": false,
+      "navigation": null,
+      "environment": null,
+      "externalSchemaRefs": ["scene-avatar/1"],
+      "entities": [
+        {
+          "id": "visitor:splat-avatar-0",
+          "name": "SplatVisitor",
+          "parent": null,
+          "transform": {
+            "translation": [0, 0, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "splat": {
+              "avatarSchemaRef": "scene-avatar/1",
+              "representation": "articulated-splat",
+              "asset": "splat-0"
+            }
+          },
+          "source": null,
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {},
+        "geometries": {},
+        "splats": {
+          "splat-0": {
+            "avatarSchemaRef": "scene-avatar/1",
+            "kernel": "ellipse"
+          }
+        }
+      }
+    },
+    {
+      "name": "extensions",
+      "kind": "content",
+      "role": "extension",
+      "order": 300,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "extension-mount",
+        "writerId": "ext:wow-extension-mount"
+      },
+      "source": {
+        "uri": null,
+        "format": "application"
+      },
+      "environmentPrecedence": null,
+      "navigationPrecedence": null,
+      "exportable": false,
+      "navigation": null,
+      "environment": null,
+      "entities": [
+        {
+          "id": "ue-marker:floor-info#0",
+          "name": "InfoMarker",
+          "parent": null,
+          "attach": {
+            "layer": "world",
+            "id": "DEF:Floor"
+          },
+          "transform": {
+            "translation": [1.0, 1.1, 0.0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "mesh": {
+              "primitives": [
+                {
+                  "geometry": "g-mark",
+                  "material": "m-mark"
+                }
+              ]
+            },
+            "sensor": {
+              "type": "select",
+              "enabled": true
+            }
+          },
+          "source": null,
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {
+          "m-mark": {
+            "model": "unlit",
+            "baseColorFactor": [0.49, 0.88, 0.66, 1.0],
+            "doubleSided": false,
+            "alphaMode": "OPAQUE"
+          }
+        },
+        "geometries": {
+          "g-mark": {
+            "type": "box",
+            "size": [0.25, 0.25, 0.25]
+          }
+        }
+      }
+    }
+  ],
+  "resolvedState": {
+    "visibleLayers": ["world", "visitors", "extensions"],
+    "activeEnvironmentLayer": "world",
+    "activeNavigationLayer": "world",
+    "activeArrivalCamera": null,
+    "orphanedAttachRefs": [],
+    "hotSwapEquivalentFromRevisionZero": true
+  }
+}

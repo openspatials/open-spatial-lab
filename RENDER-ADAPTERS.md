@@ -697,7 +697,7 @@ The Lab's viewer route (`?wow=`) draws its world from the Scene.
   characters stay on the avatar runtime: the page's admit rule does not admit their files, and the load
   report lists them as skipped.
 - `web/wow-extension-mount.mjs`: `readExtensionNodes` reads the extension declarations and the place from the
-  layer's `extras.wow`; extensions mount as before, and nothing is fetched for one before it is selected.
+  layer's `extras.wow`; nothing of an extension enters the Scene or is fetched before its glance is selected.
 - `buildWowScene` (web/wow-scene.mjs) stays for the live client scene, the bounded portal previews and the
   conformance tools.
 
@@ -723,6 +723,28 @@ Scene Manager fetches nothing).
   at idle.duration x phase_offset; each frame its poses, placed at the claimed entities' world matrices, go through the
   scene runtime's one mover pose writer (writeMoverPoses), which the visitors use too.
 Checks: `node src/airport-crowd-idle-check.mjs`; rule 37 of the boundary check; the importer kit's claimed-includes.
+
+## Glances and panels in the world (quiet discovery packet 3, part B)
+
+- `web/three-wow-presentation.mjs`: `startSceneFrame()` syncs `sceneRenderer.syncScene()` once per animation frame
+  when `scene.revision` changed (Scene contract section 13, item 5), cancelled in `dispose()`, and forwards the
+  stage's `onBeforeRender` to `sceneRenderer.sceneRoot.onBeforeRender` so billboards turn in the nested Scene view.
+  `attachExtensionSelect` (`web/wow-extension-pointer.mjs`) wires canvas press-and-release to Interaction's
+  `createSelect` for the `extensions` layer.
+- `web/wow-extension-mount.mjs`, `web/wow-extension-world-entities.mjs`, `web/wow-extension-world-panel.mjs`: the
+  mount builds no Three.js object and writes only the `extensions` layer (`source.format: "application"`), reading
+  no viewer pose and calling no renderer. Glance marks (`256x64`, `billboard: { axis: null }`), the selected
+  extension's card (`320x232`, `billboard: { axis: [0, 1, 0] }`, painted once per accepted `panel-set` from the
+  filtered document via a `data:` URL SVG `foreignObject` to RGBA `scene.writeImage`), refused/failed markers and
+  extension nodes attach to `carrier_ref` and expose `select` sensors only. `createThreeDrawing` stays only for
+  callers without a Scene.
+- Post-load `include` (Scene contract section 17): after an extension starts, `includeResolver` delegates to
+  `host.addIncluded` (`scene/manager.mjs`) with the viewer's same-origin `admitModel` rule and canonical asset
+  dependency order (`CANONICAL_ASSET_ADD_ORDER`, rule 42).
+- Checks: `src/wow-extension-mount-browser-check.mjs`, `src/wow-extension-page-browser-check.mjs`,
+  `src/extension-host-browser-check.mjs` and `src/extension-host-panel-browser-check.mjs` (split for OI-63),
+  `tools/extension-leak-check.mjs`, `tools/extension-host-engines.mjs`, and `src/engine-boundary-check.mjs`
+  rules 42 and 66 to 69.
 
 ## Evaluator distribution and verification
 

@@ -73,7 +73,8 @@ async function load()
     {
         const signing = await import(pathToFileURL(path.join(WEB, 'signing', 'index.mjs')).href);
         const shared = await import(pathToFileURL(path.join(WEB, 'wow-handshake.mjs')).href);
-        modules = { signing, shared };
+        const evaluator = await import(pathToFileURL(path.join(__dirname, '..', '..', 'um-core', 'public', 'lab-evaluator.mjs')).href);
+        modules = { signing, shared, evaluator };
     }
     return modules;
 }
@@ -433,10 +434,194 @@ function createHandshake(cfg, deps)
         return rec;
     }
 
+    /** Evaluate a standard UM v0.6 / v0.7 presentation (or refuse bare v0.4) via 6-stage evaluator. */
+    async function joinUmV07(body, at)
+    {
+        const { shared, evaluator } = await load();
+        const sessionIn = isObject(body.um_session_v07) ? body.um_session_v07 : null;
+        const manifest = sessionIn ? sessionIn.manifest : body.manifest;
+        const worldOrigin = (() => {
+            try { return new URL(spec.base).origin; }
+            catch (e) { return 'https://local.world.example'; }
+        })();
+        const nowIso = new Date(at).toISOString().replace(/\.\d{3}Z$/, 'Z');
+        const sessionEnvelope = sessionIn
+            ? {
+                ...sessionIn,
+                worldContext : {
+                    ...(isObject(sessionIn.worldContext) ? sessionIn.worldContext : {}),
+                    worldOrigin,
+                    externalNetworkFetches : 0,
+                    relyingPolicy : {
+                        ...(isObject(sessionIn.worldContext && sessionIn.worldContext.relyingPolicy) ? sessionIn.worldContext.relyingPolicy : {}),
+                        acceptedVersions : ['0.7', '0.6'],
+                        clock : { now : nowIso, timeStatus : 'bounded', maxSkewSeconds : 60 },
+                    },
+                },
+            }
+            : {
+                encounterRegime : Array.isArray(manifest && manifest['@type']) && manifest['@type'].includes('um:TargetPresentation')
+                    ? 'pairwise-v2-target'
+                    : 'ephemeral-first-contact',
+                worldContext : {
+                    worldId : spec.label || 'world-local',
+                    worldOrigin,
+                    engagementState : 'engaged',
+                    externalNetworkFetches : 0,
+                    relyingPolicy : {
+                        acceptedVersions : ['0.7', '0.6'],
+                        intendedPurpose : 'world-crossing-arrival',
+                        intendedScope : ['read', 'display'],
+                        requestedItems : [],
+                        requireActiveStatus : false,
+                        clock : { now : nowIso, timeStatus : 'bounded', maxSkewSeconds : 60 },
+                    },
+                },
+                manifest,
+            };
+
+        const evaluated = evaluator.evaluateLabManifestSession(sessionEnvelope);
+        const actor = isObject(manifest && manifest.actorState) ? manifest.actorState : null;
+        const executorType = isObject(actor && actor.executor) ? actor.executor.type : undefined;
+        let pilot = UNSTATED;
+        if (executorType !== undefined)
+        {
+            if (!PILOTS.includes(executorType))
+            {
+                const reason = 'actorState.executor.type malformed: expected human, agent or hybrid';
+                const answer = {
+                    outcome : shared.OUTCOME.DENY,
+                    reason,
+                    satisfied : [],
+                    not_satisfied : asked.map((c) => ({ name : c.name, required : c.required, reason })),
+                    evalTrace : evaluated.evalTrace,
+                    receipt : evaluated.receipt,
+                };
+                const rec = record(answer, { um_version : manifest && manifest.manifestVersion });
+                answer.record = 'osl/handshake/record/' + rec.id;
+                return { status : 403, answer };
+            }
+            pilot = executorType;
+        }
+        else if (body.pilot !== undefined)
+        {
+            const stated = statedPilot(body);
+            if (!stated.ok)
+            {
+                const answer = {
+                    outcome : shared.OUTCOME.DENY,
+                    reason : stated.reason,
+                    satisfied : [],
+                    not_satisfied : asked.map((c) => ({ name : c.name, required : c.required, reason : stated.reason })),
+                    evalTrace : evaluated.evalTrace,
+                    receipt : evaluated.receipt,
+                };
+                const rec = record(answer, { um_version : manifest && manifest.manifestVersion });
+                answer.record = 'osl/handshake/record/' + rec.id;
+                return { status : 403, answer };
+            }
+            pilot = stated.pilot;
+        }
+
+        if (!evaluated.ok)
+        {
+            const reason = evaluated.reasonCodes[0] || 'um:reason:structure:malformed';
+            const answer = {
+                outcome : shared.OUTCOME.DENY,
+                reason,
+                reasonCodes : evaluated.reasonCodes,
+                satisfied : [],
+                not_satisfied : asked.map((c) => ({ name : c.name, required : c.required, reason })),
+                evalTrace : evaluated.evalTrace,
+                receipt : evaluated.receipt,
+            };
+            const rec = record(answer, { um_version : manifest && manifest.manifestVersion });
+            answer.record = 'osl/handshake/record/' + rec.id;
+            return { status : 403, answer };
+        }
+
+        // Project ONLY Stage-5 projected (consented) facets into the world handshake claims.
+        const projectedIds = new Set(evaluated.evalTrace.stages[4].checks.projectedFacetIds || []);
+        const projectedFacets = (Array.isArray(manifest.facets) ? manifest.facets : []).filter((f) => isObject(f) && projectedIds.has(f['@id']));
+        const extracted = {};
+        for (const f of projectedFacets)
+        {
+            const ent = isObject(f.entity) ? f.entity : {};
+            const types = Array.isArray(f['@type']) ? f['@type'] : [f['@type']];
+            if (types.includes('um:AvatarFacet'))
+            {
+                const modelUri = ent.model && Array.isArray(ent.model.files) && ent.model.files[0] && ent.model.files[0].uri;
+                extracted.avatar = { uri : modelUri || 'https://local.world.example/avatar.glb', label : (ent.identity && ent.identity.displayName) || ent.avatarId || 'Avatar' };
+            }
+            if (types.includes('um:UserPreferencesFacet'))
+            {
+                if (typeof ent.displayName === 'string' && ent.displayName.trim()) extracted.display_name = ent.displayName;
+                const prefs = {};
+                if (isPositive(ent.preferredHeight_m)) prefs.preferred_height_m = ent.preferredHeight_m;
+                if (typeof ent.language === 'string') prefs.language = ent.language;
+                if (Object.keys(prefs).length > 0) extracted.preferences = prefs;
+            }
+        }
+
+        const satisfied = [];
+        const notSatisfied = [];
+        for (const claim of asked)
+        {
+            if (extracted[claim.name] !== undefined)
+            {
+                satisfied.push({ name : claim.name, required : claim.required, trust : shared.TRUST.SELF });
+            }
+            else
+            {
+                notSatisfied.push({ name : claim.name, required : claim.required, reason : 'not sent' });
+            }
+        }
+        const requiredMissing = notSatisfied.filter((c) => c.required);
+        const optionalMissing = notSatisfied.filter((c) => !c.required);
+        let outcome = shared.OUTCOME.PROCEED;
+        if (requiredMissing.length) outcome = shared.OUTCOME.DENY;
+        else if (optionalMissing.length) outcome = shared.OUTCOME.PART;
+
+        const answer = {
+            outcome,
+            satisfied,
+            not_satisfied : notSatisfied,
+            evalTrace : evaluated.evalTrace,
+            receipt : evaluated.receipt,
+            ...(evaluated.sharedReceipt ? { sharedReceipt : evaluated.sharedReceipt } : {}),
+        };
+        if (outcome === shared.OUTCOME.DENY) answer.reason = 'required claim not satisfied: ' + requiredMissing.map((c) => c.name).join(', ');
+        if (isObject(extracted.preferences))
+        {
+            const applied = {};
+            for (const member of Object.keys(extracted.preferences)) applied[member] = outcome !== shared.OUTCOME.DENY && PREFERENCES_APPLIED.includes(member);
+            answer.osl_preferences_applied = applied;
+        }
+        if (outcome !== shared.OUTCOME.DENY)
+        {
+            const id = nextUserId();
+            const user = { id };
+            user.name = typeof extracted.display_name === 'string' ? extracted.display_name : 'visitor ' + id;
+            user.pilot = pilot;
+            if (isObject(extracted.avatar) && typeof extracted.avatar.uri === 'string') user.AvatarURI = extracted.avatar.uri;
+            if (isObject(extracted.preferences)) user.osl_preferences = JSON.parse(JSON.stringify(extracted.preferences));
+            users.set(id, user);
+            answer.user = 'wow/user/' + id;
+            emitEvent({ type : 'user_joined', user : Object.assign({}, user), urls : [ 'wow/user/' + id ] });
+        }
+        const rec = record(answer, { pilot, um_version : manifest.manifestVersion });
+        answer.record = 'osl/handshake/record/' + rec.id;
+        return { status : answer.outcome === shared.OUTCOME.DENY ? 403 : 201, answer };
+    }
+
     /** Handle one join. Returns { status, answer }. */
     async function join(body)
     {
         const at = now();
+        if (isObject(body) && (isObject(body.um_session_v07) || (isObject(body.manifest) && typeof body.manifest.manifestVersion === 'string')))
+        {
+            return joinUmV07(body, at);
+        }
         const { shared } = await load();
         const presented = await verifyPresentation(body, at);
         let answer;

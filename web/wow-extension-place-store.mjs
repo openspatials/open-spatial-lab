@@ -27,6 +27,7 @@
 // can move there. PURE of the DOM and of three: fetch is injected.
 import { withinLimit, FETCH_LIMIT_MS } from "./wow-extension-manifest-adapter.mjs";
 import { REASON_UNCHECKED } from "./manifest/statusref-resolution.mjs";
+import { verifyStatusListCarrier, normalizeNowMs } from "#um-status";
 
 /** The most bytes advance fetch keeps for one world. */
 export const ADVANCE_FETCH_CAP_BYTES = 8 * 1024 * 1024;
@@ -91,7 +92,7 @@ export function createPlaceStore({ storeUrl, fetch, capBytes = ADVANCE_FETCH_CAP
     if (!inflight.has(url)) {
       inflight.set(url, (async () => {
         try {
-          const response = await fetch(url, { redirect: "error" });
+          const response = await fetch(url, { redirect: "error", credentials: "omit" });
           if (response && response.status === 404) return { absent: true };
           if (!response || !response.ok) return { error: `HTTP ${response && response.status}` };
           return { bytes: new Uint8Array(await response.arrayBuffer()) };
@@ -142,16 +143,28 @@ export function createPlaceStore({ storeUrl, fetch, capBytes = ADVANCE_FETCH_CAP
 }
 
 /**
- * readWithdrawnList({ listUrl, fetch, limitMs? }) -> Promise<{ ok: true, checkedAt, entries: Map<@id, status> } |
- * { ok: false, detail }>. Fetched once at world load, within limitMs (FETCH_LIMIT_MS), with no redirect. A list that does
- * not answer, answers with an error, or is not { checkedAt: <date>, entries: [{ "@id", status }] } with each status
- * revoked or suspended, did not load. Never rejects.
+ * readWithdrawnList({ listUrl, fetch, limitMs?, now?, maxSkewSeconds?, policyWindow?, venueAuthority? }) ->
+ * Promise<{ ok: true, kind, checkedAt, entries?, statusList? } | { ok: false, detail }>.
+ * Supports both legacy `{ checkedAt, entries }` withdrawn lists AND cryptographically signed `um:status-list:v1`
+ * carriers (`2bit-status-b64u` or `place-entries-v1`). Enforces zero query/hash params, `GET`, and `credentials: "omit"`.
  */
-export async function readWithdrawnList({ listUrl, fetch, limitMs = FETCH_LIMIT_MS }) {
+export async function readWithdrawnList({
+  listUrl,
+  fetch,
+  limitMs = FETCH_LIMIT_MS,
+  now = () => Date.now(),
+  maxSkewSeconds = 60,
+  policyWindow = null,
+  venueAuthority = null,
+} = {}) {
   let list;
   try {
+    const parsedUrl = new URL(listUrl);
+    if (parsedUrl.search || parsedUrl.hash) {
+      return { ok: false, detail: "bulk status list URL must not include query or hash parameters" };
+    }
     const text = await withinLimit(async (signal) => {
-      const response = await fetch(listUrl, { signal, redirect: "error" });
+      const response = await fetch(listUrl, { signal, redirect: "error", credentials: "omit", method: "GET" });
       if (!response || !response.ok) throw new Error(`HTTP ${response && response.status}`);
       return response.text();
     }, Number.isFinite(limitMs) && limitMs > 0 ? limitMs : FETCH_LIMIT_MS);
@@ -159,7 +172,22 @@ export async function readWithdrawnList({ listUrl, fetch, limitMs = FETCH_LIMIT_
   } catch (error) {
     return { ok: false, detail: oneLine(error) };
   }
-  if (!isPlainObject(list) || typeof list.checkedAt !== "string" || !Number.isFinite(Date.parse(list.checkedAt)) || !Array.isArray(list.entries)) {
+  if (!isPlainObject(list)) {
+    return { ok: false, detail: "the list is not a JSON object" };
+  }
+  if (list.statusType === "um:status-list" && list.statusVersion === 1) {
+    return {
+      ok: true,
+      kind: "um:status-list:v1",
+      checkedAt: typeof list.issuedAt === "string" ? list.issuedAt : new Date().toISOString(),
+      statusList: list,
+      nowMs: normalizeNowMs(typeof now === "function" ? now() : now),
+      maxSkewSeconds,
+      policyWindow,
+      venueAuthority,
+    };
+  }
+  if (typeof list.checkedAt !== "string" || !Number.isFinite(Date.parse(list.checkedAt)) || !Array.isArray(list.entries)) {
     return { ok: false, detail: "the list is not { checkedAt: <date>, entries: [...] }" };
   }
   const entries = new Map();
@@ -169,16 +197,32 @@ export async function readWithdrawnList({ listUrl, fetch, limitMs = FETCH_LIMIT_
     }
     entries.set(entry["@id"], entry.status);
   }
-  return { ok: true, checkedAt: list.checkedAt, entries };
+  return { ok: true, kind: "osl:legacy-withdrawn-list", checkedAt: list.checkedAt, entries };
 }
 
 /**
- * withdrawnStatusOf(list, manifestId) -> { revocationStatus, reason }: "revoked" or "suspended" for a carrier the list
- * names, otherwise "unchecked". `list` is readWithdrawnList's answer, or null for a world with no list.
+ * withdrawnStatusOf(list, manifestId, carrierOrOptions?) -> { revocationStatus, reason }:
+ * Evaluates either legacy withdrawn list or signed `um:status-list:v1` (`2bit-status-b64u` / `place-entries-v1`).
  */
-export function withdrawnStatusOf(list, manifestId) {
+export function withdrawnStatusOf(list, manifestId, carrierOrOptions = null) {
   if (!list) return { revocationStatus: "unchecked", reason: `${REASON_UNCHECKED}: this place has no withdrawn list` };
   if (!list.ok) return { revocationStatus: "unchecked", reason: `${REASON_UNCHECKED}: the place's withdrawn list did not load (${list.detail})` };
+  if (list.kind === "um:status-list:v1") {
+    const statusAuthority = carrierOrOptions?.status_authority ?? carrierOrOptions?.statusAuthority ?? null;
+    const venueAuthority = carrierOrOptions?.venueAuthority ?? list.venueAuthority ?? null;
+    const res = verifyStatusListCarrier(
+      list.statusList,
+      statusAuthority,
+      manifestId,
+      list.nowMs,
+      list.maxSkewSeconds,
+      { policyWindow: carrierOrOptions?.policyWindow ?? list.policyWindow ?? null, venueAuthority }
+    );
+    return {
+      revocationStatus: res.revocationStatus,
+      reason: res.reasonCode ? `${res.reasonCode}: ${res.detail}` : res.detail,
+    };
+  }
   const status = list.entries.get(manifestId);
   if (status) return { revocationStatus: status, reason: `listed ${status} on the place's withdrawn list of ${list.checkedAt}` };
   return { revocationStatus: "unchecked", reason: `${REASON_UNCHECKED}: not on the place's withdrawn list of ${list.checkedAt}` };

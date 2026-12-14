@@ -1,0 +1,111 @@
+{
+  "schema": "scene/0",
+  "layersContract": "scene-layers/1",
+  "description": "PLANTED INVALID: cross-layer attach cycle where overlay-a:root-a attaches to overlay-b:child-b whose parent overlay-b:root-b attaches back to overlay-a:root-a (must be rejected with attach-cycle).",
+  "revision": 2,
+  "layers": [
+    {
+      "name": "overlay-a",
+      "kind": "content",
+      "role": "overlay",
+      "order": 100,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "/assets/worlds/LayerA.glb",
+        "format": "gltf"
+      },
+      "entities": [
+        {
+          "id": "root-a",
+          "name": "RootA",
+          "parent": null,
+          "attach": {
+            "layer": "overlay-b",
+            "id": "child-b"
+          },
+          "transform": {
+            "translation": [0, 1, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {},
+          "source": null,
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {},
+        "geometries": {}
+      }
+    },
+    {
+      "name": "overlay-b",
+      "kind": "content",
+      "role": "overlay",
+      "order": 110,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "/assets/worlds/LayerB.glb",
+        "format": "gltf"
+      },
+      "entities": [
+        {
+          "id": "root-b",
+          "name": "RootB",
+          "parent": null,
+          "attach": {
+            "layer": "overlay-a",
+            "id": "root-a"
+          },
+          "transform": {
+            "translation": [1, 0, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {},
+          "source": null,
+          "extras": {}
+        },
+        {
+          "id": "child-b",
+          "name": "ChildB",
+          "parent": "root-b",
+          "transform": {
+            "translation": [0, 0.5, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {},
+          "source": null,
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {},
+        "geometries": {}
+      }
+    }
+  ]
+}

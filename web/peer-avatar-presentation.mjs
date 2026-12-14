@@ -1,4 +1,8 @@
 import { userLabel } from "./wow-handshake.mjs";
+import { createLayerWriter } from "#scene-manager";
+
+const MATH_MODULE = "../core/math.mjs";
+const { composeTRS, decomposeTRS } = await import(new URL(MATH_MODULE, import.meta.resolve("#scene-manager")).href);
 
 const PEER_AVATAR_MIN_PLAYER_VIEW_SEPARATION_M = 0.72;
 const PEER_AVATAR_OVERLAP_DISTANCE_M = 0.48;
@@ -288,4 +292,323 @@ export function createPeerAvatarPresentation({
     for (const [id, layer] of layers) remove(id, layer);
   }
   return Object.freeze({ sync, layers, dispose });
+}
+
+const VISITORS_LAYER_NAME = "visitors";
+const VISITORS_OWNER = Object.freeze({ writerKind: "application", writerId: "app:visitors" });
+const IDENTITY_PLACEMENT = Object.freeze({ translation: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] });
+const REWRITE_TEXTURE_SLOTS = [
+  "baseColorTexture",
+  "normalTexture",
+  "metallicRoughnessTexture",
+  "occlusionTexture",
+  "emissiveTexture",
+];
+
+function yawQuaternion(yawRad) {
+  const half = (Number(yawRad) || 0) * 0.5;
+  return [0, Math.sin(half), 0, Math.cos(half)];
+}
+
+function ensureVisitorsLayer(scene) {
+  if (!scene.layers().includes(VISITORS_LAYER_NAME)) {
+    scene.addLayer({
+      kind: "content",
+      role: "application",
+      visible: true,
+      placement: IDENTITY_PLACEMENT,
+      owner: VISITORS_OWNER,
+      source: { uri: null, format: "application" },
+      info: { title: "Visitors", notes: [] },
+      navigation: null,
+      environment: null,
+      entities: [],
+      assets: { geometries: {}, materials: {}, textures: {}, images: {}, bodies: {}, skeletons: {}, splats: {} },
+    }, { name: VISITORS_LAYER_NAME, role: "application", owner: VISITORS_OWNER });
+  }
+  return createLayerWriter(scene, VISITORS_LAYER_NAME, VISITORS_OWNER);
+}
+
+/**
+ * Synchronizes remote visitors across all 3 modular body providers (`glb-body`, `procedural-body`,
+ * `ragdoll-splat-body`) directly into the Scene `"visitors"` layer using `createLayerWriter`
+ * with in-place entity/pose/MORPH_WEIGHTS updates and zero world rebuilds.
+ */
+export function createVisitorsLayerPeerSync({
+  scene,
+  onWrite = () => {},
+} = {}) {
+  if (!scene || typeof scene.addLayer !== "function") {
+    throw new TypeError("createVisitorsLayerPeerSync requires a Scene instance");
+  }
+  const writer = ensureVisitorsLayer(scene);
+  const visitors = new Map();
+  let disposed = false;
+
+  function emitWrite(op, entityId, extra = {}) {
+    onWrite({
+      op,
+      targetLayer: VISITORS_LAYER_NAME,
+      layerRole: "application",
+      sourceFormat: "application",
+      writerKind: VISITORS_OWNER.writerKind,
+      writerId: VISITORS_OWNER.writerId,
+      entityId,
+      syncKind: "in-place",
+      worldRebuilds: 0,
+      ...extra,
+    });
+  }
+
+  function entityPresent(entityId) {
+    return scene.find({ layer: VISITORS_LAYER_NAME }).some((ref) => ref.id === entityId);
+  }
+
+  function mountVisitor(visitorId, { bodyKind, sceneBundle, position_m = [0, 0, 0], yaw_rad = 0, name = null } = {}) {
+    if (disposed) return null;
+    if (visitors.has(visitorId)) return visitors.get(visitorId);
+    if (!sceneBundle || !sceneBundle.entity || !sceneBundle.assets) {
+      throw new TypeError(`mountVisitor(${visitorId}): valid body sceneBundle required`);
+    }
+
+    const prefix = `v::${visitorId}::`;
+    const ns = (key) => `${prefix}${key}`;
+    const entityId = `visitor::${visitorId}`;
+    const addedAssets = [];
+    const morphGeometries = [];
+
+    const addTrackedAsset = (kind, key, asset) => {
+      writer.addAsset(kind, key, asset);
+      addedAssets.push({ kind, key });
+      emitWrite("addAsset", key);
+    };
+
+    const srcAssets = sceneBundle.assets;
+    for (const [k, img] of Object.entries(srcAssets.images || {})) {
+      addTrackedAsset("images", ns(k), structuredClone(img));
+    }
+    for (const [k, tex] of Object.entries(srcAssets.textures || {})) {
+      const cloned = structuredClone(tex);
+      if (cloned.image != null) cloned.image = ns(cloned.image);
+      addTrackedAsset("textures", ns(k), cloned);
+    }
+    for (const [k, mat] of Object.entries(srcAssets.materials || {})) {
+      const cloned = structuredClone(mat);
+      for (const slot of REWRITE_TEXTURE_SLOTS) {
+        if (cloned[slot]?.texture != null) cloned[slot].texture = ns(cloned[slot].texture);
+      }
+      addTrackedAsset("materials", ns(k), cloned);
+    }
+    for (const [k, geom] of Object.entries(srcAssets.geometries || {})) {
+      const cloned = structuredClone(geom);
+      const nsKey = ns(k);
+      addTrackedAsset("geometries", nsKey, cloned);
+      if (cloned.dynamic === true && Array.isArray(cloned.morphTargets) && cloned.morphTargets.length > 0) {
+        morphGeometries.push({
+          key: nsKey,
+          length: cloned.morphTargets.length,
+          names: cloned.morphTargets.map((mt, idx) => mt?.name || mt?.targetName || `target_${idx}`),
+        });
+      }
+    }
+    for (const [k, skel] of Object.entries(srcAssets.skeletons || {})) {
+      addTrackedAsset("skeletons", ns(k), structuredClone(skel));
+    }
+    for (const [k, splat] of Object.entries(srcAssets.splats || {})) {
+      const cloned = structuredClone(splat);
+      if (cloned.skeletonOrProxy?.skeleton) cloned.skeletonOrProxy.skeleton = ns(cloned.skeletonOrProxy.skeleton);
+      if (cloned.skeletonOrProxy?.cageGeometry) cloned.skeletonOrProxy.cageGeometry = ns(cloned.skeletonOrProxy.cageGeometry);
+      addTrackedAsset("splats", ns(k), cloned);
+    }
+
+    const baseEntity = structuredClone(sceneBundle.entity);
+    baseEntity.id = entityId;
+    baseEntity.name = name || baseEntity.name || visitorId;
+    baseEntity.parent = null;
+    if (baseEntity.components?.skin) {
+      const skin = baseEntity.components.skin;
+      skin.skeleton = ns(skin.skeleton);
+      skin.meshes = (skin.meshes || []).map((meshEntry) => ({
+        ...meshEntry,
+        primitives: (meshEntry.primitives || []).map((prim) => ({
+          ...prim,
+          geometry: ns(prim.geometry),
+          material: ns(prim.material),
+        })),
+      }));
+      skin.pose.rootMatrix = composeTRS(position_m, yawQuaternion(yaw_rad), [1, 1, 1]);
+    }
+    if (baseEntity.components?.splat) {
+      const splat = baseEntity.components.splat;
+      splat.asset = ns(splat.asset);
+      if (splat.skeletonOrProxy?.skeleton) splat.skeletonOrProxy.skeleton = ns(splat.skeletonOrProxy.skeleton);
+      if (splat.skeletonOrProxy?.cageGeometry) splat.skeletonOrProxy.cageGeometry = ns(splat.skeletonOrProxy.cageGeometry);
+      splat.pose.rootMatrix = composeTRS(position_m, yawQuaternion(yaw_rad), [1, 1, 1]);
+    }
+
+    writer.addEntity(baseEntity);
+    emitWrite("addEntity", entityId);
+
+    const skelAsset = Object.values(srcAssets.skeletons || {})[0] || null;
+    const jointIds = skelAsset?.jointIds || sceneBundle.initialPose?.jointIds || [];
+    const jointIndexToRole = {};
+    if (skelAsset?.roleMap) {
+      for (const [role, jointName] of Object.entries(skelAsset.roleMap)) {
+        const idx = jointIds.indexOf(jointName);
+        if (idx >= 0) jointIndexToRole[idx] = role;
+      }
+    }
+    for (let idx = 0; idx < jointIds.length; idx += 1) {
+      if (!jointIndexToRole[idx]) jointIndexToRole[idx] = jointIds[idx];
+    }
+
+    const record = {
+      visitorId,
+      entityId,
+      bodyKind: bodyKind || sceneBundle.bodyKind,
+      representation: sceneBundle.representation,
+      entityTemplate: baseEntity,
+      addedAssets,
+      morphGeometries,
+      baseJointIds: jointIds.slice(),
+      baseJointLocalMatrices: structuredClone(sceneBundle.initialPose?.jointLocalMatrices || []),
+      baseProxyTransforms: structuredClone(sceneBundle.initialPose?.proxyTransforms || null),
+      jointIndexToRole,
+      culled: false,
+    };
+    visitors.set(visitorId, record);
+    return record;
+  }
+
+  function setVisitorCulled(visitorId, culled) {
+    const rec = visitors.get(visitorId);
+    if (!rec) return false;
+    if (Boolean(culled) === rec.culled) return false;
+    rec.culled = Boolean(culled);
+    if (rec.culled) {
+      if (entityPresent(rec.entityId)) {
+        writer.removeEntity(rec.entityId);
+        emitWrite("removeEntity", rec.entityId);
+      }
+    } else if (!entityPresent(rec.entityId)) {
+      writer.addEntity(rec.entityTemplate);
+      emitWrite("addEntity", rec.entityId);
+    }
+    return true;
+  }
+
+  function syncVisitorState(sampled) {
+    if (disposed || !sampled) return false;
+    const rec = visitors.get(sampled.visitorId);
+    if (!rec) return false;
+    if (sampled.assignedLodTier === "culled") {
+      setVisitorCulled(sampled.visitorId, true);
+      return true;
+    }
+    if (rec.culled) setVisitorCulled(sampled.visitorId, false);
+    if (!entityPresent(rec.entityId)) return false;
+
+    const jointLocalMatrices = rec.baseJointLocalMatrices.map((baseMat, idx) => {
+      const role = rec.jointIndexToRole[idx];
+      const rot = role && sampled.jointLocalRotations?.[role];
+      if (!rot) return baseMat.slice();
+      const baseTrs = decomposeTRS(baseMat);
+      return composeTRS(baseTrs.translation, rot, baseTrs.scale);
+    });
+
+    let proxyTransforms;
+    if (rec.representation === "articulated-splat" && rec.baseProxyTransforms) {
+      proxyTransforms = {};
+      for (const [pid, baseEntry] of Object.entries(rec.baseProxyTransforms)) {
+        const nextProxy = sampled.proxyTransforms?.[pid];
+        if (nextProxy) {
+          proxyTransforms[pid] = {
+            role: nextProxy.role || baseEntry.role,
+            position_m: [...nextProxy.position_m],
+            rotation: [...nextProxy.rotation],
+            scale: [...(nextProxy.scale || baseEntry.scale)],
+            localOrHolderMatrix: composeTRS(
+              nextProxy.position_m,
+              nextProxy.rotation,
+              nextProxy.scale || baseEntry.scale || [1, 1, 1],
+            ),
+          };
+        } else {
+          proxyTransforms[pid] = structuredClone(baseEntry);
+        }
+      }
+    }
+
+    writer.writePose(rec.entityId, {
+      rootMatrix: composeTRS(sampled.position_m, yawQuaternion(sampled.yaw_rad), [1, 1, 1]),
+      jointIds: rec.baseJointIds,
+      jointLocalMatrices,
+      attachments: [],
+      ...(proxyTransforms ? { proxyTransforms } : {}),
+    });
+    emitWrite("writePose", rec.entityId);
+
+    const expr = sampled.expressionState;
+    if (expr && rec.morphGeometries.length > 0) {
+      const combined = { ...(expr.presetWeights || {}), ...(expr.visemeWeights || {}) };
+      if (Object.keys(combined).length > 0) {
+        for (const mg of rec.morphGeometries) {
+          const prevWeights = scene.asset(VISITORS_LAYER_NAME, "geometries", mg.key)?.morphWeights;
+          const weights = new Float32Array(mg.length);
+          let matched = false;
+          for (let i = 0; i < mg.length; i += 1) {
+            const name = mg.names[i];
+            if (name && combined[name] !== undefined) {
+              weights[i] = combined[name];
+              matched = true;
+            } else if (prevWeights && prevWeights[i] !== undefined) {
+              weights[i] = prevWeights[i];
+            }
+          }
+          if (matched) {
+            writer.writeGeometry(mg.key, "MORPH_WEIGHTS", weights);
+            emitWrite("writeGeometry", rec.entityId, { attribute: "MORPH_WEIGHTS", geometryKey: mg.key });
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  function removeVisitor(visitorId) {
+    const rec = visitors.get(visitorId);
+    if (!rec) return false;
+    visitors.delete(visitorId);
+    if (entityPresent(rec.entityId)) {
+      writer.removeEntity(rec.entityId);
+      emitWrite("removeEntity", rec.entityId);
+    }
+    for (let i = rec.addedAssets.length - 1; i >= 0; i -= 1) {
+      const { kind, key } = rec.addedAssets[i];
+      try {
+        writer.removeAsset(kind, key);
+        emitWrite("removeAsset", key);
+      } catch {
+        /* ignore if shared */
+      }
+    }
+    return true;
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    for (const id of Array.from(visitors.keys())) removeVisitor(id);
+  }
+
+  return Object.freeze({
+    writer,
+    mountVisitor,
+    syncVisitorState,
+    setVisitorCulled,
+    removeVisitor,
+    entityIds: () => scene.find({ layer: VISITORS_LAYER_NAME }).map((ref) => ref.id),
+    hasVisitor: (id) => visitors.has(id),
+    dispose,
+  });
 }

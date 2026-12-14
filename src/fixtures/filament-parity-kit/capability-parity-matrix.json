@@ -1,0 +1,606 @@
+{
+  "schema": "renderer-capability-parity-matrix/1",
+  "adapterContract": "filament-adapter/1",
+  "sceneContract": "scene/0",
+  "avatarContract": "scene-avatar/1",
+  "moverContract": "animation-solver-pipeline/1",
+  "modularAvatarContracts": [
+    "avatar-body-provider/0",
+    "avatar-outer-mesh/0",
+    "clothing-solver/0",
+    "clothing-fit-report/0",
+    "garment/1",
+    "outfit/1",
+    "avatar-record/1"
+  ],
+  "verifiedDate": "2026-11-26",
+  "engines": {
+    "threeWebGL2": {
+      "package": "three (vendored in code-spatial-client)",
+      "version": "0.186.1 (r186)",
+      "licence": "MIT",
+      "backend": "WebGLRenderer (WebGL2)"
+    },
+    "filamentWebGL2": {
+      "vendoredBaselineVersion": "1.74.0 (SFV certified filament-v1.74.0-web.tgz, matc v74)",
+      "latestUpstreamReleaseVersion": "1.81.0 (github.com/google/filament/releases/tag/v1.81.0, 2026-11-17, matc v81)",
+      "npmRegistryFrozenVersion": "1.53.4 (2024-08-09; stale — never use npm install filament)",
+      "licence": "Apache-2.0",
+      "backend": "Filament.Backend.DEFAULT / OPENGL (WebGL2 Feature Level 1, single-threaded WASM)"
+    },
+    "filamentWebGPU": {
+      "upstreamReleaseVersion": "1.81.0 (Backend.WEBGPU + initWebGPU() present in upstream web.tgz since PR #9946 / v1.72+)",
+      "licence": "Apache-2.0",
+      "backend": "Filament.Backend.WEBGPU (WGSL/Tint backend; roadmap milestone 'webgpu' after m6)",
+      "milestoneTarget": "webgpu (depends on m6)"
+    }
+  },
+  "inPlaceChangeKindsCovered": [
+    "entity",
+    "geometry",
+    "skin-bind",
+    "triangle-mask",
+    "pose",
+    "splat-mask",
+    "entity-added",
+    "entity-removed",
+    "layer-added",
+    "layer-removed",
+    "layer-visible",
+    "image",
+    "asset-added",
+    "asset-removed"
+  ],
+  "sceneComponentsCovered": [
+    "mesh",
+    "light",
+    "camera",
+    "text",
+    "link",
+    "sensor",
+    "body",
+    "collider",
+    "joint",
+    "skin",
+    "splat",
+    "meaning",
+    "include",
+    "billboard"
+  ],
+  "avatarRepresentations": [
+    {
+      "bodyKind": "glb-body",
+      "representation": "skinned-mesh",
+      "hidingMode": "triangle-mask",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "SkinnedMesh + shared Skeleton + BufferGeometry.setIndex(activeIndices)",
+        "reason": "Evaluates joint palette on GPU and swaps visible triangle index sublist in place with zero shader patches."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "RenderableManager.Builder.skinning + SkinningBuffer/setBonesFromMatrices + IndexBuffer/setGeometryAt(activeIndices)",
+        "reason": "Shares bone palette across body and garment renderables and swaps activeIndices IndexBuffer view in place without fragment discard."
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Filament Backend.WEBGPU SkinningBuffer + IndexBuffer",
+        "reason": "Filament WebGPU backend ships in upstream web.tgz but browser GPU qualification belongs to downstream milestone 'webgpu' after M6 WebGL2 parity."
+      }
+    },
+    {
+      "bodyKind": "procedural-body",
+      "representation": "procedural-mesh",
+      "hidingMode": "triangle-mask",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "Dynamic BufferAttribute(POSITION/NORMAL) + morphTargetInfluences + writeSkinBind",
+        "reason": "Updates dynamic vertex buffers, morph weights, and inverseBindMatrices in place during syncScene()."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "VertexBuffer.setBufferAt(POSITION/TANGENTS) + MorphTargetBuffer/setMorphWeights(arity-2 Float32Array) + writeSkinBind",
+        "reason": "Uploads dynamic POSITION and SurfaceOrientation SHORT4 tangents via setBufferAt, drives morph weights via live arity-2 setMorphWeights(instance, Float32Array), and updates bone palette on writeSkinBind.",
+        "limits": [
+          "Filament standard vertex pipeline encodes normals+tangents together as SHORT4 tangents via SurfaceOrientation; explicit NORMAL writes recompute SHORT4 tangent frames in WASM (~sub-ms for <=25k verts)."
+        ]
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Filament Backend.WEBGPU VertexBuffer + MorphTargetBuffer",
+        "reason": "Deferred to milestone 'webgpu' qualification; not claimed by M6 WebGL2 swap."
+      }
+    },
+    {
+      "bodyKind": "ragdoll-splat-body",
+      "representation": "articulated-splat",
+      "hidingMode": "alpha-or-splat-cull",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "Custom sorted instanced quad / ShaderMaterial EWA splat pass (joint-weights, rigid-proxies, cage-deform)",
+        "reason": "Three.js scene-view builds an explicit depth-tested instanced Gaussian splat pass with SH_0..3 and splatVisibilityMask culling."
+      },
+      "filamentWebGL2": {
+        "status": "unavailable",
+        "level": "notDrawn non-fatal refusal on core Filament WebGL2 (custom .filamat quad-splat pass deferred to splatlay/webgpu)",
+        "reason": "Upstream Google Filament (v1.74.0 and v1.81.0) has zero native KHR_gaussian_splatting or sorted anisotropic EWA splat primitive; M6 reports 'unavailable', logs each splat entity in notDrawn with plain reason, and draws the rest of the Scene cleanly.",
+        "limits": [
+          "Entities with components.splat are omitted and recorded in notDrawn until custom instanced-quad .filamat + radix-sort pass lands in milestone splatlay / webgpu."
+        ]
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Planned GPU radix-sort compute + custom unlitBlend instanced quad pass",
+        "reason": "WebGPU compute sorting + hybrid mesh depth composition (Visionary arXiv:2512.08478v1 pattern) is unbuilt in M6 and tracked under milestones 'splatlay' and 'webgpu'."
+      }
+    }
+  ],
+  "rows": [
+    {
+      "capabilityId": "boot-readiness-and-selection",
+      "domain": "lifecycle",
+      "sceneContractSection": "ORCHESTRATION-PLAN §R1; RENDER-ADAPTERS.md §Selecting a renderer",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "Synchronous mount(), immediate ready() Promise",
+        "reason": "Bundled Three.js module mounts synchronously into containerEl."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "Async Filament.init([.filamat]) + SHA-256 materialVersion preflight before ready() resolves",
+        "reason": "Loads co-located local filament.js/filament.wasm and verifies .filamat digests/materialVersion before resolving ready()."
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "await Filament.initWebGPU() + Engine.create(canvas, { backend: Backend.WEBGPU })",
+        "reason": "Upstream WebGPU initialization exists in v1.74.0/v1.81.0 but browser device/WGSL qualification is deferred to milestone 'webgpu'."
+      },
+      "filamentApiMapping": "Filament.init(filamatUrls, cb) -> crypto.subtle.digest SHA-256 & matc version check -> Filament.Engine.create(canvas, glOptions) -> createSwapChain/createRenderer/createView/createScene",
+      "parityTolerance": "requested/selected/active reported truthfully in window.__renderAdapter; zero network requests outside local /vendor/scene-core/",
+      "conformanceCheck": "render-adapter-contract-check + verify-release.mjs offline closure"
+    },
+    {
+      "capabilityId": "live-swap-and-1x-wasm-disposal",
+      "domain": "lifecycle",
+      "sceneContractSection": "ENGINE-TOPOLOGY §8 Steps 2-3; SCENE-CONTRACT §§3, 5, 13.8",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "detachScene() + dispose() frees geometries/materials/textures/targets 1x",
+        "reason": "Verified by scene-view-kit freed-once and swap-visitor checks."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "Deterministic reverse-dependency C++/WASM & WebGL2 teardown + Engine.destroy(engine)",
+        "reason": "Unbinds skybox/IBL/colorGrading, removes scene entities, destroys every Entity, MaterialInstance, VertexBuffer, IndexBuffer, SkinningBuffer, MorphTargetBuffer, Texture, IndirectLight, Skybox, RenderTarget, SwapChain, View, Renderer, Scene, Material, deletes transient Buffer/Ktx1Bundle/SurfaceOrientation wrappers, calls Filament.Engine.destroy(engine), and removes canvas."
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Same Engine.destroy + WebGPU device release",
+        "reason": "Deferred to milestone 'webgpu'."
+      },
+      "filamentApiMapping": "detachScene() destroys scene-view handles; dispose() runs reverse-order engine.destroy*(...) + Engine.destroy(engine) + canvas.remove()",
+      "parityTolerance": "created === destroyed (live === 0, doubleFrees === 0) across all 17 WASM/GPU handle tables; rebuilt Scene at current revision matches step-by-step Scene within 1e-6 m",
+      "conformanceCheck": "fixture-filament-live-swap-and-disposal.json + bad-filament-incomplete-wasm-disposal.json"
+    },
+    {
+      "capabilityId": "generation-guarded-async-cancellation",
+      "domain": "lifecycle",
+      "sceneContractSection": "ORCHESTRATION-PLAN §Lifecycle/errors; RENDER-ADAPTERS.md §§39-49, 173-195",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "this._generation + AbortController token guard on inline/env/image loads",
+        "reason": "Superseded async completions dispose temporary textures and never publish."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "Monotonic _generation + _envToken + AbortController across ready(), IBL resolver, createImageBitmap, and context restore",
+        "reason": "Any async completion whose captured generation != activeGeneration deletes transient WASM buffers/bitmaps immediately and returns { status: 'discarded' } with zero state mutation."
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Same generation token protocol",
+        "reason": "Deferred to milestone 'webgpu'."
+      },
+      "filamentApiMapping": "AbortController.abort() + generation === this._generation guard before createTexture/setImage/IndirectLight.Builder.build",
+      "parityTolerance": "0 stale state mutations after cancel/detachScene/dispose/swap",
+      "conformanceCheck": "bad-filament-stale-generation-publish.json"
+    },
+    {
+      "capabilityId": "webgl-context-loss-and-recovery",
+      "domain": "lifecycle",
+      "sceneContractSection": "FILAMENT-RENDERER-SPEC-V0 §7 (WebGL2 context loss & recovery)",
+      "threeWebGL2": {
+        "status": "limited",
+        "level": "WebGLRenderer internal context loss listeners; manual scene texture re-upload varies",
+        "reason": "Three.js handles shader program restoration internally, while custom raw GPU resources depend on scene-view state."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "webglcontextlost preventDefault + halt beginFrame -> webglcontextrestored fresh Engine + syncScene() from revision 0",
+        "reason": "Because Scene holds 100% plain data at current scene.revision, Filament cleanly discards dead WASM GL handles on context loss and rebuilds Engine + .filamat + full Scene view from changes(0) === 'all' upon restoration."
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "GPUDevice.lost -> initWebGPU() + rebuild from Scene revision 0",
+        "reason": "Deferred to milestone 'webgpu'."
+      },
+      "filamentApiMapping": "canvas.addEventListener('webglcontextlost', e => e.preventDefault()) -> halt render loop -> on 'webglcontextrestored' re-create Engine & SwapChain and run syncScene() from _seen = 0",
+      "parityTolerance": "0 uncaught exceptions during context loss; post-restore drawn entities & poses match pre-loss Scene revision within 1e-6 m",
+      "conformanceCheck": "fixture-filament-context-loss-and-parity.json"
+    },
+    {
+      "capabilityId": "coordinate-frames-and-hierarchy",
+      "domain": "scene-core",
+      "sceneContractSection": "SCENE-CONTRACT §§1, 2.1, 2.2, 11.7, 15.1, 16.5",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "Right-handed +Y up, metres, quat [x,y,z,w], col-major mat4, cross-layer attach",
+        "reason": "Matches glTF 2.0 and X3D right-handed +Y conventions natively."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "TransformManager parent-child hierarchy + column-major mat4 + cross-layer attach anchors",
+        "reason": "Filament uses identical right-handed +Y up, -Z camera forward, column-major float[16] matrices, and openLocalTransformTransaction / commitLocalTransformTransaction batching."
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Identical TransformManager math",
+        "reason": "Deferred to milestone 'webgpu'."
+      },
+      "filamentApiMapping": "TransformManager.create(entity), setParent(childInst, parentInst), setTransform(inst, colMajorMat16), openLocalTransformTransaction/commitLocalTransformTransaction",
+      "parityTolerance": "TransformManager.getWorldTransform(inst) matches scene.worldMatrix(ref) within 1e-6 m",
+      "conformanceCheck": "fixture-filament-scene-skinned-and-procedural.json"
+    },
+    {
+      "capabilityId": "parametric-and-static-meshes",
+      "domain": "scene-core",
+      "sceneContractSection": "SCENE-CONTRACT §§2.3, 2.4, 11.1, 11.10",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "box, sphere, cylinder, cone + glTF mesh modes 0..6 (POSITION, NORMAL, TANGENT, TEXCOORD_0/1, COLOR_0)",
+        "reason": "Draws indexed/non-indexed meshes, points, and lines; converts strip/fan (modes 5, 6) to triangles."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "Shared procedural box/sphere/cylinder/cone generators + VertexBuffer/IndexBuffer + SurfaceOrientation SHORT4 tangents",
+        "reason": "Builds Filament VertexBuffer + IndexBuffer (USHORT/UINT) for TRIANGLES, POINTS, LINES, LINE_STRIP, TRIANGLE_STRIP; converts LINE_LOOP (mode 2) and TRIANGLE_FAN (mode 6) deterministically in JS.",
+        "limits": [
+          "glTF mode 2 (LINE_LOOP) and mode 6 (TRIANGLE_FAN) have no WebGL2/Filament PrimitiveType enum and are expanded to closed LINE_STRIP / indexed TRIANGLES at upload."
+        ]
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Identical VertexBuffer / IndexBuffer upload",
+        "reason": "Deferred to milestone 'webgpu'."
+      },
+      "filamentApiMapping": "VertexBuffer.Builder (POSITION FLOAT3, TANGENTS SHORT4 normalized via SurfaceOrientation, COLOR FLOAT4, UV0/UV1 FLOAT2) + IndexBuffer.Builder (USHORT/UINT)",
+      "parityTolerance": "Exact vertex/triangle counts and AABB center/halfExtent within 1e-6 m",
+      "conformanceCheck": "fixture-filament-scene-skinned-and-procedural.json"
+    },
+    {
+      "capabilityId": "pbr-metallic-roughness-and-ktx2",
+      "domain": "materials-lighting",
+      "sceneContractSection": "SCENE-CONTRACT §§2.4, 11.2",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "MeshStandardMaterial (5 texture slots, OPAQUE/MASK/BLEND, doubleSided)",
+        "reason": "Standard glTF 2.0 metallic-roughness mapping via createImageBitmap."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "Precompiled .filamat PBR variants (OPAQUE/MASK/BLEND) + PNG/JPEG/WebP createImageBitmap + native Ktx2Reader/BasisU",
+        "reason": "Uses Filament standard GGX/Smith metallic-roughness BRDF with parameter guard, setDoubleSided, setMaskThreshold, and native Ktx2Reader compressed texture transcoding (ASTC/S3TC/ETC2 -> RGBA8 fallback).",
+        "limits": [
+          "In v1.74.0/v1.81.0 JS bindings, TextureSampler(min, mag, wrap) takes a single wrap mode for S and T; asymmetric wrapS != wrapT degrades to wrapS with a logged diagnostic."
+        ]
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Same .filamat compiled with -a all (WGSL/WebGPU variant included in v1.81+)",
+        "reason": "Deferred to milestone 'webgpu'."
+      },
+      "filamentApiMapping": "engine.createMaterial(filamat) -> material.createInstance() -> setFloat4Parameter('baseColor') / metallic / roughness / normalMap / occlusionMap / emissiveMap + Ktx2Reader",
+      "parityTolerance": "sRGB baseColor/emissive decoded in hardware (SRGB8_A8); linear metallicRoughness/normal/AO in RGBA8; zero WASM precondition aborts via parameter guard",
+      "conformanceCheck": "fixture-filament-scene-skinned-and-procedural.json + bad-filament-filamat-version-mismatch.json"
+    },
+    {
+      "capabilityId": "classic-x3d-and-unlit-materials",
+      "domain": "materials-lighting",
+      "sceneContractSection": "SCENE-CONTRACT §§2.4, 15.2, 16.9",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "MeshPhongMaterial (custom x3dAmbientIntensity chunk) + MeshBasicMaterial (toneMapped: false, fog: false)",
+        "reason": "Preserves authored X3D Material look and glTF KHR_materials_unlit panels."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "Dedicated classicPhong.filamat + unlitOpaque/unlitMasked/unlitBlend.filamat (shadingModel: unlit)",
+        "reason": "classicPhong.filamat evaluates X3D diffuse/specular/shininess/emissive/ambientIntensity directly; unlit*.filamat uses Filament shadingModel: unlit (exempt from lighting, fog, and tone-mapping skew for crisp UI panels)."
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Same .filamat shaders",
+        "reason": "Deferred to milestone 'webgpu'."
+      },
+      "filamentApiMapping": "classicPhong.filamat (custom surface/unlit-lit hybrid) and unlit*.filamat (shadingModel unlit, setMaskThreshold / blending transparent)",
+      "parityTolerance": "Unlit RGBA panel pixel luma within +/-2/255 of source pixels (post-sRGB encode)",
+      "conformanceCheck": "fixture-filament-scene-skinned-and-procedural.json"
+    },
+    {
+      "capabilityId": "dynamic-images-and-world-text",
+      "domain": "materials-lighting",
+      "sceneContractSection": "SCENE-CONTRACT §§2.3, 14, 15.6, 16.1-16.4",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "DataTexture RGBA8 (1..1024 px, linear, clamp, no mips) + 2D canvas text plane",
+        "reason": "writeImage updates DataTexture in place; authored Text rasterizes via host createCanvas."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "Texture(levels: 1, SRGB8_A8/RGBA8) updated in place via tex.setImage(engine, 0, PixelBuffer) + shared host createCanvas text rasterizer",
+        "reason": "Uploads only the latest writeImage pixels per syncScene() into existing level-0 Texture without rebuilding renderables or generating mipmaps."
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Identical Texture.setImage upload",
+        "reason": "Deferred to milestone 'webgpu'."
+      },
+      "filamentApiMapping": "Texture.Builder().width(w).height(h).levels(1).sampler(SAMPLER_2D).format(SRGB8_A8).build(engine) -> tex.setImage(engine, 0, Filament.PixelBuffer(pixels, RGBA, UBYTE))",
+      "parityTolerance": "0 scene rebuilds on writeImage; exact width/height bounds [1, 1024]; latest write wins per frame",
+      "conformanceCheck": "fixture-filament-scene-skinned-and-procedural.json"
+    },
+    {
+      "capabilityId": "punctual-lights-shadows-and-ibl",
+      "domain": "materials-lighting",
+      "sceneContractSection": "SCENE-CONTRACT §§2.1, 2.3, 11.9; RENDER-ADAPTERS.md §§116-206",
+      "threeWebGL2": {
+        "status": "limited",
+        "level": "Directional/Point/Spot lights + equirectangular float DataTexture PMREM via setEnvironmentResolver",
+        "reason": "Environment intensity mutates existing MeshStandardMaterial.envMapIntensity; materials added later keep default intensity until next setLighting.",
+        "limits": [
+          "Subtree-scoped X3D lights (scope: 'subtree') are refused.",
+          "Environment intensity is applied per-material rather than scene-globally."
+        ]
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "LightManager (DIRECTIONAL/POINT/FOCUSED_SPOT + v1.74+ 16-field ShadowOptions) + IndirectLight (KTX1 cmgen or CPU equirect->cubemap+3-band SH)",
+        "reason": "Converts Scene light intensities into Filament physical lux/lumens anchored at Camera.setExposureDirect(1.0), supports native scene-wide IndirectLight.setIntensity(intensity) covering newly added materials automatically, and supports both KTX1 IBL and host-resolved equirect-linear-rgb(a) Float32Array.",
+        "limits": [
+          "Subtree-scoped X3D lights (scope: 'subtree') are recorded in notDrawn / refused identically to Three.js.",
+          "In v1.74.0 View.setShadowType (VSM/DPCF/PCSS) is unbound (PCF default active); v1.81.0 exposes setShadowType."
+        ]
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Same LightManager + IndirectLight",
+        "reason": "Deferred to milestone 'webgpu'."
+      },
+      "filamentApiMapping": "LightManager.Builder(DIRECTIONAL|POINT|FOCUSED_SPOT).shadowOptions(...) + IndirectLight.Builder().reflections(cubemap).irradianceSh(3, sh27).intensity(intensity) + Camera.setExposureDirect(exposure)",
+      "parityTolerance": "Metal sphere luma >= 60 with IBL on vs <= 8 off; SetEnvironment(null) restores baseline cleanly; aborted generation discards texture with 0 leaks",
+      "conformanceCheck": "fixture-filament-scene-skinned-and-procedural.json + bad-filament-stale-generation-publish.json"
+    },
+    {
+      "capabilityId": "billboards-and-cameras",
+      "domain": "scene-core",
+      "sceneContractSection": "SCENE-CONTRACT §§2.3, 5, 11.7-11.8, 15.3, 16.8",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "PerspectiveCamera (world-scaled near/far, null zfar -> 1000) + onBeforeRender billboard rotation",
+        "reason": "Turns billboard entities toward active camera each draw without mutating Scene or raising scene.revision."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "Camera.setProjectionFov(VERTICAL) + pre-renderView TransformManager billboard orientation",
+        "reason": "Applies world-scaled near/far (zfar: null -> 1000 recorded in lens metadata), attaches camera headlight when navigation.headlight is true, and updates billboard TransformManager instances per active camera before renderView and before pick()."
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Identical Camera + TransformManager",
+        "reason": "Deferred to milestone 'webgpu'."
+      },
+      "filamentApiMapping": "Camera.setProjectionFov(fovDeg, aspect, near*worldScale, farChosen ? 1000 : zfar*worldScale, Camera$Fov.VERTICAL) + pre-draw TransformManager.setTransform on billboard entities",
+      "parityTolerance": "worldToScreen NDC projection within 0.5 px; scene.revision unchanged across draws; billboard pick hits drawn orientation",
+      "conformanceCheck": "fixture-filament-scene-skinned-and-procedural.json"
+    },
+    {
+      "capabilityId": "avatar-skinned-mesh-and-shared-skeleton",
+      "domain": "avatars-v08",
+      "sceneContractSection": "SCENE-CONTRACT §§12, 13, 18.4 (Family A: skinned-mesh + avatar-render/1 bridge)",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "Dual-accept assets.bodies (avatar-render/1) + v0.8 assets.skeletons multi-mesh shared Skeleton",
+        "reason": "Evaluates joint world matrices from rootMatrix + jointLocalMatrices and renders body + fitted boned garments."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "Dual-accept avatar-render/1 + v0.8 assets.skeletons via shared SkinningBuffer (or per-renderable setBonesFromMatrices)",
+        "reason": "Computes skinning palette M_j = G_j * IBM_j once per skeleton per pose write and binds across body and all baked-rigged-garments sorted by (role, wearOrder, slotId); places root via TransformManager from pose.rootMatrix.",
+        "limits": [
+          "On v1.74.0 where direct setBonesFromMatrices had pre-#10216 embind caveats on gltfio instances, custom VertexBuffer skinning or v1.81.0 SkinningBuffer.setBonesFromMatrices must be runtime-probed at boot; verified pixel motion is mandatory."
+        ]
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "SkinningBuffer on Backend.WEBGPU",
+        "reason": "Deferred to milestone 'webgpu'."
+      },
+      "filamentApiMapping": "SkinningBuffer.Builder().boneCount(N).build(engine) + sb.setBonesFromMatrices(engine, paletteMat4Array, 0) (v1.81.0) or RenderableManager.setBonesFromMatrices(inst, paletteMat4Array, 0)",
+      "parityTolerance": "Skinned vertex world positions match expected LBS formula and Three.js within 1e-5 m; 0 world rebuilds on writePose",
+      "conformanceCheck": "fixture-filament-scene-skinned-and-procedural.json"
+    },
+    {
+      "capabilityId": "avatar-triangle-visibility-mask",
+      "domain": "avatars-v08",
+      "sceneContractSection": "SCENE-CONTRACT §18.4.2, §18.5.4 (triangleVisibilityMask + writeTriangleMask)",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "BufferGeometry.setIndex(activeIndices) hardware index buffer view",
+        "reason": "Zero fragment discard, zero custom shader injection, non-destructive source geometry."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "Dedicated per-slot IndexBuffer(activeIndices) + RenderableManager.setGeometryAt(inst, primIdx, TRIANGLES, vb, activeIb, 0, activeIndices.length)",
+        "reason": "Rebuilds or updates only the slot's active IndexBuffer on writeTriangleMask while keeping the shared VertexBuffer and Scene assets.geometries untouched."
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Identical IndexBuffer + setGeometryAt",
+        "reason": "Deferred to milestone 'webgpu'."
+      },
+      "filamentApiMapping": "IndexBuffer.Builder().indexCount(activeIndices.length).bufferType(UINT).build(engine) -> ib.setBuffer(engine, Uint32Array.from(activeIndices)) -> rm.setGeometryAt(...)",
+      "parityTolerance": "Exact visible triangle set == { t : triangleVisibilityMask[t] === 1 }; 0 hidden triangles rasterized or picked",
+      "conformanceCheck": "fixture-filament-scene-skinned-and-procedural.json"
+    },
+    {
+      "capabilityId": "avatar-procedural-mesh-and-morphs",
+      "domain": "avatars-v08",
+      "sceneContractSection": "SCENE-CONTRACT §18.5 (Family B: procedural-mesh, writeGeometry, writeSkinBind)",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "Dynamic POSITION/NORMAL BufferAttribute + morphTargetInfluences + writeSkinBind",
+        "reason": "Applies procedural body reshaping and Stage 4 realtime cloth/cage updates in place."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "Dynamic VertexBuffer.setBufferAt + MorphTargetBuffer (setPositionsAt/setTangentsAt) + arity-2 rm.setMorphWeights(inst, Float32Array) + writeSkinBind",
+        "reason": "Supports up to 255 morph targets via MorphTargetBuffer (checked against live arity-2 setMorphWeights binding so silent 5-arg filament.d.ts lie never occurs) and updates dynamic POSITION/NORMAL->SHORT4 tangents and inverseBindMatrices in place.",
+        "limits": [
+          "rm.setMorphWeights arity MUST be runtime-checked (2 <= length <= 3); legacy 5-arg d.ts signature is a proven silent no-op on v1.74.0."
+        ]
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Identical VertexBuffer + MorphTargetBuffer",
+        "reason": "Deferred to milestone 'webgpu'."
+      },
+      "filamentApiMapping": "vb.setBufferAt(engine, 0, posF32) + SurfaceOrientation -> vb.setBufferAt(engine, 1, tangentsI16) + rm.setAxisAlignedBoundingBox + rm.setMorphWeights(inst, weightsF32)",
+      "parityTolerance": "Deformed vertex positions within 1e-5 m of Three.js; 0 world rebuilds on writeGeometry / writeSkinBind",
+      "conformanceCheck": "fixture-filament-scene-skinned-and-procedural.json"
+    },
+    {
+      "capabilityId": "avatar-articulated-gaussian-splat",
+      "domain": "avatars-v08",
+      "sceneContractSection": "SCENE-CONTRACT §18.6, §18.7 (Family C: articulated-splat + KHR_gaussian_splatting)",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "Sorted instanced EWA Gaussian splat pass (joint-weights, rigid-proxies, cage-deform + splatVisibilityMask)",
+        "reason": "Evaluates SE(3) covariance transport and SH bands on Three.js."
+      },
+      "filamentWebGL2": {
+        "status": "unavailable",
+        "level": "Truthful 'unavailable' capability + non-fatal notDrawn per splat entity in M6",
+        "reason": "Core Google Filament Web (v1.74.0 and v1.81.0) provides no native 3D Gaussian Splatting primitive or per-frame depth-sorted EWA splat pipeline; claiming 'supported' without a verified custom .filamat instanced-quad sorter is forbidden.",
+        "limits": [
+          "Any entity with components.splat is recorded in notDrawn and omitted without halting the frame."
+        ]
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Target architecture: WebGPU radix-sort compute + custom unlitBlend instanced quad .filamat depth-tested against mesh depth",
+        "reason": "Planned for milestones 'splatlay' and 'webgpu' (informed by Visionary arXiv:2512.08478v1 and GradRig arXiv:2609.05127v1)."
+      },
+      "filamentApiMapping": "M6 baseline: features.avatars.articulatedSplat.status = 'unavailable' -> push to notDrawn. Future splatlay/webgpu: custom unlitBlend .filamat + GPU radix-sorted instance buffer.",
+      "parityTolerance": "100% truthful capability report; 0 silent drops; all non-splat entities in the same Scene render identically",
+      "conformanceCheck": "fixture-filament-splat-truthful-notdrawn.json + bad-filament-silent-splat-downgrade.json"
+    },
+    {
+      "capabilityId": "surface-ray-picking-with-uv",
+      "domain": "interaction-picking",
+      "sceneContractSection": "SCENE-CONTRACT §§5, 14, 15.3, 15.5, 16.10, 16.12",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "Synchronous THREE.Raycaster returning { ref, distance, point, normal, primitive, uv? }",
+        "reason": "Intersects visible allowed meshes in world space and interpolates top-left TEXCOORD_0 UVs."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "Deterministic synchronous CPU BVH / Möller-Trumbore raycaster over Scene world transforms, activeIndices, posed skins, and camera-aligned billboards",
+        "reason": "Filament's native View.pick(x, y, cb) is asynchronous (GPU readback), screen-pixel-only, and omits world normal, primitive index, and TEXCOORD_0 UV; our shared plain-data CPU BVH raycaster satisfies synchronous pick(ray) identically across renderers.",
+        "limits": [
+          "View.pick(x, y, cb) may only be used as an optional diagnostic screen-pixel cross-check, never as the primary synchronous pick(ray) implementation."
+        ]
+      },
+      "filamentWebGPU": {
+        "status": "supported",
+        "level": "Same renderer-neutral CPU BVH raycaster",
+        "reason": "Pure JS math over Scene buffers + TransformManager world matrices works identically on WebGL2 and WebGPU."
+      },
+      "filamentApiMapping": "CPU AABB/BVH + Möller-Trumbore over visible allowed entities (honoring activeIndices, posed LBS/billboard matrices, and top-left TEXCOORD_0 barycentric interpolation)",
+      "parityTolerance": "Exact ref & primitive match; distance & point within 1e-5 m; uv within 1e-5 in [0,1]^2 (omitted when no TEXCOORD_0 or on box/sphere/cylinder/cone)",
+      "conformanceCheck": "fixture-filament-scene-skinned-and-procedural.json"
+    },
+    {
+      "capabilityId": "in-place-syncscene-delta-reconciliation",
+      "domain": "scene-core",
+      "sceneContractSection": "SCENE-CONTRACT §§3, 5, 13.2, 14, 15.1, 16.14, 18.7",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "All 14 IN_PLACE change kinds applied without world rebuild; changes === 'all' refreshes or rebuilds cleanly",
+        "reason": "Implemented in render/three/scene-view.mjs and verified by scene-view-kit."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "All 14 IN_PLACE change kinds applied directly to TransformManager, VertexBuffer, IndexBuffer, SkinningBuffer, MorphTargetBuffer, and Texture",
+        "reason": "Never rebuilds fixed world layers when movers pose, garments toggle masks, extensions repaint dynamic images, or loose application layers add/remove entities."
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Identical Filament scene-view delta reducer",
+        "reason": "Deferred to milestone 'webgpu'."
+      },
+      "filamentApiMapping": "scene.changes(this._seen) -> apply(changes) over all 14 IN_PLACE kinds; full rebuild only on fixed world layer stack / environment / navigation change",
+      "parityTolerance": "worldRebuilds === 0 across arbitrary sequences of the 14 IN_PLACE mutations",
+      "conformanceCheck": "fixture-filament-scene-skinned-and-procedural.json"
+    },
+    {
+      "capabilityId": "portal-rendered-textures-and-clipping",
+      "domain": "portals-views",
+      "sceneContractSection": "ORCHESTRATION-PLAN §Camera/portals/picking; RENDER-ADAPTERS.md §§70-74, 218-222",
+      "threeWebGL2": {
+        "status": "limited",
+        "level": "WebGLRenderTarget (ALWAYS / NEXT_FRAME_ONLY / NONE) + 1 global clippingPlane",
+        "reason": "Supports offscreen destination preview textures and one clip plane; full portal optical parity separately qualified."
+      },
+      "filamentWebGL2": {
+        "status": "limited",
+        "level": "Offscreen View + RenderTarget(COLOR RGBA8 + DEPTH24) rendered before main swapChain view; clip plane via custom material parameter or Camera custom projection",
+        "reason": "Filament renders offscreen Views into RenderTarget textures inside the same beginFrame/endFrame pair; global arbitrary clip planes are not a built-in View setter in v1.74.0/v1.81.0 JS bindings and require oblique near-plane projection (Camera.setCustomProjection) or material world-clip parameter.",
+        "limits": [
+          "setClipPlane uses oblique near-plane projection on portal Views or reports 'limited' when non-portal arbitrary clipping is requested."
+        ]
+      },
+      "filamentWebGPU": {
+        "status": "untested",
+        "level": "Offscreen View + RenderTarget on Backend.WEBGPU",
+        "reason": "Deferred to milestone 'webgpu'."
+      },
+      "filamentApiMapping": "RenderTarget.Builder().texture(COLOR, colorTex).texture(DEPTH, depthTex).build(engine) + previewView.setRenderTarget(rt) -> renderer.renderView(previewView) before main view",
+      "parityTolerance": "ALWAYS / NEXT_FRAME_ONLY / NONE cadence honored; 1x RenderTarget + Texture disposal on disposeRenderedTexture",
+      "conformanceCheck": "fixture-filament-live-swap-and-disposal.json"
+    },
+    {
+      "capabilityId": "hud-projection-and-camera-queries",
+      "domain": "portals-views",
+      "sceneContractSection": "ORCHESTRATION-PLAN §Camera/portals/picking; RENDER-ADAPTERS.md §§60-66",
+      "threeWebGL2": {
+        "status": "supported",
+        "level": "worldToScreen + cameraDistanceTo + getCameraTransform + getViewMatrix + createCanvasTexture",
+        "reason": "Projects 3D world positions to pixel coordinates with behind-camera flag for HUD nameplates and spatial labels."
+      },
+      "filamentWebGL2": {
+        "status": "supported",
+        "level": "Camera.getViewMatrix + Camera.getProjectionMatrix + viewport NDC transform + Canvas2D Texture level-0 upload",
+        "reason": "Computes exact clip/NDC/viewport coordinates from Filament Camera matrices and uploads 2D HUD canvases into SRGB8_A8 level-0 Textures."
+      },
+      "filamentWebGPU": {
+        "status": "supported",
+        "level": "Identical Camera matrix projection math",
+        "reason": "Pure camera matrix math over Filament Camera view/projection matrices."
+      },
+      "filamentApiMapping": "camera.getViewMatrix() + camera.getProjectionMatrix() -> clip = P * V * [x,y,z,1] -> pixel [sx, sy, behind] + Texture.Builder().levels(1).format(SRGB8_A8)",
+      "parityTolerance": "worldToScreen pixel [x, y] within 0.5 px and identical behind boolean; cameraDistanceTo within 1e-6 m",
+      "conformanceCheck": "fixture-filament-scene-skinned-and-procedural.json"
+    }
+  ]
+}

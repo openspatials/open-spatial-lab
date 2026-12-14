@@ -1,0 +1,466 @@
+{
+  "@context": {
+    "@version": 1.1,
+    "um": "https://universalmanifest.net/ns/um#",
+    "schema": "https://schema.org/",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "id": "@id",
+    "type": "@type",
+    "Manifest": "um:Manifest",
+    "Facet": "um:Facet",
+    "Entity": "um:Entity",
+    "Consent": "um:Consent",
+    "Receipt": "um:Receipt",
+    "Device": "um:Device",
+    "BilateralSession": "um:BilateralSession",
+    "TargetPresentation": "um:TargetPresentation",
+    "agentDelegation": "um:agentDelegation",
+    "manifestVersion": "um:manifestVersion",
+    "subject": {
+      "@id": "um:subject",
+      "@type": "@id"
+    },
+    "issuedAt": {
+      "@id": "um:issuedAt",
+      "@type": "xsd:dateTime"
+    },
+    "expiresAt": {
+      "@id": "um:expiresAt",
+      "@type": "xsd:dateTime"
+    },
+    "requiredTrustTier": {
+      "@id": "um:requiredTrustTier",
+      "@type": "xsd:integer"
+    },
+    "requiredLiveness": {
+      "@id": "um:requiredLiveness"
+    },
+    "minFreshness": "um:minFreshness",
+    "userVerified": {
+      "@id": "um:userVerified",
+      "@type": "xsd:boolean"
+    },
+    "requiredAssuranceClass": "um:requiredAssuranceClass",
+    "facets": {
+      "@id": "um:facets",
+      "@container": "@set"
+    },
+    "claims": {
+      "@id": "um:claims",
+      "@container": "@set"
+    },
+    "consents": {
+      "@id": "um:consents",
+      "@container": "@set"
+    },
+    "devices": {
+      "@id": "um:devices",
+      "@container": "@set"
+    },
+    "localProvenance": {
+      "@id": "um:localProvenance",
+      "@context": {
+        "attestedBy": "um:attestedBy",
+        "keyProtection": "um:keyProtection",
+        "remoteAttestation": "um:remoteAttestation",
+        "correlatorClass": "um:correlatorClass",
+        "bootPosture": {
+          "@id": "um:bootPosture",
+          "@context": {
+            "secureBoot": "um:secureBoot",
+            "debugInterfaces": "um:debugInterfaces",
+            "codeSigningCerts": "um:codeSigningCerts",
+            "bootMedia": "um:bootMedia",
+            "policyMutable": "um:policyMutable"
+          }
+        },
+        "platformIdentity": {
+          "@id": "um:platformIdentity",
+          "@context": {
+            "deviceModel": "um:deviceModel"
+          }
+        }
+      }
+    },
+    "pointers": {
+      "@id": "um:pointers",
+      "@container": "@set"
+    },
+    "actorState": {
+      "@id": "um:actorState"
+    },
+    "name": "schema:name",
+    "description": "schema:description",
+    "ref": {
+      "@id": "um:ref",
+      "@type": "@id"
+    },
+    "entity": {
+      "@id": "um:entity"
+    },
+    "encryptionProfile": "um:encryptionProfile",
+    "padding": "um:padding",
+    "protected": "um:jweProtected",
+    "recipients": {
+      "@id": "um:jweRecipients",
+      "@container": "@set"
+    },
+    "header": "um:jweHeader",
+    "kid": "um:jweKid",
+    "encrypted_key": "um:jweEncryptedKey",
+    "iv": "um:jweIv",
+    "ciphertext": "um:jweCiphertext",
+    "tag": "um:jweTag",
+    "previousKid": "um:jwePreviousKid",
+    "rotationReason": "um:jweRotationReason",
+    "revokedRecipientKid": "um:jweRevokedRecipientKid",
+    "revocationAction": "um:jweRevocationAction",
+    "issuer": {
+      "@id": "um:issuer",
+      "@type": "@id"
+    },
+    "claimProof": {
+      "@id": "um:claimProof"
+    },
+    "boundDids": {
+      "@id": "um:boundDids",
+      "@container": "@set"
+    },
+    "attester": {
+      "@id": "um:attester",
+      "@type": "@id"
+    },
+    "attestationMethod": "um:attestationMethod",
+    "attestedAt": {
+      "@id": "um:attestedAt",
+      "@type": "xsd:dateTime"
+    },
+    "facetRef": {
+      "@id": "um:facetRef",
+      "@type": "@id"
+    },
+    "scope": {
+      "@id": "um:scope",
+      "@container": "@set"
+    },
+    "purpose": "um:purpose",
+    "grantedAt": {
+      "@id": "um:grantedAt",
+      "@type": "xsd:dateTime"
+    },
+    "grantor": {
+      "@id": "um:grantor",
+      "@type": "@id"
+    },
+    "withdrawnAt": {
+      "@id": "um:withdrawnAt",
+      "@type": "xsd:dateTime"
+    },
+    "conditions": {
+      "@id": "um:conditions",
+      "@container": "@set"
+    },
+    "unlockWindowFacets": {
+      "@id": "um:unlockWindowFacets",
+      "@container": "@set"
+    },
+    "idleLifetime": {
+      "@id": "um:idleLifetime",
+      "@type": "xsd:duration"
+    },
+    "absoluteLifetime": {
+      "@id": "um:absoluteLifetime",
+      "@type": "xsd:duration"
+    },
+    "lockOnSleep": {
+      "@id": "um:lockOnSleep",
+      "@type": "xsd:boolean"
+    },
+    "target": {
+      "@id": "um:target",
+      "@type": "@id"
+    },
+    "label": "um:label",
+    "createdAt": {
+      "@id": "um:createdAt",
+      "@type": "xsd:dateTime"
+    },
+    "delegateType": "um:delegateType",
+    "delegatedBy": {
+      "@id": "um:delegatedBy",
+      "@type": "@id"
+    },
+    "delegatedAt": {
+      "@id": "um:delegatedAt",
+      "@type": "xsd:dateTime"
+    },
+    "delegateId": {
+      "@id": "um:delegateId",
+      "@type": "@id"
+    },
+    "livenessEndpoint": {
+      "@id": "um:livenessEndpoint",
+      "@type": "@id"
+    },
+    "holderBinding": {
+      "@id": "um:holderBinding"
+    },
+    "mode": "um:bindingMode",
+    "cnfThumbprint": "um:cnfThumbprint",
+    "commitment": "um:commitment",
+    "pseudonymScope": "um:pseudonymScope",
+    "boundDid": {
+      "@id": "um:boundDid",
+      "@type": "@id"
+    },
+    "subjectProof": "um:subjectProof",
+    "boundDidProof": "um:boundDidProof",
+    "bindingProof": {
+      "@id": "um:bindingProof"
+    },
+    "cryptosuite": "um:cryptosuite",
+    "proofSystem": "um:proofSystem",
+    "circuit": "um:circuit",
+    "publicInputs": {
+      "@id": "um:publicInputs"
+    },
+    "commitmentA": "um:commitmentA",
+    "commitmentB": "um:commitmentB",
+    "publicKeyA": "um:publicKeyA",
+    "publicKeyB": "um:publicKeyB",
+    "derivationPathA": "um:derivationPathA",
+    "derivationPathB": "um:derivationPathB",
+    "ceremonyProof": {
+      "@id": "um:ceremonyProof"
+    },
+    "threshold": "um:threshold",
+    "attesters": {
+      "@id": "um:attesters",
+      "@container": "@set"
+    },
+    "ceremonyId": {
+      "@id": "um:ceremonyId",
+      "@type": "@id"
+    },
+    "aggregateProof": "um:aggregateProof",
+    "presentationProof": {
+      "@id": "um:presentationProof"
+    },
+    "proofType": "um:proofType",
+    "challenge": "um:challenge",
+    "audience": {
+      "@id": "um:audience",
+      "@type": "@id"
+    },
+    "proofPurpose": "um:proofPurpose",
+    "proofValue": "um:proofValue",
+    "verificationMethod": {
+      "@id": "um:verificationMethod",
+      "@type": "@id"
+    },
+    "livenessAttestation": {
+      "@id": "um:livenessAttestation"
+    },
+    "validUntil": {
+      "@id": "um:validUntil",
+      "@type": "xsd:dateTime"
+    },
+    "method": "um:method",
+    "signature": {
+      "@id": "um:signature"
+    },
+    "postQuantumSignature": {
+      "@id": "um:postQuantumSignature"
+    },
+    "algorithm": "um:algorithm",
+    "canonicalization": "um:canonicalization",
+    "keyRef": {
+      "@id": "um:keyRef",
+      "@type": "@id"
+    },
+    "publicKeySpkiB64": "um:publicKeySpkiB64",
+    "created": {
+      "@id": "um:created",
+      "@type": "xsd:dateTime"
+    },
+    "value": "um:value",
+    "statusRef": {
+      "@id": "um:statusRef",
+      "@type": "@id"
+    },
+    "revocationCursor": "um:revocationCursor",
+    "manifestId": {
+      "@id": "um:manifestId",
+      "@type": "@id"
+    },
+    "sourceAttribution": "um:sourceAttribution",
+    "outcome": "um:outcome",
+    "signatureCheck": "um:signatureCheck",
+    "postQuantumSignatureCheck": "um:postQuantumSignatureCheck",
+    "freshnessCheck": "um:freshnessCheck",
+    "timeStatus": "um:timeStatus",
+    "timeUncertainty": {
+      "@id": "um:timeUncertainty",
+      "@type": "xsd:duration"
+    },
+    "timeSource": "um:timeSource",
+    "revocationStatus": "um:revocationStatus",
+    "revocationReason": "um:revocationReason",
+    "keyRefResolution": "um:keyRefResolution",
+    "facetStatuses": {
+      "@id": "um:facetStatuses",
+      "@container": "@set"
+    },
+    "facetId": {
+      "@id": "um:facetId",
+      "@type": "@id"
+    },
+    "status": "um:status",
+    "reason": "um:reason",
+    "consentStatuses": {
+      "@id": "um:consentStatuses",
+      "@container": "@set"
+    },
+    "consentRef": {
+      "@id": "um:consentRef",
+      "@type": "@id"
+    },
+    "claimStatuses": {
+      "@id": "um:claimStatuses",
+      "@container": "@set"
+    },
+    "claimRef": {
+      "@id": "um:claimRef",
+      "@type": "@id"
+    },
+    "tier": {
+      "@id": "um:tier",
+      "@type": "xsd:integer"
+    },
+    "effectiveTrustTier": {
+      "@id": "um:effectiveTrustTier",
+      "@type": "xsd:integer"
+    },
+    "holderBindingStatus": "um:holderBindingStatus",
+    "presentationProofStatus": "um:presentationProofStatus",
+    "livenessStatus": "um:livenessStatus",
+    "crossDidBindingStatus": "um:crossDidBindingStatus",
+    "deviceAttestationStatus": {
+      "@id": "um:deviceAttestationStatus",
+      "@container": "@set"
+    },
+    "bindingProofStatus": {
+      "@id": "um:bindingProofStatus",
+      "@container": "@set"
+    },
+    "ceremonyProofStatus": {
+      "@id": "um:ceremonyProofStatus",
+      "@container": "@set"
+    },
+    "transparencyAnchorStatus": {
+      "@id": "um:transparencyAnchorStatus",
+      "@container": "@set"
+    },
+    "assuranceStatus": {
+      "@id": "um:assuranceStatus"
+    },
+    "assertedClass": "um:assertedClass",
+    "met": {
+      "@id": "um:met",
+      "@type": "xsd:boolean"
+    },
+    "unprocessedEntries": {
+      "@id": "um:unprocessedEntries",
+      "@container": "@set",
+      "@context": {
+        "kind": "um:unprocessedKind",
+        "type": "um:unprocessedType"
+      }
+    },
+    "checkedAt": {
+      "@id": "um:checkedAt",
+      "@type": "xsd:dateTime"
+    },
+    "processedAt": {
+      "@id": "um:processedAt",
+      "@type": "xsd:dateTime"
+    },
+    "warnings": {
+      "@id": "um:warnings",
+      "@container": "@set"
+    },
+    "code": "um:code",
+    "message": "um:message",
+    "receiptId": {
+      "@id": "um:receiptId",
+      "@type": "@id"
+    },
+    "evaluatorId": {
+      "@id": "um:evaluatorId",
+      "@type": "@id"
+    },
+    "exchangeId": {
+      "@id": "um:exchangeId",
+      "@type": "@id"
+    },
+    "seq": {
+      "@id": "um:seq",
+      "@type": "xsd:integer"
+    },
+    "prevHash": "um:prevHash",
+    "chainId": {
+      "@id": "um:chainId",
+      "@type": "@id"
+    },
+    "events": {
+      "@id": "um:events",
+      "@container": "@set"
+    },
+    "eventType": "um:eventType",
+    "at": {
+      "@id": "um:at",
+      "@type": "xsd:dateTime"
+    },
+    "subjectRef": {
+      "@id": "um:subjectRef",
+      "@type": "@id"
+    },
+    "facetKeyRef": {
+      "@id": "um:facetKeyRef",
+      "@type": "@id"
+    },
+    "receiptSignature": {
+      "@id": "um:receiptSignature"
+    },
+    "sessionId": {
+      "@id": "um:sessionId",
+      "@type": "@id"
+    },
+    "participants": {
+      "@id": "um:participants",
+      "@container": "@set"
+    },
+    "did": {
+      "@id": "um:did",
+      "@type": "@id"
+    },
+    "participantKey": {
+      "@id": "um:participantKey"
+    },
+    "role": "um:role",
+    "initiatedAt": {
+      "@id": "um:initiatedAt",
+      "@type": "xsd:dateTime"
+    },
+    "state": "um:sessionState",
+    "updatedAt": {
+      "@id": "um:updatedAt",
+      "@type": "xsd:dateTime"
+    },
+    "cursor": "um:cursor",
+    "nextCheck": {
+      "@id": "um:nextCheck",
+      "@type": "xsd:duration"
+    }
+  }
+}

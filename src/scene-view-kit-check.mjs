@@ -205,7 +205,7 @@ await check("swap-visitor", "A renderer attached to a Scene that already has a v
     adapter.attachScene(scene);
     adapter.syncScene();
     oneLiveSkinDrawn("attached mid-visit");
-    scene.addLayer(worldLayer(), { name: "world-2" });
+    adapter.attachScene(sceneWith(["a"]));
     adapter.syncScene();
     assert.equal(bound.length, 2, "the full rebuild did not build the body again");
     oneLiveSkinDrawn("after a full rebuild");
@@ -340,7 +340,7 @@ const panel = JSON.parse(readFixture("panel-surface.json"), decodeTyped);
 const { createSelect, createSensors, pickLink } = await import(`${ENGINE}interaction/sensors.mjs`);
 const { x3dImporter } = await import(`${ENGINE}import/x3d/to-scene.mjs`);
 const PANEL = { layer: "extensions", id: "panel" }, { width: W, height: H } = panel.image;
-const UNLIT = { model: "unlit", colorSpace: "srgb", baseColorFactor: [1, 1, 1, 1], baseColorTexture: { texture: "face", texCoord: 0 }, doubleSided: false, alphaMode: "OPAQUE" };
+const UNLIT = { model: "unlit", baseColorFactor: [1, 1, 1, 1], baseColorTexture: { texture: "face", texCoord: 0 }, doubleSided: false, alphaMode: "OPAQUE" };
 /** A layer the application writes (a second writer's layer, section 15.1), empty: what it holds is added after load. */
 const extensionsLayer = (entities = []) => ({ kind: "content", source: { uri: null, format: "application" }, navigation: null, environment: null,
     entities, assets: { geometries: {}, materials: {}, textures: {}, images: {} } });
@@ -435,7 +435,7 @@ await check("assets", "scene.addAsset and scene.removeAsset record their changes
         { revision: before + 2, kind: "asset-removed", ref: { layer: "extensions", id: "spare" }, component: "images" }], "addAsset and removeAsset did not record one change each");
     const refused = scene.revision;
     assert.throws(() => scene.addAsset("extensions", "images", "face", { dynamic: true, width: 1, height: 1 }), /already exists/);
-    assert.throws(() => scene.addAsset("extensions", "bodies", "b", descriptor), /is not "geometries"/);
+    assert.throws(() => scene.addAsset("extensions", "clips", "b", descriptor), /is not "geometries"/);
     assert.throws(() => scene.addAsset("extensions", "textures", "t", { image: "none" }), /missing image/);
     assert.throws(() => scene.addAsset("extensions", "materials", "m", { ...UNLIT, baseColorTexture: { texture: "none", texCoord: 0 } }), /missing texture/);
     assert.throws(() => scene.addAsset("extensions", "materials", "m", { ...UNLIT, model: "toon" }), /is not "pbr", "classic" or "unlit"/);
@@ -693,7 +693,812 @@ await check("application-layer-in-place", "The first entity added to an empty ap
     adapter.dispose();
 });
 
+// Modular avatar representations in the Scene (docs/engine/SCENE-CONTRACT-V0.md, section 18, scene-avatar/1):
+// 1. Multi-mesh shared skeletons ("skinned-mesh") with deterministic garment slot ordering, non-destructive
+//    triangleVisibilityMask / activeIndices views (writeTriangleMask), holder attachments and Three.js leak refusal.
+// 2. Dynamic procedural meshes ("procedural-mesh") with in-place POSITION, explicit NORMAL, MORPH_WEIGHTS and writeSkinBind.
+// 3. Articulated Gaussian splat avatars ("articulated-splat") across rigid-proxies, joint-weights and cage-deform bindings,
+//    splatVisibilityMask culling (writeSplatMask), camera-distance depth sorting and non-fatal notDrawn fallback.
+const IDENTITY_MAT4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const transMat4 = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+
+const HUMANOID_16_BIND_LOCAL = [
+    transMat4(0, 0, 0), transMat4(0, 0.94, 0), transMat4(0, 0.24, 0), transMat4(0, 0.36, 0),
+    transMat4(0.18, 0.18, 0), transMat4(0.27, 0, 0), transMat4(0.25, 0, 0),
+    transMat4(-0.18, 0.18, 0), transMat4(-0.27, 0, 0), transMat4(-0.25, 0, 0),
+    transMat4(0.1, -0.06, 0), transMat4(0, -0.42, 0), transMat4(0, -0.41, 0),
+    transMat4(-0.1, -0.06, 0), transMat4(0, -0.42, 0), transMat4(0, -0.41, 0),
+];
+const HUMANOID_16_INV_BIND = [
+    transMat4(0, 0, 0), transMat4(0, -0.94, 0), transMat4(0, -1.18, 0), transMat4(0, -1.54, 0),
+    transMat4(-0.18, -1.36, 0), transMat4(-0.45, -1.36, 0), transMat4(-0.7, -1.36, 0),
+    transMat4(0.18, -1.36, 0), transMat4(0.45, -1.36, 0), transMat4(0.7, -1.36, 0),
+    transMat4(-0.1, -0.88, 0), transMat4(-0.1, -0.46, 0), transMat4(-0.1, -0.05, 0),
+    transMat4(0.1, -0.88, 0), transMat4(0.1, -0.46, 0), transMat4(0.1, -0.05, 0),
+];
+const PROC_16_BIND_LOCAL = [
+    transMat4(0, 0, 0), transMat4(0, 0.98, 0), transMat4(0, 0.26, 0), transMat4(0, 0.38, 0),
+    transMat4(0.2, 0.19, 0), transMat4(0.28, 0, 0), transMat4(0.26, 0, 0),
+    transMat4(-0.2, 0.19, 0), transMat4(-0.28, 0, 0), transMat4(-0.26, 0, 0),
+    transMat4(0.11, -0.06, 0), transMat4(0, -0.44, 0), transMat4(0, -0.43, 0),
+    transMat4(-0.11, -0.06, 0), transMat4(0, -0.44, 0), transMat4(0, -0.43, 0),
+];
+const PROC_16_INV_BIND = [
+    transMat4(0, 0, 0), transMat4(0, -0.98, 0), transMat4(0, -1.24, 0), transMat4(0, -1.62, 0),
+    transMat4(-0.2, -1.43, 0), transMat4(-0.48, -1.43, 0), transMat4(-0.74, -1.43, 0),
+    transMat4(0.2, -1.43, 0), transMat4(0.48, -1.43, 0), transMat4(0.74, -1.43, 0),
+    transMat4(-0.11, -0.92, 0), transMat4(-0.11, -0.48, 0), transMat4(-0.11, -0.05, 0),
+    transMat4(0.11, -0.92, 0), transMat4(0.11, -0.48, 0), transMat4(0.11, -0.05, 0),
+];
+
+const PUBLISHED_AVATAR_FIXTURES = {
+    "fixture-scene-skinned-garments.json": {
+        schema: "scene/0",
+        avatarContract: "scene-avatar/1",
+        revision: 4,
+        rendererCapabilities: {
+            skinnedMesh: { status: "supported", level: "UsdSkel/glTF shared skeletons + avatar-render/1", reason: "Evaluates column-major skinning matrices identically in Three.js and Filament.", limits: [] },
+            multiMeshSkeleton: { status: "supported", level: "multi-mesh shared skeleton + triangleVisibilityMask index sublist", reason: "Body and modular boned garments share one skeleton; hidden body triangles are skipped via derived index buffer views with zero custom shader patches.", limits: [] },
+            proceduralGeometry: { status: "supported", level: "in-place POSITION/NORMAL/MORPH_WEIGHTS + writeSkinBind", reason: "Dynamic mesh buffers and skeleton bind matrices update in place during syncScene().", limits: [] },
+            articulatedSplat: { status: "supported", level: "KHR_gaussian_splatting ellipse + joint-weights/rigid-proxies", reason: "Articulated Gaussians update covariance and opacity mask in place.", limits: [] },
+        },
+        layers: [{
+            name: "visitors",
+            kind: "content",
+            visible: true,
+            placement: IDENTITY,
+            source: { format: "application" },
+            entities: [{
+                id: "visitor:mira-dressed",
+                name: "Mira Dressed Modular",
+                parent: null,
+                transform: IDENTITY,
+                components: {
+                    skin: {
+                        representation: "skinned-mesh",
+                        bodyKind: "glb-body",
+                        bodyProviderSchemaRef: "avatar-body-provider/0",
+                        outerMeshSchemaRef: "avatar-outer-mesh/0",
+                        clothingSolverSchemaRef: "clothing-solver/0",
+                        garmentOutputMode: "baked-rigged-garments",
+                        skeleton: "skel-humanoid-16",
+                        meshes: [
+                            {
+                                slotId: "body-base",
+                                role: "body",
+                                primitives: [{ geometry: "geom-body-base", material: "mat-skin" }],
+                                hiding: {
+                                    outerMeshSchemaRef: "avatar-outer-mesh/0",
+                                    hidingMode: "triangle-mask",
+                                    hiddenRegions: ["upper", "lower"],
+                                    triangleVisibilityMask: [1, 0, 0, 1],
+                                    activeIndices: [0, 1, 2, 3, 4, 5],
+                                },
+                            },
+                            { slotId: "garment-shirt-20", role: "garment", wearOrder: 20, primitives: [{ geometry: "geom-shirt-fitted", material: "mat-shirt" }] },
+                            { slotId: "garment-coat-30", role: "garment", wearOrder: 30, primitives: [{ geometry: "geom-coat-fitted", material: "mat-coat" }] },
+                        ],
+                        pose: {
+                            schema: "completed-pose/1",
+                            rootMatrix: transMat4(1.2, 0, -2.5),
+                            rootFrame: "world",
+                            frame: "avatar-holder",
+                            jointFrame: "nearest-mapped-parent-or-holder",
+                            units: "metres",
+                            matrixOrder: "column-major",
+                            jointIds: ["root", "pelvis", "spine_01", "Head", "upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r", "thigh_l", "calf_l", "foot_l", "thigh_r", "calf_r", "foot_r"],
+                            parentJointIds: [null, "root", "pelvis", "spine_01", "spine_01", "upperarm_l", "lowerarm_l", "spine_01", "upperarm_r", "lowerarm_r", "pelvis", "thigh_l", "calf_l", "pelvis", "thigh_r", "calf_r"],
+                            jointLocalMatrices: HUMANOID_16_BIND_LOCAL,
+                            attachments: [{
+                                itemId: "equip-mug",
+                                frame: "avatar-holder",
+                                units: "metres",
+                                matrixOrder: "column-major",
+                                attachmentPoint: "rightHand",
+                                itemMatrix: transMat4(-0.7, 1.36, 0.08),
+                                parentMatrix: transMat4(-0.7, 1.36, 0),
+                            }],
+                        },
+                    },
+                },
+            }],
+            assets: {
+                skeletons: {
+                    "skel-humanoid-16": {
+                        type: "skeleton",
+                        roleSet: "vrm-humanoid/1",
+                        structure: "actionforge",
+                        jointFrame: "nearest-mapped-parent-or-holder",
+                        matrixOrder: "column-major",
+                        units: "metres",
+                        jointIds: ["root", "pelvis", "spine_01", "Head", "upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r", "thigh_l", "calf_l", "foot_l", "thigh_r", "calf_r", "foot_r"],
+                        parentJointIds: [null, "root", "pelvis", "spine_01", "spine_01", "upperarm_l", "lowerarm_l", "spine_01", "upperarm_r", "lowerarm_r", "pelvis", "thigh_l", "calf_l", "pelvis", "thigh_r", "calf_r"],
+                        roleMap: {
+                            root: "root", hips: "pelvis", spine: "spine_01", head: "Head",
+                            leftUpperArm: "upperarm_l", leftLowerArm: "lowerarm_l", leftHand: "hand_l",
+                            rightUpperArm: "upperarm_r", rightLowerArm: "lowerarm_r", rightHand: "hand_r",
+                            leftUpperLeg: "thigh_l", leftLowerLeg: "calf_l", leftFoot: "foot_l",
+                            rightUpperLeg: "thigh_r", rightLowerLeg: "calf_r", rightFoot: "foot_r",
+                        },
+                        bindLocalMatrices: HUMANOID_16_BIND_LOCAL,
+                        inverseBindMatrices: HUMANOID_16_INV_BIND,
+                    },
+                },
+                geometries: {
+                    "geom-body-base": {
+                        type: "mesh", dynamic: false, mode: 4,
+                        attributes: {
+                            POSITION: [-0.08, 1.55, 0.08, 0.08, 1.55, 0.08, 0.0, 1.72, 0.06, 0.05, 0.05, 0.10, 0.15, 0.05, 0.10, 0.10, 0.05, -0.05, -0.16, 1.15, 0.10, 0.16, 1.15, 0.10, 0.0, 1.38, 0.10, -0.14, 0.85, 0.09, 0.14, 0.85, 0.09, 0.0, 0.98, 0.09],
+                            NORMAL: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+                            JOINTS_0: [3, 0, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0, 12, 0, 0, 0, 12, 0, 0, 0, 12, 0, 0, 0, 2, 1, 0, 0, 2, 1, 0, 0, 2, 1, 0, 0, 1, 10, 0, 0, 1, 13, 0, 0, 1, 0, 0, 0],
+                            WEIGHTS_0: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0.8, 0.2, 0, 0, 0.8, 0.2, 0, 0, 0.9, 0.1, 0, 0, 0.7, 0.3, 0, 0, 0.7, 0.3, 0, 0, 1, 0, 0, 0],
+                        },
+                        indices: [0, 1, 2, 6, 7, 8, 9, 10, 11, 3, 4, 5],
+                        triangleRegions: ["head", "upper", "lower", "foot_l"],
+                    },
+                    "geom-shirt-fitted": {
+                        type: "mesh", dynamic: false, mode: 4,
+                        attributes: {
+                            POSITION: [-0.18, 1.14, 0.11, 0.18, 1.14, 0.11, 0.0, 1.40, 0.11],
+                            NORMAL: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+                            JOINTS_0: [2, 1, 0, 0, 2, 1, 0, 0, 2, 4, 7, 0],
+                            WEIGHTS_0: [0.8, 0.2, 0, 0, 0.8, 0.2, 0, 0, 0.7, 0.15, 0.15, 0],
+                        },
+                        indices: [0, 1, 2],
+                    },
+                    "geom-coat-fitted": {
+                        type: "mesh", dynamic: false, mode: 4,
+                        attributes: {
+                            POSITION: [-0.20, 0.82, 0.12, 0.20, 0.82, 0.12, 0.0, 1.42, 0.12],
+                            NORMAL: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+                            JOINTS_0: [1, 10, 0, 0, 1, 13, 0, 0, 2, 4, 7, 0],
+                            WEIGHTS_0: [0.65, 0.35, 0, 0, 0.65, 0.35, 0, 0, 0.7, 0.15, 0.15, 0],
+                        },
+                        indices: [0, 1, 2],
+                    },
+                },
+                materials: {
+                    "mat-skin": { model: "pbr", colorSpace: "linear", baseColorFactor: [0.78, 0.58, 0.46, 1.0], metallicFactor: 0.0, roughnessFactor: 0.65, emissiveFactor: [0, 0, 0], doubleSided: false, alphaMode: "OPAQUE" },
+                    "mat-shirt": { model: "pbr", colorSpace: "linear", baseColorFactor: [0.92, 0.94, 0.96, 1.0], metallicFactor: 0.0, roughnessFactor: 0.8, emissiveFactor: [0, 0, 0], doubleSided: false, alphaMode: "OPAQUE" },
+                    "mat-coat": { model: "pbr", colorSpace: "linear", baseColorFactor: [0.16, 0.22, 0.32, 1.0], metallicFactor: 0.05, roughnessFactor: 0.72, emissiveFactor: [0, 0, 0], doubleSided: true, alphaMode: "OPAQUE" },
+                },
+            },
+        }],
+        mutations: [{
+            call: "writeTriangleMask",
+            changeKind: "triangle-mask",
+            inPlace: true,
+            ref: { layer: "visitors", id: "visitor:mira-dressed" },
+            slotId: "body-base",
+            hiddenRegions: ["upper"],
+            triangleVisibilityMask: [1, 0, 1, 1],
+            activeIndices: [0, 1, 2, 9, 10, 11, 3, 4, 5],
+        }],
+    },
+    "fixture-scene-procedural-body.json": {
+        schema: "scene/0",
+        avatarContract: "scene-avatar/1",
+        revision: 7,
+        layers: [{
+            name: "visitors",
+            kind: "content",
+            visible: true,
+            placement: IDENTITY,
+            source: { format: "application" },
+            entities: [{
+                id: "visitor:parametric-01",
+                name: "Procedural Parametric Body",
+                parent: null,
+                transform: IDENTITY,
+                components: {
+                    skin: {
+                        representation: "procedural-mesh",
+                        bodyKind: "procedural-body",
+                        bodyProviderSchemaRef: "avatar-body-provider/0",
+                        outerMeshSchemaRef: "avatar-outer-mesh/0",
+                        clothingSolverSchemaRef: "clothing-solver/0",
+                        garmentOutputMode: "realtime-solver",
+                        skeleton: "skel-parametric-16",
+                        meshes: [
+                            { slotId: "proc-body", role: "body", primitives: [{ geometry: "geom-proc-body", material: "mat-proc-skin" }] },
+                            { slotId: "realtime-tunic", role: "garment", wearOrder: 20, primitives: [{ geometry: "geom-proc-tunic", material: "mat-proc-tunic" }] },
+                        ],
+                        pose: {
+                            schema: "completed-pose/1",
+                            rootMatrix: transMat4(-1.0, 0, 0.5),
+                            rootFrame: "world",
+                            frame: "avatar-holder",
+                            jointFrame: "nearest-mapped-parent-or-holder",
+                            units: "metres",
+                            matrixOrder: "column-major",
+                            jointIds: ["root", "hips", "spine", "head", "leftUpperArm", "leftLowerArm", "leftHand", "rightUpperArm", "rightLowerArm", "rightHand", "leftUpperLeg", "leftLowerLeg", "leftFoot", "rightUpperLeg", "rightLowerLeg", "rightFoot"],
+                            parentJointIds: [null, "root", "hips", "spine", "spine", "leftUpperArm", "leftLowerArm", "spine", "rightUpperArm", "rightLowerArm", "hips", "leftUpperLeg", "leftLowerLeg", "hips", "rightUpperLeg", "rightLowerLeg"],
+                            jointLocalMatrices: PROC_16_BIND_LOCAL,
+                            attachments: [],
+                        },
+                    },
+                },
+            }],
+            assets: {
+                skeletons: {
+                    "skel-parametric-16": {
+                        type: "skeleton",
+                        roleSet: "vrm-humanoid/1",
+                        structure: "procedural",
+                        jointFrame: "nearest-mapped-parent-or-holder",
+                        matrixOrder: "column-major",
+                        units: "metres",
+                        dynamicBind: true,
+                        jointIds: ["root", "hips", "spine", "head", "leftUpperArm", "leftLowerArm", "leftHand", "rightUpperArm", "rightLowerArm", "rightHand", "leftUpperLeg", "leftLowerLeg", "leftFoot", "rightUpperLeg", "rightLowerLeg", "rightFoot"],
+                        parentJointIds: [null, "root", "hips", "spine", "spine", "leftUpperArm", "leftLowerArm", "spine", "rightUpperArm", "rightLowerArm", "hips", "leftUpperLeg", "leftLowerLeg", "hips", "rightUpperLeg", "rightLowerLeg"],
+                        roleMap: {
+                            root: "root", hips: "hips", spine: "spine", head: "head",
+                            leftUpperArm: "leftUpperArm", leftLowerArm: "leftLowerArm", leftHand: "leftHand",
+                            rightUpperArm: "rightUpperArm", rightLowerArm: "rightLowerArm", rightHand: "rightHand",
+                            leftUpperLeg: "leftUpperLeg", leftLowerLeg: "leftLowerLeg", leftFoot: "leftFoot",
+                            rightUpperLeg: "rightUpperLeg", rightLowerLeg: "rightLowerLeg", rightFoot: "rightFoot",
+                        },
+                        bindLocalMatrices: HUMANOID_16_BIND_LOCAL,
+                        inverseBindMatrices: HUMANOID_16_INV_BIND,
+                    },
+                },
+                geometries: {
+                    "geom-proc-body": {
+                        type: "mesh", dynamic: true, mode: 4,
+                        attributes: {
+                            POSITION: [-0.16, 0.94, 0.10, 0.16, 0.94, 0.10, 0.0, 1.38, 0.11, 0.0, 1.74, 0.08],
+                            NORMAL: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+                            TEXCOORD_0: [0.2, 0.6, 0.8, 0.6, 0.5, 0.3, 0.5, 0.1],
+                            JOINTS_0: [1, 2, 0, 0, 1, 2, 0, 0, 2, 4, 7, 0, 3, 0, 0, 0],
+                            WEIGHTS_0: [0.7, 0.3, 0, 0, 0.7, 0.3, 0, 0, 0.8, 0.1, 0.1, 0, 1, 0, 0, 0],
+                        },
+                        indices: [0, 1, 2, 1, 3, 2],
+                        morphTargets: [{ name: "shoulderBroaden", POSITION: [-0.03, 0, 0, 0.03, 0, 0, 0, 0.01, 0.01, 0, 0, 0], NORMAL: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }],
+                        morphWeights: [0.45],
+                    },
+                    "geom-proc-tunic": {
+                        type: "mesh", dynamic: true, mode: 4,
+                        attributes: { POSITION: [-0.19, 0.88, 0.12, 0.19, 0.88, 0.12, 0.0, 1.41, 0.13], NORMAL: [0, 0, 1, 0, 0, 1, 0, 0, 1] },
+                        indices: [0, 1, 2],
+                    },
+                },
+                materials: {
+                    "mat-proc-skin": { model: "pbr", colorSpace: "linear", baseColorFactor: [0.68, 0.49, 0.38, 1.0], metallicFactor: 0.0, roughnessFactor: 0.62, emissiveFactor: [0, 0, 0], doubleSided: false, alphaMode: "OPAQUE" },
+                    "mat-proc-tunic": { model: "pbr", colorSpace: "linear", baseColorFactor: [0.24, 0.48, 0.36, 1.0], metallicFactor: 0.0, roughnessFactor: 0.85, emissiveFactor: [0, 0, 0], doubleSided: true, alphaMode: "OPAQUE" },
+                },
+            },
+        }],
+        mutations: [
+            { call: "writeGeometry", changeKind: "geometry", inPlace: true, layer: "visitors", key: "geom-proc-body", attribute: "POSITION", values: [-0.18, 0.98, 0.105, 0.18, 0.98, 0.105, 0.0, 1.44, 0.115, 0.0, 1.82, 0.08] },
+            { call: "writeGeometry", changeKind: "geometry", inPlace: true, layer: "visitors", key: "geom-proc-body", attribute: "NORMAL", values: [-0.05, 0, 0.9987, 0.05, 0, 0.9987, 0, 0.02, 0.9998, 0, 0, 1] },
+            { call: "writeSkinBind", changeKind: "skin-bind", inPlace: true, layer: "visitors", skeletonKey: "skel-parametric-16", bindLocalMatrices: PROC_16_BIND_LOCAL, inverseBindMatrices: PROC_16_INV_BIND },
+        ],
+    },
+    "fixture-scene-ragdoll-splat.json": {
+        schema: "scene/0",
+        avatarContract: "scene-avatar/1",
+        revision: 9,
+        layers: [{
+            name: "visitors",
+            kind: "content",
+            visible: true,
+            placement: IDENTITY,
+            source: { format: "application" },
+            entities: [{
+                id: "visitor:splat-ragdoll-01",
+                name: "Articulated Ragdoll Gaussian Avatar",
+                parent: null,
+                transform: IDENTITY,
+                components: {
+                    splat: {
+                        representation: "articulated-splat",
+                        bodyKind: "ragdoll-splat-body",
+                        outerMeshSchemaRef: "avatar-outer-mesh/0",
+                        asset: "splat-avatar-humanoid",
+                        skeletonOrProxy: { kind: "proxy-set", proxyIds: ["proxy-hips", "proxy-torso", "proxy-head", "proxy-arm-l", "proxy-arm-r", "proxy-leg-l", "proxy-leg-r"] },
+                        hiding: { outerMeshSchemaRef: "avatar-outer-mesh/0", hidingMode: "alpha-or-splat-cull", hiddenRegions: ["upper", "lower"], splatVisibilityMask: [0, 0, 1, 1, 1, 1, 1] },
+                        pose: {
+                            schema: "completed-pose/1",
+                            rootMatrix: transMat4(2.5, 0.35, -1.2),
+                            rootFrame: "world",
+                            frame: "avatar-holder",
+                            jointFrame: "nearest-mapped-parent-or-holder",
+                            units: "metres",
+                            matrixOrder: "column-major",
+                            jointIds: ["hips", "spine", "head", "leftUpperArm", "rightUpperArm", "leftUpperLeg", "rightUpperLeg"],
+                            parentJointIds: [null, "hips", "spine", "spine", "spine", "hips", "hips"],
+                            jointLocalMatrices: [transMat4(0, 0.4, 0), transMat4(0, 0.25, 0), transMat4(0, 0.35, 0), transMat4(0.22, 0.18, 0), transMat4(-0.22, 0.18, 0), transMat4(0.11, -0.06, 0), transMat4(-0.11, -0.06, 0)],
+                            attachments: [],
+                            proxyTransforms: {
+                                "proxy-hips": { role: "hips", position_m: [0, 0.4, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1], localOrHolderMatrix: transMat4(0, 0.4, 0) },
+                                "proxy-torso": { role: "spine", position_m: [0, 0.65, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1], localOrHolderMatrix: transMat4(0, 0.65, 0) },
+                                "proxy-head": { role: "head", position_m: [0, 1.0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1], localOrHolderMatrix: transMat4(0, 1.0, 0) },
+                                "proxy-arm-l": { role: "leftUpperArm", position_m: [0.35, 0.72, 0.05], rotation: [0, 0, -0.38268343, 0.92387953], scale: [1, 1, 1], localOrHolderMatrix: [0.70710678, -0.70710678, 0, 0, 0.70710678, 0.70710678, 0, 0, 0, 0, 1, 0, 0.35, 0.72, 0.05, 1] },
+                                "proxy-arm-r": { role: "rightUpperArm", position_m: [-0.35, 0.72, 0.05], rotation: [0, 0, 0.38268343, 0.92387953], scale: [1, 1, 1], localOrHolderMatrix: [0.70710678, 0.70710678, 0, 0, -0.70710678, 0.70710678, 0, 0, 0, 0, 1, 0, -0.35, 0.72, 0.05, 1] },
+                                "proxy-leg-l": { role: "leftUpperLeg", position_m: [0.12, 0.15, 0.25], rotation: [-0.38268343, 0, 0, 0.92387953], scale: [1, 1, 1], localOrHolderMatrix: [1, 0, 0, 0, 0, 0.70710678, -0.70710678, 0, 0, 0.70710678, 0.70710678, 0, 0.12, 0.15, 0.25, 1] },
+                                "proxy-leg-r": { role: "rightUpperLeg", position_m: [-0.12, 0.15, 0.25], rotation: [-0.38268343, 0, 0, 0.92387953], scale: [1, 1, 1], localOrHolderMatrix: [1, 0, 0, 0, 0, 0.70710678, -0.70710678, 0, 0, 0.70710678, 0.70710678, 0, -0.12, 0.15, 0.25, 1] },
+                            },
+                        },
+                    },
+                },
+            }],
+            assets: {
+                splats: {
+                    "splat-avatar-humanoid": {
+                        type: "splat",
+                        kernel: "ellipse",
+                        colorSpace: "lin_rec709_display",
+                        scaleSpace: "linear",
+                        projection: "perspective",
+                        sortingMethod: "cameraDistance",
+                        count: 7,
+                        dynamic: false,
+                        splatRegions: ["lower", "upper", "head", "arm_l", "arm_r", "leg_l", "leg_r"],
+                        attributes: {
+                            POSITION: [0.0, 0.94, 0.0, 0.0, 1.24, 0.0, 0.0, 1.62, 0.0, 0.32, 1.35, 0.0, -0.32, 1.35, 0.0, 0.11, 0.52, 0.0, -0.11, 0.52, 0.0],
+                            ROTATION: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+                            SCALE: [0.12, 0.10, 0.09, 0.15, 0.20, 0.10, 0.09, 0.11, 0.09, 0.14, 0.05, 0.05, 0.14, 0.05, 0.05, 0.07, 0.22, 0.07, 0.07, 0.22, 0.07],
+                            OPACITY: [0.98, 0.99, 0.97, 0.95, 0.95, 0.96, 0.96],
+                            SH_0: [0.42, 0.35, 0.30, 0.45, 0.38, 0.32, 0.76, 0.57, 0.45, 0.76, 0.57, 0.45, 0.76, 0.57, 0.45, 0.74, 0.55, 0.44, 0.74, 0.55, 0.44],
+                        },
+                        binding: {
+                            mode: "rigid-proxies",
+                            roleSet: "vrm-humanoid/1",
+                            proxyIds: ["proxy-hips", "proxy-torso", "proxy-head", "proxy-arm-l", "proxy-arm-r", "proxy-leg-l", "proxy-leg-r"],
+                            proxyRoles: { "proxy-hips": "hips", "proxy-torso": "spine", "proxy-head": "head", "proxy-arm-l": "leftUpperArm", "proxy-arm-r": "rightUpperArm", "proxy-leg-l": "leftUpperLeg", "proxy-leg-r": "rightUpperLeg" },
+                            PROXY_INDEX: [0, 1, 2, 3, 4, 5, 6],
+                        },
+                    },
+                },
+            },
+        }],
+        mutations: [{
+            call: "writeSplatMask",
+            changeKind: "splat-mask",
+            inPlace: true,
+            ref: { layer: "visitors", id: "visitor:splat-ragdoll-01" },
+            hiddenRegions: ["upper"],
+            splatVisibilityMask: [1, 0, 1, 1, 1, 1, 1],
+        }],
+    },
+    "bad-scene-three-object-leak.json": {
+        schema: "scene/0",
+        avatarContract: "scene-avatar/1",
+        revision: 1,
+        layers: [{
+            name: "visitors",
+            kind: "content",
+            visible: true,
+            placement: IDENTITY,
+            source: { format: "application" },
+            entities: [{
+                id: "visitor:bad-three-leak",
+                parent: null,
+                transform: IDENTITY,
+                components: { skin: { body: "legacy-body-0", pose: { rootMatrix: IDENTITY_MAT4, jointIds: ["hips"], jointLocalMatrices: [transMat4(0, 0.94, 0)], attachments: [] } } },
+                extras: { isObject3D: true, isSkinnedMesh: true, threeConstructor: "THREE.SkinnedMesh", matrixWorld: { elements: IDENTITY_MAT4 } },
+            }],
+            assets: { bodies: { "legacy-body-0": { schema: "avatar-render/1", jointIds: ["hips"], parentJointIds: [null], bindLocalMatrices: [transMat4(0, 0.94, 0)], resources: {} } } },
+        }],
+    },
+    "bad-scene-splat-missing-binding.json": {
+        schema: "scene/0",
+        avatarContract: "scene-avatar/1",
+        revision: 2,
+        layers: [{
+            name: "visitors",
+            kind: "content",
+            visible: true,
+            placement: IDENTITY,
+            source: { format: "application" },
+            entities: [{
+                id: "visitor:bad-splat-binding",
+                parent: null,
+                transform: IDENTITY,
+                components: {
+                    splat: {
+                        representation: "articulated-splat",
+                        bodyKind: "ragdoll-splat-body",
+                        outerMeshSchemaRef: "avatar-outer-mesh/0",
+                        asset: "splat-broken",
+                        skeletonOrProxy: { kind: "proxy-set", proxyIds: ["proxy-hips", "proxy-ghost-wing"] },
+                        pose: {
+                            schema: "completed-pose/1",
+                            rootMatrix: IDENTITY_MAT4,
+                            rootFrame: "world",
+                            frame: "avatar-holder",
+                            jointFrame: "nearest-mapped-parent-or-holder",
+                            units: "metres",
+                            matrixOrder: "column-major",
+                            jointIds: ["hips"],
+                            parentJointIds: [null],
+                            jointLocalMatrices: [transMat4(0, 0.94, 0)],
+                            attachments: [],
+                            proxyTransforms: { "proxy-hips": { role: "hips", position_m: [0, 0.94, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1], localOrHolderMatrix: transMat4(0, 0.94, 0) } },
+                        },
+                    },
+                },
+            }],
+            assets: {
+                splats: {
+                    "splat-broken": {
+                        type: "splat", kernel: "ellipse", colorSpace: "lin_rec709_display", scaleSpace: "linear", count: 2,
+                        attributes: { POSITION: [0, 0.94, 0, 0.5, 1.5, 0], ROTATION: [0, 0, 0, 1, 0, 0, 0, 1], SCALE: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1], OPACITY: [0.95, 0.95], SH_0: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] },
+                        binding: { mode: "rigid-proxies", roleSet: "vrm-humanoid/1", proxyIds: ["proxy-hips"], proxyRoles: { "proxy-hips": "hips", "proxy-ghost-wing": "nonexistentWingRole" }, PROXY_INDEX: [0, 4] },
+                    },
+                },
+            },
+        }],
+    },
+};
+
+function loadAvatarFixture(name) {
+    for (const prefix of ["../../../../docs/engine/avatar-methods/", "../../../../../../../docs/engine/avatar-methods/"]) {
+        try {
+            const parsed = JSON.parse(readFileSync(new URL(`${prefix}${name}`, import.meta.url), "utf8"));
+            assert.deepEqual(parsed, PUBLISHED_AVATAR_FIXTURES[name], `published fixture ${name} drifted from kit copy`);
+            return parsed;
+        } catch (error) {
+            if (error instanceof assert.AssertionError) throw error;
+        }
+    }
+    return structuredClone(PUBLISHED_AVATAR_FIXTURES[name]);
+}
+
+function lbsModularPoints(pose, skeletonAsset, geomAsset) {
+    const world = {};
+    skeletonAsset.jointIds.forEach((id, i) => {
+        const p = skeletonAsset.parentJointIds[i];
+        world[i] = multiplyMat4(p == null ? pose.rootMatrix : world[skeletonAsset.jointIds.indexOf(p)], pose.jointLocalMatrices[i]);
+    });
+    const P = geomAsset.attributes.POSITION, J = geomAsset.attributes.JOINTS_0, W = geomAsset.attributes.WEIGHTS_0;
+    return Array.from({ length: P.length / 3 }, (_, v) => {
+        const pt = [P[3 * v], P[3 * v + 1], P[3 * v + 2]], out = [0, 0, 0];
+        for (let k = 0; k < 4; k++) {
+            const w = W[4 * v + k];
+            if (!w) continue;
+            const j = J[4 * v + k];
+            const transformed = transformPoint(multiplyMat4(world[j], skeletonAsset.inverseBindMatrices[j]), pt);
+            for (let a = 0; a < 3; a++) out[a] += w * transformed[a];
+        }
+        return out;
+    });
+}
+
+await check("skinned-mesh-garments-mask", "Multi-mesh shared skeleton draws sorted garments, applies writeTriangleMask index views in place without mutating geometries, rejects renderer leaks and frees GPU resources once", async () => {
+    const doc = loadAvatarFixture("fixture-scene-skinned-garments.json");
+    const badLeak = loadAvatarFixture("bad-scene-three-object-leak.json");
+    const scene = createScene();
+    scene.addLayer(worldLayer(), { name: "world" });
+    assert.throws(() => scene.addLayer(badLeak.layers[0]), /three-object-leak/);
+
+    // Scramble input slot order to verify deterministic (body first, wearOrder, slotId) sorting in the view.
+    const layerInput = structuredClone(doc.layers[0]);
+    layerInput.entities[0].components.skin.meshes.reverse();
+    scene.addLayer(layerInput, { name: "visitors" });
+
+    const ref = { layer: "visitors", id: "visitor:mira-dressed" };
+    assert.deepEqual(scene.worldMatrix(ref), doc.layers[0].entities[0].components.skin.pose.rootMatrix);
+
+    const adapter = shown(scene), floor = drawnObject(adapter._view, "world", "floor");
+    const avatarCaps = adapter.getCapabilities().features.avatars;
+    for (const capKey of ["skinnedMesh", "multiMeshSkeleton", "proceduralGeometry", "articulatedSplat"]) {
+        assert.equal(avatarCaps?.[capKey]?.status, "supported", `missing supported avatar capability ${capKey}`);
+        assert.ok(typeof avatarCaps[capKey].level === "string" && typeof avatarCaps[capKey].reason === "string" && Array.isArray(avatarCaps[capKey].limits));
+    }
+
+    const avatarGroup = drawnBody(adapter._view, "visitor:mira-dressed");
+    const meshes = skinnedIn(avatarGroup);
+    assert.deepEqual(meshes.map((m) => m.userData.slotId), ["body-base", "garment-shirt-20", "garment-coat-30"], "slots were not sorted by (role, wearOrder, slotId)");
+    const [bodyMesh, shirtMesh, coatMesh] = meshes;
+    assert.ok(bodyMesh.skeleton === shirtMesh.skeleton && shirtMesh.skeleton === coatMesh.skeleton, "body and modular garments do not share one Skeleton");
+    assert.deepEqual([...bodyMesh.geometry.index.array], [0, 1, 2, 3, 4, 5], "body-base index view did not hide covered triangles");
+    assert.equal(scene.asset("visitors", "geometries", "geom-body-base").indices.length, 12, "initial triangle mask mutated assets.geometries");
+
+    const mugAnchor = avatarGroup.children.find((c) => c.name === "attachment:equip-mug");
+    assert.ok(mugAnchor?.visible, "holder attachment equip-mug was not mounted");
+    mugAnchor.updateWorldMatrix(true, false);
+    assert.ok(near([...mugAnchor.matrixWorld.elements.slice(12, 15)], [0.5, 1.36, -2.42], 1e-6), "equip-mug world matrix does not compose rootMatrix * itemMatrix");
+
+    const mut = doc.mutations[0], before = scene.revision;
+    assert.equal(scene.writeTriangleMask(mut.ref, mut.slotId, {
+        hiddenRegions: mut.hiddenRegions,
+        triangleVisibilityMask: mut.triangleVisibilityMask,
+        activeIndices: mut.activeIndices,
+    }), before + 1);
+    assert.deepEqual(scene.changes(before), [{ revision: before + 1, kind: "triangle-mask", ref, component: "skin" }]);
+    assert.equal(inPlace(adapter), true, "writeTriangleMask rebuilt the view");
+    assert.equal(drawnObject(adapter._view, "world", "floor"), floor, "writeTriangleMask rebuilt the world floor");
+    assert.deepEqual([...bodyMesh.geometry.index.array], [0, 1, 2, 9, 10, 11, 3, 4, 5], "writeTriangleMask did not update the live index buffer view");
+    assert.equal(shirtMesh.geometry.index.count, 3, "writeTriangleMask altered garment-shirt-20");
+    assert.equal(scene.asset("visitors", "geometries", "geom-body-base").indices.length, 12, "writeTriangleMask mutated assets.geometries");
+
+    const refused = scene.revision;
+    assert.throws(() => scene.writeTriangleMask(ref, "body-base", { hiddenRegions: ["upper"], triangleVisibilityMask: [1, 0, 1, 1], activeIndices: [0, 1, 2] }), /activeIndices/);
+    assert.throws(() => scene.removeAsset("visitors", "skeletons", "skel-humanoid-16"), /still used by entity "visitor:mira-dressed"/);
+    assert.throws(() => scene.removeAsset("visitors", "geometries", "geom-shirt-fitted"), /still used by entity "visitor:mira-dressed"/);
+    assert.throws(() => scene.removeAsset("visitors", "materials", "mat-coat"), /still used by entity "visitor:mira-dressed"/);
+    assert.equal(scene.revision, refused, "a refused writeTriangleMask or removeAsset advanced scene.revision");
+
+    const tracked = new Map();
+    for (const res of [bodyMesh.geometry, bodyMesh.material, shirtMesh.geometry, shirtMesh.material, coatMesh.geometry, coatMesh.material, bodyMesh.skeleton]) {
+        tracked.set(res, 0);
+        if (res.addEventListener) res.addEventListener("dispose", () => tracked.set(res, tracked.get(res) + 1));
+        else { const d = res.dispose.bind(res); res.dispose = () => { tracked.set(res, tracked.get(res) + 1); return d(); }; }
+    }
+    scene.removeEntity(ref);
+    assert.equal(inPlace(adapter), true);
+    adapter.dispose();
+    assert.ok([...tracked.values()].every((c) => c === 1), `modular skin GPU resources were not each disposed once: ${[...tracked.values()]}`);
+});
+
+await check("multi-primitive-slot-hiding", "Multi-primitive slots key hiding per primitive without cross-primitive index buffer corruption", async () => {
+    const doc = loadAvatarFixture("fixture-scene-skinned-garments.json");
+    const layer = structuredClone(doc.layers[0]);
+    layer.assets.geometries["geom-body-extra"] = {
+        type: "mesh",
+        dynamic: false,
+        mode: 4,
+        attributes: {
+            POSITION: [-0.1, 1.0, 0.1, 0.1, 1.0, 0.1, 0.0, 1.2, 0.1, 0.0, 0.9, 0.1, 0.0, 1.1, 0.2],
+            NORMAL: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+            JOINTS_0: [2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0],
+            WEIGHTS_0: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+        },
+        indices: [0, 1, 2, 0, 2, 3, 1, 3, 4],
+        triangleRegions: ["upper", "lower", "arm_l"],
+    };
+    const bodySlot = layer.entities[0].components.skin.meshes.find((m) => m.slotId === "body-base");
+    bodySlot.primitives = [
+        { geometry: "geom-body-base", material: "mat-skin" },
+        { geometry: "geom-body-extra", material: "mat-skin" },
+    ];
+    bodySlot.hiding = {
+        byPrimitive: {
+            "geom-body-base": { hiddenRegions: ["upper", "lower"], triangleVisibilityMask: [1, 0, 0, 1] },
+            "geom-body-extra": { hiddenRegions: ["arm_l"], triangleVisibilityMask: [1, 1, 0] },
+        },
+    };
+
+    const scene = createScene();
+    scene.addLayer(worldLayer(), { name: "world" });
+    scene.addLayer(layer, { name: "visitors" });
+    const ref = { layer: "visitors", id: "visitor:mira-dressed" };
+    const adapter = shown(scene), floor = drawnObject(adapter._view, "world", "floor");
+    const meshes = skinnedIn(drawnBody(adapter._view, "visitor:mira-dressed")).filter((m) => m.userData.slotId === "body-base");
+    assert.equal(meshes.length, 2, "expected 2 meshes under multi-primitive body-base slot");
+    const [primMesh0, primMesh1] = meshes;
+    assert.deepEqual([...primMesh0.geometry.index.array], [0, 1, 2, 3, 4, 5], "initial prim0 activeIndices mismatch");
+    assert.deepEqual([...primMesh1.geometry.index.array], [0, 1, 2, 0, 2, 3], "initial prim1 suffered cross-primitive corruption");
+
+    const revBeforeBad = scene.revision;
+    assert.throws(
+        () => scene.writeTriangleMask(ref, "body-base", { hiddenRegions: ["upper"], triangleVisibilityMask: [1, 0, 0, 1] }),
+        /triangleVisibilityMask/,
+        "scalar triangleVisibilityMask must fail closed on heterogeneous multi-primitive slot",
+    );
+    assert.equal(scene.revision, revBeforeBad);
+
+    const before = scene.revision;
+    scene.writeTriangleMask(ref, "body-base", {
+        byPrimitive: {
+            "geom-body-base": { hiddenRegions: ["upper"], triangleVisibilityMask: [1, 0, 1, 1] },
+            "geom-body-extra": { hiddenRegions: ["upper"], triangleVisibilityMask: [0, 1, 0] },
+        },
+    });
+    assert.equal(inPlace(adapter), true, "multi-primitive writeTriangleMask rebuilt the view");
+    assert.equal(drawnObject(adapter._view, "world", "floor"), floor, "multi-primitive writeTriangleMask rebuilt the world floor");
+    assert.deepEqual([...primMesh0.geometry.index.array], [0, 1, 2, 9, 10, 11, 3, 4, 5]);
+    assert.deepEqual([...primMesh1.geometry.index.array], [0, 2, 3]);
+    assert.equal(scene.asset("visitors", "geometries", "geom-body-base").indices.length, 12);
+    assert.equal(scene.asset("visitors", "geometries", "geom-body-extra").indices.length, 9);
+    adapter.dispose();
+});
+
+await check("procedural-body-in-place", "Procedural mesh updates POSITION, verbatim NORMAL, MORPH_WEIGHTS and writeSkinBind in place without rebuilding the world, and frees GPU resources once", async () => {
+    const doc = loadAvatarFixture("fixture-scene-procedural-body.json");
+    const scene = createScene();
+    scene.addLayer(worldLayer(), { name: "world" });
+    scene.addLayer(doc.layers[0], { name: "visitors" });
+
+    const ref = { layer: "visitors", id: "visitor:parametric-01" };
+    const adapter = shown(scene), floor = drawnObject(adapter._view, "world", "floor");
+    const avatarGroup = drawnBody(adapter._view, "visitor:parametric-01");
+    const [bodyMesh] = skinnedIn(avatarGroup);
+    assert.equal(bodyMesh.geometry.morphTargetsRelative, true, "glTF morphTargets must set morphTargetsRelative = true");
+    assert.ok(Math.abs(bodyMesh.morphTargetInfluences[0] - 0.45) < 1e-6, "initial morphWeights were not applied to morphTargetInfluences");
+
+    const [posMut, normMut, bindMut] = doc.mutations;
+    const before = scene.revision;
+    assert.equal(scene.writeGeometry(posMut.layer, posMut.key, posMut.attribute, posMut.values), before + 1);
+    assert.equal(scene.writeGeometry(normMut.layer, normMut.key, normMut.attribute, normMut.values), before + 2);
+    assert.equal(scene.writeGeometry("visitors", "geom-proc-body", "MORPH_WEIGHTS", [0.9]), before + 3);
+    assert.equal(scene.writeSkinBind(bindMut.layer, bindMut.skeletonKey, {
+        bindLocalMatrices: bindMut.bindLocalMatrices,
+        inverseBindMatrices: bindMut.inverseBindMatrices,
+    }), before + 4);
+
+    assert.deepEqual(scene.changes(before), [
+        { revision: before + 1, kind: "geometry", ref: { layer: "visitors", id: "geom-proc-body" }, component: "POSITION" },
+        { revision: before + 2, kind: "geometry", ref: { layer: "visitors", id: "geom-proc-body" }, component: "NORMAL" },
+        { revision: before + 3, kind: "geometry", ref: { layer: "visitors", id: "geom-proc-body" }, component: "MORPH_WEIGHTS" },
+        { revision: before + 4, kind: "skin-bind", ref: { layer: "visitors", id: "skel-parametric-16" }, component: "skeleton" },
+    ]);
+
+    assert.equal(inPlace(adapter), true, "procedural geometry/skin-bind updates rebuilt the view");
+    assert.equal(drawnObject(adapter._view, "world", "floor"), floor, "procedural updates rebuilt the world floor");
+    assert.equal(skinnedIn(drawnBody(adapter._view, "visitor:parametric-01"))[0], bodyMesh, "procedural updates recreated SkinnedMesh instead of updating in place");
+    assert.ok(Math.abs(bodyMesh.morphTargetInfluences[0] - 0.9) < 1e-6, "MORPH_WEIGHTS did not update morphTargetInfluences in place");
+    assert.ok(near([...bodyMesh.geometry.attributes.normal.array], normMut.values, 1e-5), "explicit NORMAL write was overwritten instead of uploaded verbatim");
+    assert.ok(Math.abs(bodyMesh.skeleton.boneInverses[1].elements[13] - (-0.98)) < EPSILON, "writeSkinBind did not update live boneInverses");
+
+    const updatedSkel = scene.asset("visitors", "skeletons", "skel-parametric-16");
+    const updatedGeom = scene.asset("visitors", "geometries", "geom-proc-body");
+    const actualPoints = Array.from({ length: 4 }, (_, i) => bodyMesh.applyBoneTransform(i, new THREE.Vector3().fromBufferAttribute(bodyMesh.geometry.attributes.position, i)).applyMatrix4(bodyMesh.matrixWorld).toArray());
+    const wantPoints = lbsModularPoints(scene.get(ref).components.skin.pose, updatedSkel, updatedGeom);
+    assert.ok(farthest(actualPoints, wantPoints) < 1e-5, `posed procedural points are ${farthest(actualPoints, wantPoints)} m off exact LBS`);
+
+    // Writing POSITION alone (without NORMAL) recomputes smooth vertex normals as in v0.
+    const bentPositions = [-0.18, 0.98, 0.30, 0.18, 0.98, 0.105, 0.0, 1.44, 0.115, 0.0, 1.82, 0.08];
+    scene.writeGeometry("visitors", "geom-proc-body", "POSITION", bentPositions);
+    assert.equal(inPlace(adapter), true);
+    assert.ok(!near([...bodyMesh.geometry.attributes.normal.array], normMut.values, 1e-3), "POSITION-only write did not recompute vertex normals");
+
+    const refused = scene.revision;
+    scene.addAsset("visitors", "skeletons", "skel-static", { ...structuredClone(updatedSkel), dynamicBind: false });
+    assert.throws(() => scene.writeSkinBind("visitors", "skel-static", { bindLocalMatrices: bindMut.bindLocalMatrices, inverseBindMatrices: bindMut.inverseBindMatrices }), /not a dynamicBind skeleton/);
+    assert.throws(() => scene.writeGeometry("visitors", "geom-proc-body", "POSITION", [1, 2, 3]), /vertex count changed/);
+    assert.throws(() => scene.writeGeometry("visitors", "geom-proc-body", "MORPH_WEIGHTS", [0.2, 0.4]), /morphWeights count changed/);
+    assert.throws(() => scene.removeAsset("visitors", "skeletons", "skel-parametric-16"), /still used by entity "visitor:parametric-01"/);
+    assert.equal(scene.revision, refused + 1, "a refused procedural write advanced scene.revision");
+
+    const tracked = new Map();
+    for (const res of [bodyMesh.geometry, bodyMesh.material, bodyMesh.skeleton]) {
+        tracked.set(res, 0);
+        if (res.addEventListener) res.addEventListener("dispose", () => tracked.set(res, tracked.get(res) + 1));
+        else { const d = res.dispose.bind(res); res.dispose = () => { tracked.set(res, tracked.get(res) + 1); return d(); }; }
+    }
+    scene.removeEntity(ref);
+    scene.removeAsset("visitors", "skeletons", "skel-parametric-16");
+    scene.removeAsset("visitors", "skeletons", "skel-static");
+    assert.equal(inPlace(adapter), true);
+    adapter.dispose();
+    assert.deepEqual([...tracked.values()], [1, 1, 1], "procedural avatar GPU resources were not each disposed once");
+});
+
+await check("articulated-splat-avatar", "Articulated Gaussian splats support rigid-proxies, joint-weights and cage-deform in place, cull masked Gaussians, sort by camera distance, record notDrawn when unavailable and dispose once", async () => {
+    const doc = loadAvatarFixture("fixture-scene-ragdoll-splat.json");
+    const badSplat = loadAvatarFixture("bad-scene-splat-missing-binding.json");
+    const scene = createScene();
+    scene.addLayer(worldLayer(), { name: "world" });
+    assert.throws(() => scene.addLayer(badSplat.layers[0]), /splat-missing-binding/);
+
+    scene.addLayer(doc.layers[0], { name: "visitors" });
+    const ref = { layer: "visitors", id: "visitor:splat-ragdoll-01" };
+    assert.deepEqual(scene.worldMatrix(ref), doc.layers[0].entities[0].components.splat.pose.rootMatrix);
+
+    const adapter = shown(scene), floor = drawnObject(adapter._view, "world", "floor");
+    const findSplatMesh = (view, id) => {
+        const group = drawnBody(view, id);
+        let found = null;
+        group?.traverse((node) => { if (node.userData?.isGaussianSplatAvatar) found = node; });
+        return found;
+    };
+    const splatMesh = findSplatMesh(adapter._view, "visitor:splat-ragdoll-01");
+    assert.ok(splatMesh?.isInstancedMesh, "ragdoll splat avatar did not mount an InstancedMesh");
+    assert.equal(splatMesh.count, 5, "splatVisibilityMask did not cull masked Gaussians");
+
+    // Verify camera-distance back-to-front sorting and rotated proxy covariance projection.
+    const cam = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
+    cam.position.set(2.5, 1.5, 4.0); cam.lookAt(2.5, 1.5, -1.2); cam.updateMatrixWorld(true);
+    splatMesh.onBeforeRender(null, adapter._view.root, cam);
+    const mat = new THREE.Matrix4();
+    const distances = Array.from({ length: splatMesh.count }, (_, slot) => {
+        splatMesh.getMatrixAt(slot, mat);
+        return Math.hypot(mat.elements[12] - 2.5, mat.elements[13] - 1.5, mat.elements[14] - 4.0);
+    });
+    for (let i = 1; i < distances.length; i++) {
+        assert.ok(distances[i - 1] >= distances[i] - 1e-6, `visible Gaussians are not sorted back-to-front by camera distance: ${distances}`);
+    }
+
+    // Apply writeSplatMask mutation from the fixture in place.
+    const mut = doc.mutations[0], before = scene.revision;
+    assert.equal(scene.writeSplatMask(mut.ref, { hiddenRegions: mut.hiddenRegions, splatVisibilityMask: mut.splatVisibilityMask }), before + 1);
+    assert.deepEqual(scene.changes(before), [{ revision: before + 1, kind: "splat-mask", ref, component: "splat" }]);
+    assert.equal(inPlace(adapter), true, "writeSplatMask rebuilt the view");
+    assert.equal(drawnObject(adapter._view, "world", "floor"), floor, "writeSplatMask rebuilt the world floor");
+    assert.equal(splatMesh.count, 6, "writeSplatMask did not update active Gaussian count to 6");
+    assert.equal(scene.asset("visitors", "splats", "splat-avatar-humanoid").count, 7, "writeSplatMask mutated assets.splats");
+
+    // Exercise joint-weights and cage-deform splat articulation modes + removeAsset dependency guards in place.
+    scene.addAsset("visitors", "skeletons", "skel-2", {
+        type: "skeleton", roleSet: "custom/0", jointIds: ["hip", "tip"], parentJointIds: [null, "hip"],
+        bindLocalMatrices: [transMat4(0, 0, 0), transMat4(0, 1, 0)], inverseBindMatrices: [transMat4(0, 0, 0), transMat4(0, -1, 0)],
+    });
+    scene.addAsset("visitors", "splats", "splat-lbs", {
+        type: "splat", kernel: "ellipse", colorSpace: "srgb_rec709_display", scaleSpace: "log", count: 2,
+        attributes: { POSITION: [0, 0, 0, 0, 1.2, 0], ROTATION: [0, 0, 0, 1, 0, 0, 0, 1], SCALE: [-2.3, -2.3, -2.3, -2.0, -2.5, -2.5], OPACITY: [0.9, 0.85], SH_0: [0.8, 0.2, 0.2, 0.2, 0.8, 0.3] },
+        binding: { mode: "joint-weights", skeleton: "skel-2", JOINTS_0: [0, 0, 0, 0, 1, 0, 0, 0], WEIGHTS_0: [1, 0, 0, 0, 1, 0, 0, 0] },
+    });
+    scene.addEntity("visitors", {
+        id: "visitor:splat-lbs", name: "splat-lbs", parent: null, transform: IDENTITY,
+        components: {
+            splat: {
+                representation: "articulated-splat", bodyKind: "ragdoll-splat-body", asset: "splat-lbs",
+                skeletonOrProxy: { kind: "skeleton", skeleton: "skel-2" },
+                pose: { rootMatrix: transMat4(0, 0, 0), jointIds: ["hip", "tip"], parentJointIds: [null, "hip"], jointLocalMatrices: [transMat4(0, 0, 0), transMat4(0, 1, 0)], attachments: [] },
+            },
+        },
+    });
+    scene.addAsset("visitors", "geometries", "cage-quad", {
+        type: "mesh", dynamic: true, mode: 4,
+        attributes: { POSITION: [-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0] }, indices: [0, 1, 2, 0, 2, 3],
+    });
+    scene.addAsset("visitors", "splats", "splat-cage", {
+        type: "splat", kernel: "ellipse", colorSpace: "lin_rec709_display", scaleSpace: "linear", count: 1,
+        attributes: { POSITION: [0, 0.5, 0], ROTATION: [0, 0, 0, 1], SCALE: [0.1, 0.1, 0.1], OPACITY: [0.95], SH_0: [0.3, 0.6, 0.9] },
+        binding: { mode: "cage-deform", cageGeometry: "cage-quad", weightsPerSplat: 4, CAGE_INDICES: [0, 1, 2, 3], CAGE_WEIGHTS: [0.25, 0.25, 0.25, 0.25] },
+    });
+    scene.addEntity("visitors", {
+        id: "visitor:splat-cage", name: "splat-cage", parent: null, transform: IDENTITY,
+        components: {
+            splat: {
+                representation: "articulated-splat", bodyKind: "ragdoll-splat-body", asset: "splat-cage",
+                skeletonOrProxy: { kind: "cage", cageGeometry: "cage-quad" },
+                pose: { rootMatrix: transMat4(0, 0, 0), jointIds: ["root"], parentJointIds: [null], jointLocalMatrices: [IDENTITY_MAT4], attachments: [] },
+            },
+        },
+    });
+    assert.equal(inPlace(adapter), true, "adding joint-weights and cage-deform splat entities rebuilt the view");
+    assert.throws(() => scene.removeAsset("visitors", "skeletons", "skel-2"), /still used/);
+    assert.throws(() => scene.removeAsset("visitors", "geometries", "cage-quad"), /still used/);
+
+    // Pose joint-weights splat (records kind: "pose", component: "splat") and deform cage-deform splat via writeGeometry.
+    const poseRev = scene.revision;
+    scene.writePose({ layer: "visitors", id: "visitor:splat-lbs" }, {
+        rootMatrix: transMat4(1, 0, 0), jointIds: ["hip", "tip"], parentJointIds: [null, "hip"],
+        jointLocalMatrices: [transMat4(0, 0, 0), transMat4(0.5, 1.3, 0)], attachments: [],
+    });
+    assert.deepEqual(scene.changes(poseRev), [{ revision: poseRev + 1, kind: "pose", ref: { layer: "visitors", id: "visitor:splat-lbs" }, component: "splat" }]);
+    scene.writeGeometry("visitors", "cage-quad", "POSITION", [-0.5, 0.4, 0, 0.5, 0.4, 0, 0.5, 1.4, 0, -0.5, 1.4, 0]);
+    assert.equal(inPlace(adapter), true, "posing LBS splat and deforming cage splat rebuilt the view");
+    const lbsMesh = findSplatMesh(adapter._view, "visitor:splat-lbs");
+    lbsMesh.getMatrixAt(1, mat);
+    assert.ok(near([mat.elements[12], mat.elements[13], mat.elements[14]], [1.5, 1.5, 0], 1e-6), "LBS splat tip did not move to posed world center");
+    const cageMesh = findSplatMesh(adapter._view, "visitor:splat-cage");
+    cageMesh.getMatrixAt(0, mat);
+    assert.ok(near([mat.elements[12], mat.elements[13], mat.elements[14]], [0, 0.9, 0], 1e-5), "cage-deform splat did not follow writeGeometry cage shift");
+
+    // Verify non-fatal capability fallback (notDrawn) when an adapter reports articulatedSplat unavailable.
+    const fallbackAdapter = new OwnX3dRenderAdapter(THREE, {});
+    const baseCaps = fallbackAdapter.getCapabilities.bind(fallbackAdapter);
+    fallbackAdapter.getCapabilities = () => {
+        const caps = baseCaps();
+        return { ...caps, features: { ...caps.features, avatars: { ...caps.features.avatars, articulatedSplat: { status: "unavailable", level: "none", reason: "Splat pipeline disabled in fallback profile.", limits: [] } } } };
+    };
+    const fallbackView = createSceneView(fallbackAdapter, scene);
+    assert.equal(drawnBody(fallbackView, "visitor:splat-ragdoll-01"), null, "unavailable articulatedSplat still drew splat avatar");
+    assert.ok(drawnObject(fallbackView, "world", "floor"), "unavailable articulatedSplat prevented drawing the world floor");
+    assert.ok(fallbackView.root.userData.notDrawn.some((e) => e.layer === "visitors" && e.id === "visitor:splat-ragdoll-01" && e.key === "splat-avatar-humanoid" && /disabled/.test(e.reason)), "unavailable capability was not recorded in notDrawn");
+    fallbackView.dispose(); fallbackAdapter.dispose();
+
+    // Verify layer visibility hide/show and exact 1x GPU disposal.
+    scene.setLayerVisible("visitors", false);
+    assert.equal(inPlace(adapter), true);
+    assert.equal(drawnBody(adapter._view, "visitor:splat-ragdoll-01"), null, "hidden visitors layer still draws splat avatar");
+    scene.setLayerVisible("visitors", true);
+    assert.equal(inPlace(adapter), true);
+    const liveMesh = findSplatMesh(adapter._view, "visitor:splat-ragdoll-01"), disposed = new Map();
+    for (const res of [liveMesh, liveMesh.geometry, liveMesh.material]) {
+        disposed.set(res, 0);
+        res.addEventListener("dispose", () => disposed.set(res, disposed.get(res) + 1));
+    }
+    adapter.dispose();
+    assert.deepEqual([...disposed.values()], [1, 1, 1], "splat InstancedMesh, geometry and material were not each disposed once");
+});
+
 const VIEW = "runtime/scene-core/public/render/three/scene-view.mjs", SCENE = "runtime/scene-core/public/scene/scene.mjs";
+const AVATARS = "runtime/scene-core/public/render/three/avatar-representations.mjs";
 const ADAPTER = "runtime/scene-core/public/x3d/own-x3d-render-adapter.mjs", SENSORS = "runtime/scene-core/public/interaction/sensors.mjs";
 const fault = (statement, name, file, find, replace, expect, more = []) => ({ statement, name, expect, edits: [{ file, find, replace }, ...more.map((edit) => ({ file, ...edit }))] });
 await finish({ checkFile: "src/scene-view-kit-check.mjs", faults: [
@@ -722,4 +1527,8 @@ await finish({ checkFile: "src/scene-view-kit-check.mjs", faults: [
     fault("skin-world-matrix", "scene.worldMatrix places a skinned entity by its transform", SCENE, "if (skin) { layer.matrices.set(id, skin.pose.rootMatrix); return skin.pose.rootMatrix; }", "void skin;", /not its pose's rootMatrix/),
     fault("application-layer-in-place", "an application layer that fills or empties rebuilds the view", VIEW, 'return header.source?.format === "application" &&', 'return false && header.source?.format === "application" &&', /first entity added to an empty application layer rebuilt the view/),
     fault("swap-visitor", "the rebuild retires the skins the new view just bound", "runtime/scene-core/public/x3d/own-x3d-render-adapter.mjs", "...skins.map((skin) => () => this.disposeSkin(skin)),", "...[...this._skins].map((skin) => () => this.disposeSkin(skin)),", /live skins, not exactly one|nothing is drawn for the visitor|not the live skin's/),
+    fault("skinned-mesh-garments-mask", "triangleVisibilityMask index views are ignored when building modular body meshes", AVATARS, 'if (!hiding || hiding.hidingMode !== "triangle-mask") return baseIndices;', 'if (true || !hiding || hiding.hidingMode !== "triangle-mask") return baseIndices;', /body-base index view did not hide covered triangles/),
+    fault("multi-primitive-slot-hiding", "multi-primitive per-primitive hiding falls back to unkeyed slot.hiding", AVATARS, 'if (hiding.byPrimitive !== undefined) {', 'if (false && hiding.byPrimitive !== undefined) {', /initial prim0 activeIndices mismatch|cross-primitive/),
+    fault("procedural-body-in-place", "writeSkinBind leaves live Skeleton.boneInverses untouched", AVATARS, "skeletonAsset.inverseBindMatrices.forEach((m, i) => binding.skeleton.boneInverses[i].fromArray(m));", "void skeletonAsset;", /writeSkinBind did not update live boneInverses/),
+    fault("articulated-splat-avatar", "splatVisibilityMask culling is ignored when building active Gaussian instances", AVATARS, "const vis = mask ? (mask[s] ? 1 : 0) : 1;", "const vis = 1; void mask;", /splatVisibilityMask did not cull masked Gaussians/),
 ] });

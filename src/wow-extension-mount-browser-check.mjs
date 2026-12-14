@@ -47,7 +47,7 @@ const oneLine = (error) => String((error && error.message) || error).replace(/\s
 
 const PAGE_HTML = `<!doctype html>
 <html><head><meta charset="utf-8"><title>Extension mount check</title>
-<script type="importmap">{"imports":{"three":"/vendor/scene-core/vendor/three/three.module.js","#scene-description":"/vendor/scene-core/scene-description.mjs"}}</script>
+<script type="importmap">{"imports":{"three":"/vendor/scene-core/vendor/three/three.module.js","#scene-description":"/vendor/scene-core/scene-description.mjs","#universal-manifest":"/vendor/universal-manifest/universal-manifest.mjs","#um-lab-evaluator":"/vendor/universal-manifest/lab-evaluator.mjs","#um-status":"/vendor/universal-manifest/umstatus.mjs","#um-qd":"/vendor/universal-manifest/umqd.mjs","#um-qdsdk":"/vendor/universal-manifest/qdsdk.mjs"}}</script>
 </head><body style="margin:0;background:#0b1020"><script type="module" src="/__ue-mount-check.mjs"></script></body></html>
 `;
 

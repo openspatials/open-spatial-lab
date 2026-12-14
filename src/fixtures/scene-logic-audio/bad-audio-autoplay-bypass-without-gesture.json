@@ -1,0 +1,104 @@
+{
+  "schema": "scene-audio/1",
+  "sessionId": "bad-autoplay-forced-without-gesture",
+  "slotImplementation": "web-audio-hrtf",
+  "deviceTier": "desktop",
+  "viewLadderRung": "3d-twin",
+  "externalSchemaRefs": [
+    "scene/0",
+    "scene-layers/1",
+    "asset-admission/1"
+  ],
+  "securityAndBoundaryPolicy": {
+    "allowThreeAudioHandles": false,
+    "allowDomMediaElements": false,
+    "allowUnadmittedUrls": false,
+    "requireUserGestureUnlock": true
+  },
+  "autoplayGate": {
+    "contextState": "running",
+    "userGestureUnlocked": false,
+    "unlockGestureType": "none",
+    "unlockedAtTimestamp_s": null,
+    "queuedCommands": []
+  },
+  "listener": {
+    "sourceFrame": "main-camera",
+    "position_m": [0.0, 1.65, 0.0],
+    "orientationQuat": [0.0, 0.0, 0.0, 1.0],
+    "forward": [0.0, 0.0, -1.0],
+    "up": [0.0, 1.0, 0.0],
+    "smoothingTimeConstant_ms": 15.0
+  },
+  "busGraph": {
+    "master": {
+      "gain": 0.9,
+      "muted": false,
+      "limiterThreshold_dbfs": -1.0
+    },
+    "buses": {
+      "sfx": { "gain": 1.0, "muted": false },
+      "ambient": { "gain": 0.7, "muted": false },
+      "voice": { "gain": 1.0, "muted": false },
+      "ui": { "gain": 0.8, "muted": false }
+    },
+    "layerSubmixes": [
+      {
+        "layerName": "world",
+        "layerRole": "world",
+        "layerVisible": true,
+        "muted": false,
+        "gain": 1.0,
+        "effectiveGain": 0.9
+      }
+    ]
+  },
+  "admittedBuffers": [
+    {
+      "bufferId": "buf-horn",
+      "layerName": "world",
+      "admissionSchemaRef": "asset-admission/1",
+      "casStoreKey": "sha256-47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU.opus",
+      "digestSRI": "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+      "mimeType": "audio/opus",
+      "sampleRate_hz": 48000,
+      "channels": 1,
+      "duration_s": 1.5,
+      "compressedBytes": 16384,
+      "decodedPcmBytes": 288000
+    }
+  ],
+  "emitters": [
+    {
+      "emitterId": "emit-loud-horn",
+      "layerName": "world",
+      "entityRef": { "layer": "world", "id": "DEF:Horn" },
+      "bus": "sfx",
+      "emitterType": "global",
+      "sourceKind": "admitted-buffer",
+      "bufferId": "buf-horn",
+      "gain": 1.0,
+      "pitchRate": 1.0,
+      "loop": true,
+      "playbackState": "playing",
+      "spatialConfig": null
+    }
+  ],
+  "capabilities": {
+    "spatialHrtf": { "status": "supported", "level": "HRTF", "reason": "", "limits": [] },
+    "busRoutingAndLayerMute": { "status": "supported", "level": "4 buses", "reason": "", "limits": [] },
+    "autoplayGestureQueue": { "status": "supported", "level": "gesture queue", "reason": "", "limits": [] },
+    "voiceVisemeSync": { "status": "supported", "level": "15 visemes", "reason": "", "limits": [] }
+  },
+  "lifecycleTrace": {
+    "events": [
+      {
+        "step": 0,
+        "op": "play",
+        "contextStateAfter": "running",
+        "activeSourceNodesAfter": 1,
+        "retainedBuffersAfter": 1
+      }
+    ]
+  }
+}

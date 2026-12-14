@@ -93,6 +93,7 @@ import {
 } from "./panel-truth-chrome-controller.mjs";
 import { createSceneRuntimeController } from "./scene-runtime-controller.mjs";
 import { createApplicationState } from "./application-state.mjs";
+import { createApplicationLayerPanel } from "./application-layer-panel.mjs";
 import { createRendererCapabilityPanel } from "./renderer-capability-panel.mjs";
 import { chooseRenderAdapter as chooseRegisteredRenderAdapter } from "./vendor/scene-core/render-adapter/registry.mjs";
 import { prepareWorld } from "./soft-body-world.mjs";
@@ -142,7 +143,7 @@ async function resolveX3dEnvironment(uri, { signal } = {}) {
 function chooseRenderAdapter(THREE, search, options) {
   if (x3dEnvironment.error) throw x3dEnvironment.error;
   const choice = chooseRegisteredRenderAdapter(THREE, search, options);
-  if (x3dEnvironment.selection && choice.active.adapter?.kind === "own-x3d") choice.active.adapter.setEnvironmentResolver(resolveX3dEnvironment);
+  if (x3dEnvironment.selection && choice.active.adapter && (choice.active.adapter.kind === "own-x3d" || choice.active.adapter.getCapabilities?.()?.features?.environment?.resolver === "supported")) choice.active.adapter.setEnvironmentResolver(resolveX3dEnvironment);
   return choice;
 }
 const portalAtomicityOracleParam =
@@ -469,7 +470,8 @@ let adapter,
   boardingJourneyController,
   runtimeTweakController,
   demoTrajectoryTool,
-  rendererCapabilityPanel;
+  rendererCapabilityPanel,
+  applicationLayerPanel;
 const applicationState = createApplicationState({
   getAdapter: () => adapter,
   readRefresh: () => portalRenderController?.debug()?.refresh_settings,
@@ -643,14 +645,14 @@ const AVATAR_COMPOSITING_MODE = (() => {
 
 sceneRuntimeController = createSceneRuntimeController({
   THREE,
-  requireExplicitAvatarResources: chooseRendererAtBoot(location.search).active.kind === "own-x3d",
+  requireExplicitAvatarResources: ["own-x3d", "filament"].includes(chooseRendererAtBoot(location.search).active.kind),
   createRenderAdapter: () => chooseRenderAdapter(THREE, location.search, {
     ownX3d: { createCanvas: () => document.createElement("canvas"), preparePhysics: prepareWorld },
   }).active.adapter,
   fetchX3dDocument: (asset, options) => fetch(withBase(asset), options),
   loadX3dAmmo: ({ signal }) => loadOwnX3dAmmo({ signal, assetUrl: withBase, documentTarget: document }),
   createX3dPhysics: createSoftBodyWorld,
-  readX3dViewer: state => ({ position: state.camera.position.toArray(), orientation: state.runtime.viewpoints[0].orientation,
+  readX3dViewer: state => ({ position: state.camera?.position?.toArray?.() ?? sceneRuntimeController.scene()?._impl?.camera?.position?.toArray?.() ?? sceneRuntimeController.activeAdapter()?.getCameraTransform?.()?.position ?? [0, 1.6, 6], orientation: state.runtime.viewpoints[0].orientation,
     ...movementCameraController.documentActions() }),
   readX3dPermission: () => sceneRuntimeController.scene()?.document ? ["DEF:PortalAnchor"] : [],
   readX3dLighting: () => x3dEnvironment.selection?.lighting ?? null,
@@ -693,6 +695,7 @@ sceneRuntimeController = createSceneRuntimeController({
   onSceneChanged: (next) => {
     scene = next;
     rendererCapabilityPanel?.refresh();
+    applicationLayerPanel?.refresh();
     movementCameraController?.refreshSceneHost();
     movementCameraController?.applyPlayerCamera();
     if (window.__assembly) {
@@ -786,7 +789,7 @@ movementCameraController = createMovementCameraController({
   motionPreference,
 });
 
-if (isPlayer)
+if (isPlayer) {
   rendererCapabilityPanel = createRendererCapabilityPanel({
     document,
     readAdapter: () => sceneRuntimeController.activeAdapter(),
@@ -794,6 +797,15 @@ if (isPlayer)
     readRefresh: () => portalRenderController?.debug()?.refresh_settings,
     rendererChoice: chooseRendererAtBoot(location.search),
   });
+  applicationLayerPanel = createApplicationLayerPanel({
+    document,
+    readLayerController: () => sceneRuntimeController.layerController(),
+    onChanged: () => {
+      rendererCapabilityPanel?.refresh();
+      sceneRuntimeController.scene()?.renderFrame?.(performance.now());
+    },
+  });
+}
 
 semanticDestinationsController = createSemanticDestinationsController({
   lookup: $,
@@ -887,6 +899,7 @@ function disposeApplication() {
     } catch {}
   }
   for (const controller of [
+    applicationLayerPanel,
     rendererCapabilityPanel,
     applicationState,
     movementCameraController,
@@ -1690,7 +1703,8 @@ async function main() {
 }
 
 async function mainX3dDocument() {
-  if (chooseRendererAtBoot(location.search).active.kind !== "own-x3d") throw new Error("Document viewer requires renderer=own-x3d");
+  const bootKind = chooseRendererAtBoot(location.search).active.kind;
+  if (bootKind !== "own-x3d" && bootKind !== "filament") throw new Error("Document viewer requires renderer=own-x3d or renderer=filament");
   const selection = ownX3dDocumentSelection({ explicitRoute: true, world: params.get("x3dDocument") });
   appEl.className = "role-player rail-collapsed";
   $("role-chip").textContent = "DOCUMENT VIEWER";
@@ -1703,7 +1717,7 @@ async function mainX3dDocument() {
   if (withAvatar) await mountDocumentAvatar(next, selection);
   const debugState = () => ({ kind: "own-x3d-document", file: selection.filename, source_sha256: selection.sha256,
     ...(withAvatar ? { avatar: documentAvatarDebug(next) } : {}),
-    entry: next.entry, camera: next._impl.camera.position.toArray(), actions: movementCameraController.documentActions(),
+    entry: next.entry, camera: next._impl.camera?.position?.toArray?.() ?? sceneRuntimeController.activeAdapter()?.getCameraTransform?.()?.position ?? [0, 0, 0], actions: movementCameraController.documentActions(),
     renderer: sceneRuntimeController.activeAdapter()?.getCapabilities(), movement: movementCameraController.debug(),
     lighting: ownX3dLightingStatus(x3dEnvironment.selection, next.lighting),
     portal: next.x3dPortal ? { ...next.x3dPortal.debug(), surface: sceneRuntimeController.portalDebug(),
@@ -1726,7 +1740,8 @@ async function mainX3dDocument() {
  * `visitors` layer (Scene contract section 12). Without it the route stays the first-person document viewer.
  */
 function documentAvatarRequested() {
-  return documentViewerMode && params.get("x3dDocument") === "anchor-portal-world.x3d.json" && params.get("x3dAvatar") === "1";
+  const docParam = params.get("x3dDocument");
+  return documentViewerMode && (docParam === "anchor-portal-world.x3d.json" || docParam === "portal-lantern-layers") && params.get("x3dAvatar") === "1";
 }
 
 /**
@@ -1741,7 +1756,9 @@ async function mountDocumentAvatar(next, selection) {
   const navigation = scene.layers().map((name) => scene.layer(name)?.navigation).find(Boolean);
   const [radius, eye] = navigation?.avatarSize ?? [0.25, 1.6];
   const yaw = (entry.orientation?.[1] ?? 0) * (entry.orientation?.[3] ?? 0);
-  const extent = new THREE.Box3().setFromObject(next._impl.scene);
+  const extent = next._impl.scene?.isObject3D
+    ? new THREE.Box3().setFromObject(next._impl.scene)
+    : new THREE.Box3(new THREE.Vector3(-8, 0, -8), new THREE.Vector3(8, 4, 8));
   adapter = new LiveAdapter(role, { noDefaultEquipment: true, motionPreference });
   adapter.spawnWowLocalAvatar({
     spawn: [entry.position[0], entry.position[1] - eye, entry.position[2], yaw + Math.PI],

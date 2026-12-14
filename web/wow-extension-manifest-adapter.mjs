@@ -25,6 +25,8 @@
 // (web/signing/um-signature-profile-a.mjs, verifyManifestProfileA), which the mount pass gives by default.
 import { validateExtensionDeclaration } from "./wow-scene.mjs";
 import { parseIJson } from "./signing/ijson.mjs";
+import { verifySignatureV06V07 } from "./signing/um-signature-profile-a.mjs";
+import { normalizeGlanceForHost, scanGrantTrailProjection } from "#um-qd";
 
 const MIB = 1024 * 1024;
 const ATTACH_KINDS = ["world-node", "app-panel", "device", "person"];
@@ -50,18 +52,50 @@ export function withinLimit(work, ms) {
 }
 
 /**
- * One extension's status address: { statusRef } (undefined when it has none) or { refused: detail }. The address is
- * the signed entity.statusRef; an unsigned signature.statusRef that differs from it (or stands alone) is tampering and
- * refuses. Needs no request; the address is never fetched.
+ * One extension's status address: { statusRef } (undefined when it has none) or { refused: detail }.
+ * - For manifestVersion "0.6": uses the signed entity.statusRef; unsigned signature.statusRef mismatch refuses.
+ * - For manifestVersion "0.7": enforces Base §1.6.2 / EXT-OPT §O2.8.1 signed pointers[] um:statusAuthority
+ *   binding plus byte-identical transitional entity.statusRef consistency when both are present.
+ * Never performs any network request.
  */
 function statusAddress(manifest, facet) {
   const signature = isPlainObject(manifest.signature) ? manifest.signature : {};
   const statusRef = facet.entity.statusRef;
   const unsigned = signature.statusRef;
+
+  if (manifest.manifestVersion === "0.7") {
+    const pointers = Array.isArray(manifest.pointers) ? manifest.pointers : [];
+    const authorities = pointers.filter((p) => isPlainObject(p) && p["@type"] === "um:statusAuthority" && !p.facetRef);
+    if (authorities.length > 1) {
+      return { refused: "multiple manifest-level um:statusAuthority pointers (um:reason:status:binding-mismatch)" };
+    }
+    const authority = authorities[0] || null;
+    const hasSigStatus = unsigned !== undefined || signature.revocationCursor !== undefined;
+    if (hasSigStatus) {
+      if (!authority) {
+        return { refused: `wire 0.7 signature.statusRef ${JSON.stringify(unsigned)} requires signed um:statusAuthority pointer (um:reason:status:binding-mismatch)` };
+      }
+      if (unsigned !== undefined && unsigned !== authority.target) {
+        return { refused: `signature.statusRef ${JSON.stringify(unsigned)} mismatches um:statusAuthority.target ${JSON.stringify(authority.target)} (um:reason:status:binding-mismatch)` };
+      }
+      if (signature.revocationCursor !== undefined && signature.revocationCursor !== authority.revocationCursor) {
+        return { refused: `signature.revocationCursor mismatches um:statusAuthority.revocationCursor (um:reason:status:binding-mismatch)` };
+      }
+    }
+    if (authority && statusRef !== undefined && statusRef !== authority.target) {
+      return { refused: `entity.statusRef ${JSON.stringify(statusRef)} mismatches um:statusAuthority.target ${JSON.stringify(authority.target)} (EXT-OPT §O2.8.1)` };
+    }
+    return {
+      statusRef: authority ? authority.target : statusRef,
+      revocationCursor: authority ? authority.revocationCursor || null : signature.revocationCursor || null,
+      statusAuthority: authority,
+    };
+  }
+
   if (unsigned !== undefined && unsigned !== statusRef) {
     return { refused: `signature.statusRef ${JSON.stringify(unsigned)} is not the signed entity.statusRef ${JSON.stringify(statusRef === undefined ? null : statusRef)}; an unsigned status address is never used` };
   }
-  return { statusRef };
+  return { statusRef, revocationCursor: signature.revocationCursor || null, statusAuthority: null };
 }
 
 /**
@@ -115,11 +149,13 @@ function readFacet(facet, { manifest, manifestUrl, key, fingerprint, nodeId, add
     if (limits.eventMs !== undefined) budgets.eventMs = limits.eventMs;
     if (limits.memoryMiB !== undefined) budgets.memoryBytes = limits.memoryMiB * MIB;
   }
+  const glanceNorm = normalizeGlanceForHost(glance);
+  if (!glanceNorm.ok) return fail(glanceNorm.detail);
   const validation = validateExtensionDeclaration({
     module, interface: iface, attach: { kind: attach.kind }, limits: budgets,
     requests: requests.map((request) => request.capability),
     purposes: Object.fromEntries(requests.map((request) => [request.capability, request.purpose])),
-    ...(glance === undefined ? {} : { glance }),
+    ...(glanceNorm.host ? { glance: glanceNorm.host } : {}),
   });
   if (!validation.ok) return fail(validation.detail);
   const attachment = { kind: attach.kind, ...(attach.anchor === undefined ? {} : { anchor: attach.anchor }) };
@@ -128,8 +164,13 @@ function readFacet(facet, { manifest, manifestUrl, key, fingerprint, nodeId, add
     effective: validation.effective,
     carrier: {
       subject: manifest.subject, key, fingerprint, attach: attachment, manifest_url: manifestUrl, facet_id: facet["@id"] || null,
-      // The manifest @id the place's withdrawn list names, and the signed status address, kept as data and never fetched.
-      manifest_id: typeof manifest["@id"] === "string" ? manifest["@id"] : null, status_ref: address.statusRef === undefined ? null : address.statusRef,
+      manifest_version: manifest.manifestVersion,
+      // The manifest @id the place's withdrawn list names, and the signed status address/authority, kept as data and never fetched.
+      manifest_id: typeof manifest["@id"] === "string" ? manifest["@id"] : null,
+      status_ref: address.statusRef === undefined ? null : address.statusRef,
+      revocation_cursor: address.revocationCursor || null,
+      status_authority: address.statusAuthority || null,
+      glance_o16: glanceNorm.o16,
       // Set by the mount pass from the place's withdrawn list: "unchecked" for a carrier that runs, with the reason.
       revocationStatus: null, revocationReason: null,
       // The placement of profile section 2.4 (with module.integrity, which the mount adds): never the @ids.
@@ -150,7 +191,7 @@ export async function readCarrierManifest({ manifestUrl, nodeId, fetch, now = ()
   try {
     const text = await withinLimit(async (signal) => {
       // No redirect is followed: a carrier is read at world load, and a redirect could take that request to a maker.
-      const response = await fetch(manifestUrl, { signal, redirect: "error" });
+      const response = await fetch(manifestUrl, { signal, redirect: "error", credentials: "omit" });
       if (!response || !response.ok) throw new Error(`HTTP ${response && response.status}`);
       return response.text();
     }, limitMs);
@@ -159,10 +200,15 @@ export async function readCarrierManifest({ manifestUrl, nodeId, fetch, now = ()
     return refusal("manifest-fetch", `${manifestUrl}: ${oneLine(error)}`);
   }
   if (!isPlainObject(manifest)) return refusal("manifest-fetch", `${manifestUrl}: not a JSON object`);
-  if (manifest.manifestVersion !== "0.6") return refusal("signature", `manifestVersion must be "0.6"; got ${JSON.stringify(manifest.manifestVersion)}`);
+  const trailScan = scanGrantTrailProjection(manifest);
+  if (!trailScan.ok) return refusal("facet", trailScan.detail);
+  if (manifest.manifestVersion !== "0.6" && manifest.manifestVersion !== "0.7") {
+    return refusal("signature", `manifestVersion must be "0.6" or "0.7"; got ${JSON.stringify(manifest.manifestVersion)}`);
+  }
+  const verifyFn = typeof verify === "function" ? verify : verifySignatureV06V07;
   let signed;
   try {
-    signed = await verifiedKey(manifest, verify);
+    signed = await verifiedKey(manifest, verifyFn);
   } catch (error) {
     signed = { ok: false, detail: oneLine(error) };
   }

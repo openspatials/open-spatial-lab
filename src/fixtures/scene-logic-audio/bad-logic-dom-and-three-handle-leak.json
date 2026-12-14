@@ -1,0 +1,73 @@
+{
+  "schema": "scene-logic/1",
+  "graphId": "bad-dom-and-three-handle-leak",
+  "sourceFormat": "x3d-routes",
+  "ownedLayer": "world",
+  "layerRole": "world",
+  "externalSchemaRefs": [
+    "scene/0",
+    "scene-layers/1",
+    "input-intent/1"
+  ],
+  "securityPolicy": {
+    "allowEval": false,
+    "allowDynamicCode": false,
+    "allowNetworkIo": false,
+    "allowCrossLayerWrites": false,
+    "allowDomOrEngineHandles": false
+  },
+  "executionBudget": {
+    "maxNodesEvaluatedPerTick": 64,
+    "maxLoopIterationsPerNode": 8,
+    "maxEventCascadeDepth": 8,
+    "maxExecutionTimeMs": 1.0,
+    "maxStateBytes": 4096,
+    "maxEmittedWritesPerTick": 16
+  },
+  "variables": [],
+  "sensors": [],
+  "nodes": [
+    {
+      "id": "n-leaky-node",
+      "op": "x3d/fieldWrite",
+      "targetRef": { "layer": "world", "id": "DEF:Crate" },
+      "targetProperty": "transform.translation",
+      "params": {
+        "isObject3D": true,
+        "threeConstructor": "THREE.Mesh",
+        "AudioContext": "[object AudioContext]",
+        "tagName": "AUDIO"
+      }
+    }
+  ],
+  "edges": [],
+  "tickTrace": {
+    "clock": {
+      "frameIndex": 5,
+      "timestamp_s": 0.0833333,
+      "dt_s": 0.0166667,
+      "paused": false
+    },
+    "consumedInputIntents": [
+      {
+        "eventId": "evt-5-raw-dom",
+        "type": "select",
+        "targetRef": { "layer": "world", "id": "DEF:Crate" },
+        "targetLayerFormat": "x3d-json",
+        "triggerGesture": "click",
+        "clientX": 512,
+        "window": "[object Window]"
+      }
+    ],
+    "evaluationOrder": ["n-leaky-node"],
+    "metrics": {
+      "nodesEvaluated": 1,
+      "maxLoopIterationsObserved": 0,
+      "maxCascadeDepthObserved": 1,
+      "executionTimeMs": 0.04,
+      "stateBytesUsed": 64
+    },
+    "emittedSceneWrites": [],
+    "emittedHostIntents": []
+  }
+}

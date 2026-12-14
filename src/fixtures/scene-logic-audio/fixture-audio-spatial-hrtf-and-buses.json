@@ -1,0 +1,257 @@
+{
+  "schema": "scene-audio/1",
+  "sessionId": "audio-session-desktop-hrtf-1",
+  "slotImplementation": "web-audio-hrtf",
+  "deviceTier": "desktop",
+  "viewLadderRung": "3d-twin",
+  "externalSchemaRefs": [
+    "scene/0",
+    "scene-layers/1",
+    "asset-admission/1",
+    "scene-logic/1",
+    "avatar-expression/1"
+  ],
+  "securityAndBoundaryPolicy": {
+    "allowThreeAudioHandles": false,
+    "allowDomMediaElements": false,
+    "allowUnadmittedUrls": false,
+    "requireUserGestureUnlock": true
+  },
+  "autoplayGate": {
+    "contextState": "running",
+    "userGestureUnlocked": true,
+    "unlockGestureType": "pointerdown-up",
+    "unlockedAtTimestamp_s": 1.25,
+    "queuedCommands": []
+  },
+  "listener": {
+    "sourceFrame": "main-camera",
+    "position_m": [0.0, 1.65, 3.2],
+    "orientationQuat": [0.0, 0.0, 0.0, 1.0],
+    "forward": [0.0, 0.0, -1.0],
+    "up": [0.0, 1.0, 0.0],
+    "velocity_mps": [0.0, 0.0, -0.4],
+    "smoothingTimeConstant_ms": 15.0
+  },
+  "busGraph": {
+    "master": {
+      "gain": 0.9,
+      "muted": false,
+      "limiterThreshold_dbfs": -1.5
+    },
+    "buses": {
+      "sfx": { "gain": 1.0, "muted": false },
+      "ambient": { "gain": 0.65, "muted": false },
+      "voice": { "gain": 1.15, "muted": false },
+      "ui": { "gain": 0.8, "muted": false }
+    },
+    "layerSubmixes": [
+      {
+        "layerName": "world",
+        "layerRole": "world",
+        "layerVisible": true,
+        "muted": false,
+        "gain": 1.0,
+        "effectiveGain": 0.9
+      },
+      {
+        "layerName": "props-gltf",
+        "layerRole": "overlay",
+        "layerVisible": false,
+        "muted": false,
+        "gain": 0.85,
+        "effectiveGain": 0.0
+      },
+      {
+        "layerName": "visitors",
+        "layerRole": "application",
+        "layerVisible": true,
+        "muted": false,
+        "gain": 1.0,
+        "effectiveGain": 0.9
+      }
+    ]
+  },
+  "admittedBuffers": [
+    {
+      "bufferId": "buf-pump-chug",
+      "layerName": "world",
+      "admissionSchemaRef": "asset-admission/1",
+      "casStoreKey": "sha256-47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU.opus",
+      "digestSRI": "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+      "mimeType": "audio/opus",
+      "sampleRate_hz": 48000,
+      "channels": 1,
+      "duration_s": 2.0,
+      "compressedBytes": 24576,
+      "decodedPcmBytes": 384000
+    },
+    {
+      "bufferId": "buf-meadow-wind",
+      "layerName": "world",
+      "admissionSchemaRef": "asset-admission/1",
+      "casStoreKey": "sha256-9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0.ogg",
+      "digestSRI": "sha256-n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg=",
+      "mimeType": "audio/ogg",
+      "sampleRate_hz": 48000,
+      "channels": 2,
+      "duration_s": 12.0,
+      "compressedBytes": 163840,
+      "decodedPcmBytes": 4608000
+    },
+    {
+      "bufferId": "buf-door-servo",
+      "layerName": "props-gltf",
+      "admissionSchemaRef": "asset-admission/1",
+      "casStoreKey": "sha256-2c26b46b68ffc68ff99b453c1d30413413422d70648.opus",
+      "digestSRI": "sha256-LCa0a2j/xo/5m0U8HTBBNBNCLXBkg7+g+YpeiGJm564=",
+      "mimeType": "audio/opus",
+      "sampleRate_hz": 48000,
+      "channels": 1,
+      "duration_s": 1.25,
+      "compressedBytes": 16384,
+      "decodedPcmBytes": 240000
+    }
+  ],
+  "emitters": [
+    {
+      "emitterId": "emit-pump-chug",
+      "layerName": "world",
+      "entityRef": { "layer": "world", "id": "DEF:PumpHouse" },
+      "bus": "sfx",
+      "emitterType": "positional",
+      "sourceKind": "admitted-buffer",
+      "bufferId": "buf-pump-chug",
+      "gain": 0.85,
+      "pitchRate": 1.0,
+      "loop": true,
+      "playbackState": "playing",
+      "worldPosition_m": [1.15, 1.2, -2.4],
+      "spatialConfig": {
+        "panningModel": "HRTF",
+        "distanceModel": "inverse",
+        "refDistance_m": 1.5,
+        "maxDistance_m": 40.0,
+        "rolloffFactor": 1.0,
+        "coneInnerAngle_rad": 1.5707963,
+        "coneOuterAngle_rad": 3.1415927,
+        "coneOuterGain": 0.35
+      }
+    },
+    {
+      "emitterId": "emit-meadow-wind",
+      "layerName": "world",
+      "entityRef": { "layer": "world", "id": "DEF:WorldAmbient" },
+      "bus": "ambient",
+      "emitterType": "global",
+      "sourceKind": "admitted-buffer",
+      "bufferId": "buf-meadow-wind",
+      "gain": 0.45,
+      "pitchRate": 1.0,
+      "loop": true,
+      "playbackState": "playing",
+      "spatialConfig": null
+    },
+    {
+      "emitterId": "emit-door-servo",
+      "layerName": "props-gltf",
+      "entityRef": { "layer": "props-gltf", "id": "nodes/4" },
+      "bus": "sfx",
+      "emitterType": "positional",
+      "sourceKind": "admitted-buffer",
+      "bufferId": "buf-door-servo",
+      "gain": 0.9,
+      "pitchRate": 1.0,
+      "loop": false,
+      "playbackState": "paused",
+      "worldPosition_m": [2.0, 1.1, -1.5],
+      "spatialConfig": {
+        "panningModel": "HRTF",
+        "distanceModel": "inverse",
+        "refDistance_m": 1.0,
+        "maxDistance_m": 25.0,
+        "rolloffFactor": 1.2,
+        "coneInnerAngle_rad": 6.2831853,
+        "coneOuterAngle_rad": 6.2831853,
+        "coneOuterGain": 1.0
+      }
+    },
+    {
+      "emitterId": "emit-peer-voice-1",
+      "layerName": "visitors",
+      "entityRef": { "layer": "visitors", "id": "visitor-peer-mira" },
+      "bus": "voice",
+      "emitterType": "positional",
+      "sourceKind": "consented-voice-stream",
+      "voiceConsentToken": "remote-peer-voice-admitted",
+      "visemeSyncPreset": "aa",
+      "gain": 1.0,
+      "pitchRate": 1.0,
+      "loop": true,
+      "playbackState": "playing",
+      "worldPosition_m": [-0.85, 1.62, 0.5],
+      "spatialConfig": {
+        "panningModel": "HRTF",
+        "distanceModel": "inverse",
+        "refDistance_m": 1.0,
+        "maxDistance_m": 20.0,
+        "rolloffFactor": 1.0,
+        "coneInnerAngle_rad": 2.0943951,
+        "coneOuterAngle_rad": 4.1887902,
+        "coneOuterGain": 0.4
+      }
+    }
+  ],
+  "capabilities": {
+    "spatialHrtf": {
+      "status": "supported",
+      "level": "Web Audio PannerNode HRTF with 15 ms linear ramp de-zippering",
+      "reason": "",
+      "limits": []
+    },
+    "busRoutingAndLayerMute": {
+      "status": "supported",
+      "level": "master limiter + sfx/ambient/voice/ui buses + per-layer visibility mute",
+      "reason": "",
+      "limits": []
+    },
+    "autoplayGestureQueue": {
+      "status": "supported",
+      "level": "suspended command queue flushed on first trusted user activation",
+      "reason": "",
+      "limits": []
+    },
+    "voiceVisemeSync": {
+      "status": "supported",
+      "level": "real-time 15-viseme envelope feed for avatar-expression/1",
+      "reason": "",
+      "limits": []
+    }
+  },
+  "lifecycleTrace": {
+    "events": [
+      {
+        "step": 0,
+        "op": "init",
+        "contextStateAfter": "suspended",
+        "activeSourceNodesAfter": 0,
+        "retainedBuffersAfter": 3
+      },
+      {
+        "step": 1,
+        "op": "unlock-gesture",
+        "contextStateAfter": "running",
+        "activeSourceNodesAfter": 3,
+        "retainedBuffersAfter": 3
+      },
+      {
+        "step": 2,
+        "op": "set-layer-visible",
+        "layerName": "props-gltf",
+        "contextStateAfter": "running",
+        "activeSourceNodesAfter": 3,
+        "retainedBuffersAfter": 3
+      }
+    ]
+  }
+}

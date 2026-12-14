@@ -94,6 +94,7 @@ const { createGame } = require('./runtime-game');
 // remedies) instead of a bare schema error, and CONF-1 keeps that richer refusal
 // reachable now that ajv runs on every request.
 const { inspectIncomingForest, inspectIncomingTransforms } = require('./spatial-graph');
+const { createPresenceWsService } = require('./runtime-presence-ws');
 
 // the local fresh-slate operator refuses old or mixed
 // backend builds before its first mutation. Increment this only when the
@@ -111,6 +112,7 @@ function createServer(role, extraOpts)
     // Nodes that mirror another world's data point are kept up to date by observing it.
     const mirrors = cfg.mirrors === false ? null : createMirrors(runtime, { token : cfg.mirror_token });
     const game = cfg.game && typeof cfg.game === 'object' ? createGame(runtime, cfg.game) : null;
+    const presenceWs = createPresenceWsService({ runtime, cfg });
 
     /*
      * WHERE the node binds vs WHAT the fixture declares.
@@ -1339,7 +1341,8 @@ function createServer(role, extraOpts)
         // The World resource (wow/world) lists its stream as services.events "events". Read against the resource's own
         // address that is wow/events, read against the world's base it is /events: both open the same stream.
         if (wsPath === '/wow/events') wsPath = '/events';
-        if (wsPath !== '/runtime-state' && wsPath !== '/events')
+        if (wsPath === '/wow/presence') wsPath = '/presence';
+        if (wsPath !== '/runtime-state' && wsPath !== '/events' && wsPath !== '/presence')
         {
             socket.destroy();
             return;
@@ -1352,7 +1355,7 @@ function createServer(role, extraOpts)
             socket.destroy();
             return;
         }
-        if (wsPath === '/events' && !originAllowed(req.headers.origin))
+        if ((wsPath === '/events' || wsPath === '/presence') && !originAllowed(req.headers.origin))
         {
             socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
             socket.destroy();
@@ -1454,6 +1457,32 @@ function createServer(role, extraOpts)
             }
             else if (!auth) begin();
         }
+        else if (wsPath === '/presence')
+        {
+            const beginPresence = (granted) => {
+                const session = presenceWs.attach({ sendFrame, closeStream, authResult : granted });
+                onMessage = session.onMessage;
+                unsubscribe = session.cleanup;
+            };
+            startStream = () => beginPresence(null);
+            if (EVENT_AUTH)
+            {
+                const timer = setTimeout(() => closeStream(1008, 'no access token'), EVENT_AUTH_TIMEOUT_MS);
+                onMessage = (text) => {
+                    onMessage = null;
+                    clearTimeout(timer);
+                    let message = null;
+                    try { message = JSON.parse(text); } catch (e) { /* not JSON */ }
+                    if (message && message.type === 'auth' && EVENT_AUTH.tokens.indexOf(message.token) !== -1)
+                    {
+                        beginPresence({ subject : 'event-auth' });
+                    }
+                    else closeStream(1008, 'invalid access token');
+                };
+                socket.on('close', () => clearTimeout(timer));
+            }
+            else if (!auth) startStream();
+        }
         else
         {
             // /runtime-state: the full-state broadcast.
@@ -1473,7 +1502,16 @@ function createServer(role, extraOpts)
                     if (socket.destroyed) return;
                     view = auth.streamView(granted.verified);
                     stopWatch = auth.watchStream(granted.verified, (why) => { unsubscribe(); closeStream(1008, why); });
-                    startStream();
+                    if (wsPath === '/presence')
+                    {
+                        const session = presenceWs.attach({ sendFrame, closeStream, authResult : granted });
+                        onMessage = session.onMessage;
+                        unsubscribe = session.cleanup;
+                    }
+                    else
+                    {
+                        startStream();
+                    }
                 }).catch(() => closeStream(1011, 'the token could not be checked'));
             };
             socket.on('close', () => { clearTimeout(timer); stopWatch(); });
@@ -1524,6 +1562,7 @@ function createServer(role, extraOpts)
             try { if (typeof runtime.stopSimulator === 'function') runtime.stopSimulator(); } catch (e) {}
             try { if (mirrors) mirrors.stop(); } catch (e) {}
             try { if (game) game.stop(); } catch (e) {}
+            try { presenceWs.stop(); } catch (e) {}
             for (const s of openSockets) { try { s.destroy(); } catch (e) {} }
             openSockets.clear();
             // also tear down the OpenUserManifest origin (safe
@@ -1532,7 +1571,7 @@ function createServer(role, extraOpts)
         });
     }
 
-    return { server, runtime, cfg, closeAll, getAssetRegistry, mirrors, handshake, auth, game };
+    return { server, runtime, cfg, closeAll, getAssetRegistry, mirrors, handshake, auth, game, presenceWs };
 }
 
 function start(role, extraOpts) {

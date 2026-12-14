@@ -1,8 +1,30 @@
-// canonical airport entity manifest/card projection.
+// canonical airport entity manifest/card projection (UM v0.7 / v0.6 public-carrier + authored demo fixture).
 // The fixture owns the data. This module only validates the one-to-one binding
 // and derives the short public card; no parallel profile or card-data registry.
+import { UM_V07_CONTEXT, UM_V06_CONTEXT, UM_V04_CONTEXT } from "./manifest/interfaces.mjs";
+import { mintFreshHandle, toUtcWholeSeconds } from "#um-lab-evaluator";
 
 export const AIRPORT_ENTITY_ROLES = Object.freeze(["npc-traveler", "store-staff", "storefront"]);
+
+function contextList(ctx) {
+  if (typeof ctx === "string") return [ctx];
+  if (Array.isArray(ctx)) return ctx.filter((x) => typeof x === "string");
+  return [];
+}
+
+function hasType(t, want) {
+  return t === want || (Array.isArray(t) && t.includes(want));
+}
+
+function isSupportedAirportCarrierEnvelope(manifest) {
+  const version = manifest?.manifestVersion;
+  const ctx = contextList(manifest?.["@context"]);
+  if (version === "0.7") return ctx.length === 1 && ctx[0] === UM_V07_CONTEXT && hasType(manifest?.["@type"], "um:Manifest");
+  if (version === "0.6") return ctx.length === 1 && ctx[0] === UM_V06_CONTEXT && hasType(manifest?.["@type"], "um:Manifest");
+  // Authored skyport fixture cards carry v0.4 demo markers until the static world JSON is regenerated.
+  if (version === "0.4") return ctx.includes(UM_V04_CONTEXT) && hasType(manifest?.["@type"], "um:Manifest");
+  return false;
+}
 
 function nodeList(graph) {
   const raw = graph && graph.nodes;
@@ -28,8 +50,7 @@ export function deriveAirportManifestCard(node) {
   const errors = [];
 
   if (!manifest || typeof manifest !== "object") errors.push("missing Universal Manifest");
-  if (manifest?.["@context"] !== "https://universalmanifest.net/ns/v0.4") errors.push("unsupported manifest context");
-  if (manifest?.["@type"] !== "um:Manifest" || manifest?.manifestVersion !== "0.4") errors.push("invalid manifest version/type");
+  if (!isSupportedAirportCarrierEnvelope(manifest)) errors.push("unsupported manifest version or context");
   if (!text(manifest?.["@id"]) || !text(manifest?.subject)) errors.push("missing manifest identity");
   if (!entity) errors.push("missing publicProfile entity");
 
@@ -50,7 +71,7 @@ export function deriveAirportManifestCard(node) {
   if (actorSubject && actorSubject !== subjectId) errors.push("actor/manifest subject mismatch");
   const signature = manifest?.signature;
   if (
-    signature?.algorithm !== "Ed25519" ||
+    (signature?.algorithm !== "Ed25519" && signature?.algorithm !== "ES256") ||
     signature?.canonicalization !== "JCS-RFC8785" ||
     !text(signature?.keyRef) ||
     !text(signature?.publicKeySpkiB64) ||
@@ -125,4 +146,57 @@ export function validateAirportEntityInventory(graph) {
   return { ok: errors.length === 0, errors, counts, records };
 }
 
-export default { AIRPORT_ENTITY_ROLES, deriveAirportManifestCard, listAirportEntityRecords, validateAirportEntityInventory };
+/** Project an authored airport entity into a UM v0.7 public-carrier manifest envelope. */
+export function buildAirportEntityCarrierV07({
+  subject,
+  publicProfileEntity,
+  issuedAt,
+  ttlSeconds = 86400,
+  signature,
+} = {}) {
+  const issued = toUtcWholeSeconds(issuedAt || new Date());
+  const expires = toUtcWholeSeconds(new Date(Date.parse(issued) + ttlSeconds * 1000));
+  const facetId = mintFreshHandle();
+  const entityId = mintFreshHandle();
+  return {
+    "@context": [UM_V07_CONTEXT],
+    "@id": mintFreshHandle(),
+    "@type": ["um:Manifest"],
+    manifestVersion: "0.7",
+    subject: String(subject || "did:web:denver-skyport.world.example"),
+    issuedAt: issued,
+    expiresAt: expires,
+    facets: [
+      {
+        "@id": facetId,
+        "@type": ["um:Facet", "osl:PublicProfileFacet"],
+        name: "publicProfile",
+        entity: {
+          "@id": entityId,
+          "@type": ["um:Entity", "osl:PublicProfile"],
+          ...(publicProfileEntity && typeof publicProfileEntity === "object" ? publicProfileEntity : {}),
+        },
+      },
+    ],
+    consents: [
+      {
+        "@id": mintFreshHandle(),
+        "@type": "um:Consent",
+        facetRef: facetId,
+        scope: ["read", "display"],
+        purpose: "world-public-carrier-card",
+        grantedAt: issued,
+        expiresAt: expires,
+      },
+    ],
+    ...(signature ? { signature } : {}),
+  };
+}
+
+export default {
+  AIRPORT_ENTITY_ROLES,
+  deriveAirportManifestCard,
+  listAirportEntityRecords,
+  validateAirportEntityInventory,
+  buildAirportEntityCarrierV07,
+};

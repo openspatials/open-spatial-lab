@@ -5,6 +5,11 @@ Open Spatial Lab source code is licensed under Apache-2.0. Media and dependency 
 ## Runtime dependencies
 
 - [Three.js](https://github.com/mrdoob/three.js), Copyright 2010–2026 Three.js Authors, MIT License. One release, 0.186.1, everywhere: the npm package, and its unmodified browser build `three.module.js` with `three.core.js`, checked in under `runtime/scene-core/public/vendor/three/`. The add-ons the page loads come from the same npm package. The text is in `licenses/THREE-MIT.txt`.
+- Compressed glTF Worker decoders under `runtime/scene-core/public/import/gltf/decoders/` (loaded lazily on demand inside isolated Workers, decoupled from `vendor/x_ite/`):
+  - `draco/draco_decoder_gltf.wasm`, `draco/draco-wasm-base64.mjs` and `draco/draco-codec.mjs` from Google's [Draco](https://github.com/google/draco), Copyright The Draco Authors, Apache-2.0 (`LICENSE`).
+  - `meshopt/meshopt_decoder.wasm`, `meshopt/meshopt-wasm-base64.mjs` and `meshopt/meshopt-codec.mjs` from [meshoptimizer](https://github.com/zeux/meshoptimizer), Copyright (c) 2016–2026 Arseny Kapoulkine, MIT (`licenses/THREE-MIT.txt`).
+  - `basisu/msc_basis_transcoder.wasm`, `basisu/basisu-wasm-base64.mjs` and `basisu/basisu-codec.mjs` from Binomial's [Basis Universal](https://github.com/BinomialLLC/basis_universal) standalone KTX2 transcoder, Copyright (c) 2019–2024 Binomial LLC, Apache-2.0 (`LICENSE`). Contains zero `KhronosGroup/KTX-Software` `libktx` or Ericsson `etcdec.cxx` code.
+- Outside X3D XML conformance fixtures in `src/fixtures/asset-admission-kit/x3d-outside/` are unchanged examples from the Web3D Consortium "X3D for Web Authors" archive under the Web3D Consortium Open-Source License for Models and Software (BSD-style; full licence text in `src/fixtures/asset-admission-kit/x3d-outside/LICENSE-web3d-examples.txt`).
 - Ajv, ajv-formats, js-yaml, and Puppeteer Core are used by local verification and retain their published package licenses.
 
 ## Container support

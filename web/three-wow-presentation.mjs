@@ -426,16 +426,16 @@ export function createWowScenePresentation({
   async function startCrowd(loaded) {
     const scene = loaded.state.scene;
     const characters = crowdCharacters(scene, LAYER, loaded.records, baseUrl).filter((c) => loaded.claimed.has(c.address));
-    if (!characters.length || !active()) return;
+    if (!characters.length || !active()) return { placed: 0, failed: 0 };
     try {
       const [parts, animator] = await Promise.all([loadCrowdParts(), crowdAnimator(fetchOnce, view.location.href)]);
-      if (!active()) return;
+      if (!active()) return { placed: 0, failed: 0 };
       const started = await startAirportCrowd({ scene, characters, assembly: parts, animator, admit: admitOwnOrigin, base: view.location.href, fetch: fetchOnce,
         reducedMotion: () => !!motionPreference?.isReduced?.(), onPlaced: (character) => {
           const node = built?.crowd_nodes?.get(character.ref.id);
           if (node?.placeholder?.parent) node.placeholder.parent.remove(node.placeholder);
         } });
-      if (!active()) { started.dispose(); return; }
+      if (!active()) { started.dispose(); return { placed: 0, failed: 0 }; }
       crowd = started;
       built.application_movers = [{ scene, layer: started.layer, adapter: sceneRenderer, poses: (seconds) => started.poses(seconds) }];
       built.render_summary.crowd = started.report;
@@ -443,8 +443,10 @@ export function createWowScenePresentation({
         pose: (id) => scene.get({ layer: started.layer, id })?.components?.skin?.pose ?? null };
       document.body.setAttribute("data-wow-crowd", String(started.report.placed));
       logLine(`wow crowd: ${started.report.placed} of ${characters.length} characters idle from ${started.report.models} models in the layer "${started.layer}"${started.report.refused.length ? `; refused: ${started.report.refused.map((r) => r.reason).join("; ")}` : ""}`);
+      return { placed: started.report.placed, failed: started.report.refused.length };
     } catch (error) {
       if (active()) logLine(`wow crowd ERROR: ${error?.message || error}`);
+      return { placed: 0, failed: characters.length };
     }
   }
   function build(renderAdapter, loaded) {
@@ -468,7 +470,7 @@ export function createWowScenePresentation({
     const counts = built.render_summary.rendered;
     renderState.asset_load = {
       status: "pending",
-      requested: (built.asset_nodes || []).length,
+      requested: counts.scene_includes,
     };
     logLine(
       `M2 wow: built scene from the Scene — rendered_nodes=${counts.rendered_nodes} scene_includes=${counts.scene_includes} scene_drawn=${counts.scene_drawn} asset_placeholders=${counts.asset_placeholders} group_gizmos=${counts.group_gizmos} (the avatar runtime's characters load async)`
@@ -532,18 +534,32 @@ export function createWowScenePresentation({
       return nodes;
     }
   }
-  async function loadModels() {
+  async function loadModels(crowdDone = Promise.resolve({ placed: 0, failed: 0 })) {
     const nodes = await resolveModels();
     if (!active()) return;
+    const counts = built.render_summary.rendered;
+    const addedNodes = nodes.length - (built.asset_nodes || []).length;
+    if (addedNodes > 0) {
+      renderState.asset_load.requested = counts.scene_includes + addedNodes;
+      document.body.setAttribute(
+        "data-wow-asset-nodes",
+        String(renderState.asset_load.requested)
+      );
+    }
     document.body.setAttribute("data-wow-inclusions-ready", "1");
     if (!nodes.length) {
+      const crowdResult = await crowdDone;
+      if (!active()) return;
+      const loaded = counts.scene_drawn + crowdResult.placed;
+      const failed = counts.include_failures + crowdResult.failed;
       Object.assign(renderState.asset_load, {
         status: "settled",
-        loaded: 0,
-        failed: 0,
-        note: "no spatialAssetURI nodes in this graph",
+        loaded,
+        failed,
+        ...(counts.scene_includes ? {} : { note: "no spatialAssetURI nodes in this graph" }),
       });
-      document.body.setAttribute("data-wow-assets-loaded", "0");
+      document.body.setAttribute("data-wow-assets-loaded", String(loaded));
+      document.body.setAttribute("data-wow-assets-failed", String(failed));
       return;
     }
     try {
@@ -559,26 +575,37 @@ export function createWowScenePresentation({
           );
         },
       });
+      const crowdResult = await crowdDone;
       if (!active()) return;
-      Object.assign(renderState.asset_load, summary, { status: "settled" });
+      Object.assign(renderState.asset_load, summary, {
+        status: "settled",
+        loaded: counts.scene_drawn + crowdResult.placed + summary.loaded,
+        failed: counts.include_failures + crowdResult.failed + summary.failed,
+      });
       document.body.setAttribute(
         "data-wow-assets-loaded",
-        String(summary.loaded)
+        String(renderState.asset_load.loaded)
       );
       document.body.setAttribute(
         "data-wow-assets-failed",
-        String(summary.failed)
+        String(renderState.asset_load.failed)
       );
       logLine(
         `M2 wow: glTF ingest settled — loaded=${summary.loaded} failed=${summary.failed} network=${summary.network_loads} cache_hits=${summary.cache_hits} (real assets via reused avatar GLTFLoader)`
       );
     } catch (error) {
+      const crowdResult = await crowdDone;
       if (!active()) return;
+      const loaded = counts.scene_drawn + crowdResult.placed;
+      const failed = counts.include_failures + crowdResult.failed + nodes.length;
       Object.assign(renderState.asset_load, {
         status: "error",
+        loaded,
+        failed,
         error: error?.message || String(error),
       });
-      document.body.setAttribute("data-wow-assets-loaded", "0");
+      document.body.setAttribute("data-wow-assets-loaded", String(loaded));
+      document.body.setAttribute("data-wow-assets-failed", String(failed));
       logLine(`M2 wow: glTF ingest ERROR: ${renderState.asset_load.error}`);
     }
   }
@@ -612,7 +639,7 @@ export function createWowScenePresentation({
     };
     const mounted = await mountWowExtensions(nodes, THREE, {
       scene: worldScene,
-      include: includeResolver({ resolveIncludes: engine.resolveIncludes, resolve: admitModel, base: worldHref,
+      include: includeResolver({ host, resolveIncludes: engine.resolveIncludes, resolve: admitModel, base: worldHref,
         importers: Object.fromEntries(MODEL_TYPES.map((type) => [type, engine.gltfImporter])) }),
       loadExtension: host,
       worldUrl: worldHref,
@@ -795,7 +822,7 @@ export function createWowScenePresentation({
     view.__wowViewControls = controls;
     document.body.setAttribute(
       "data-wow-asset-nodes",
-      String((built.asset_nodes || []).length)
+      String(built.render_summary.rendered.scene_includes)
     );
     if (inclusionHost)
       portals = mountViewerPortals({
@@ -836,8 +863,8 @@ export function createWowScenePresentation({
         );
       }
       bindControls();
-      void startCrowd(loaded);
-      void loadModels()
+      const crowdDone = startCrowd(loaded);
+      void loadModels(crowdDone)
         .then(loadExtensions)
         .catch((error) => {
           if (active()) logLine(`wow extensions ERROR: ${error?.message || error}`);

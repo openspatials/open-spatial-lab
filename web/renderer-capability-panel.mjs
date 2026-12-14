@@ -1,11 +1,26 @@
 // The source and importer of each layer of the Scene the adapter shows, by the layer's source format.
-const SOURCES = Object.freeze({ "x3d-json": Object.freeze({ source: "X3D", importer: "X3D" }), gltf: Object.freeze({ source: "glTF", importer: "glTF" }) });
+const SOURCES = Object.freeze({
+  "x3d-json": Object.freeze({ source: "X3D", importer: "X3D" }),
+  "x3d-xml": Object.freeze({ source: "X3D", importer: "X3D" }),
+  gltf: Object.freeze({ source: "glTF", importer: "glTF" }),
+  wow: Object.freeze({ source: "WoW", importer: "WoW" }),
+});
 
 const shownLayers = (adapter) => {
   const scene = adapter?.attachedScene;
   if (!scene || typeof scene.layers !== "function") return [];
   return scene.layers().map((name) => scene.layer(name)).filter((layer) => layer.visible);
 };
+
+const flattenFeatures = (featuresObj = {}) => Object.entries(featuresObj).flatMap(([name, value]) => {
+  if (value && typeof value === "object" && typeof value.status === "string") return [[name, value]];
+  if (value && typeof value === "object") {
+    return Object.entries(value)
+      .filter(([, sub]) => sub && typeof sub === "object" && typeof sub.status === "string")
+      .map(([subName, sub]) => [`${name}.${subName}`, sub]);
+  }
+  return [];
+});
 
 /** Each shown layer's importer and its capabilities, as the Scene Manager recorded them on the layer. */
 export function sceneImporters(adapter) {
@@ -28,12 +43,18 @@ export function notDrawn(adapter) {
 export function sceneChainLine(adapter, report) {
   const scene = adapter?.attachedScene;
   if (!scene || typeof scene.layers !== "function") return null;
-  const renderer = String(report?.backend || "").startsWith("three") ? "Three.js" : report?.engine || "unknown";
-  const layers = scene.layers().map((name) => scene.layer(name)).filter((layer) => layer.visible);
-  if (!layers.length) return null;
+  const renderer = String(report?.backend || "").startsWith("three")
+    ? "Three.js"
+    : String(report?.backend || "").startsWith("filament")
+      ? "Google Filament"
+      : report?.engine || "unknown";
+  const visible = scene.layers().map((name) => scene.layer(name)).filter((layer) => layer.visible && layer.kind !== "meaning");
+  if (!visible.length) return null;
+  const imported = visible.filter((layer) => layer.importer || SOURCES[layer.source?.format]);
+  const layers = imported.length ? imported : visible;
   return layers.map((layer) => {
-    const format = layer.source?.format, known = SOURCES[format];
-    return `Source: ${known?.source ?? format ?? "unknown"}. Importer: ${known?.importer ?? "unknown"}. Renderer: ${renderer}.`;
+    const format = layer.source?.format, known = SOURCES[format] ?? (layer.importer ? SOURCES[layer.importer.format] : null);
+    return `Source: ${known?.source ?? format ?? "unknown"}. Importer: ${known?.importer ?? layer.importer?.format ?? "unknown"}. Renderer: ${renderer}.`;
   }).join(" ");
 }
 
@@ -58,7 +79,7 @@ export function createRendererCapabilityPanel({ document, readAdapter, readAvata
   };
   const refresh = () => {
     const adapter = readAdapter(), report = adapter?.getCapabilities();
-    const features = Object.entries(report?.features || {}), importers = sceneImporters(adapter);
+    const features = flattenFeatures(report?.features || {}), importers = sceneImporters(adapter);
     const limits = features.filter(([, value]) => value.status !== "supported").length
       + importers.reduce((sum, { capabilities }) => sum + capabilities.filter(([, value]) => value.status !== "supported").length, 0);
     summary.textContent = `Renderer: ${report?.engine || "loading"}${limits ? ` · ${limits} limits` : ""}`;
@@ -96,7 +117,7 @@ export function createRendererCapabilityPanel({ document, readAdapter, readAvata
     const settings = readRefresh();
     row("Refresh", settings ? `${settings.mode} · client ${settings.client_interval_ms} ms · server ${settings.server_republish_ms || "off"}` : "Loading current settings");
     row("Motion", "Shared frame updates, capped at 50 ms; existing movement and camera smoothing.");
-    for (const [name, feature] of features) row(name.replace(/([A-Z])/g, " $1"), `${feature.level} — ${feature.reason}${feature.limits?.length ? ` ${feature.limits.join("; ")}` : ""}`);
+    for (const [name, feature] of features) row(name.replace(/([A-Z])/g, " $1"), `${feature.level ?? feature.status} — ${feature.reason}${feature.limits?.length ? ` ${feature.limits.join("; ")}` : ""}`);
     const settingsButton = document.createElement("button");
     settingsButton.type = "button";
     settingsButton.textContent = "Refresh settings";

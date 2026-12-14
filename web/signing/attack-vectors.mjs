@@ -521,17 +521,25 @@ async function main() {
   // Guarded import: another worker may be editing the emitter; never crash.
   try {
     const emitter = await import("../manifest/um-manifest-emitter.mjs");
+    // 6.1 Public-carrier regime with did:key subject binding: keyRefConsistency MUST be "consistent".
     const { manifest } = await emitter.buildAndSignManifest(
+      { continuityId: "c", handoffId: "h", sourceLocationId: "a", targetLocationId: "b", ttlSeconds: 3600, encounterRegime: "public-carrier" },
+      { bindDidSubject: true }
+    );
+    const r = await safeVerify(manifest);
+    if (r.ok && r.checks.keyRefConsistency === "consistent")
+      resisted("emitter sign path ↔ library verify path exclusion sets agree (public-carrier)", "buildAndSignManifest output verifies via verifyManifestProfileA");
+    else vulnerable("emitter/library exclusion mismatch", `emitter-signed manifest did not verify via the library (reason=${r.reason}, keyRefConsistency=${r.checks?.keyRefConsistency})`);
+
+    // 6.2 Default ephemeral-first-contact regime: urn:um:ephemeral:* subject, embedded key stands.
+    const { manifest: ephemeralManifest } = await emitter.buildAndSignManifest(
       { continuityId: "c", handoffId: "h", sourceLocationId: "a", targetLocationId: "b", ttlSeconds: 3600 },
       { bindDidSubject: true }
     );
-    // The emitter strips [signature, presentationProof, postQuantumSignature]
-    // UNCONDITIONALLY; verifyManifestProfileA excludes them (version-gated) — for a
-    // real "0.4" manifest the two sets MUST agree, so it must self-verify.
-    const r = await safeVerify(manifest);
-    if (r.ok && r.checks.keyRefConsistency === "consistent")
-      resisted("emitter sign path ↔ library verify path exclusion sets agree", "buildAndSignManifest output verifies via verifyManifestProfileA");
-    else vulnerable("emitter/library exclusion mismatch", `emitter-signed manifest did not verify via the library (reason=${r.reason})`);
+    const re = await safeVerify(ephemeralManifest);
+    if (re.ok && ephemeralManifest.subject?.startsWith("urn:um:ephemeral:") && re.checks.keyRefConsistency === "unresolved-embedded-key-stands")
+      resisted("emitter ephemeral-first-contact regime verifies with embedded key", `subject=${ephemeralManifest.subject}`);
+    else vulnerable("emitter ephemeral-first-contact verify mismatch", `reason=${re.reason}, keyRefConsistency=${re.checks?.keyRefConsistency}`);
 
     // Tamper the emitter output's subject -> must fail.
     const t = clone(manifest); t.subject = String(t.subject) + "x";

@@ -1,0 +1,98 @@
+{
+  "schema": "scene/0",
+  "layersContract": "scene-layers/1",
+  "description": "PLANTED INVALID: extension-mount writer scoped to 'extensions' illegally mutates entity transform in 'world' (must be rejected with cross-layer-mutation-leak).",
+  "revision": 2,
+  "layers": [
+    {
+      "name": "world",
+      "kind": "content",
+      "role": "world",
+      "order": 0,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "/x3d-worlds/anchor-portal-world.x3d.json",
+        "format": "x3d-json"
+      },
+      "entities": [
+        {
+          "id": "DEF:Floor",
+          "name": "Floor",
+          "parent": null,
+          "transform": {
+            "translation": [0, -0.05, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {},
+          "source": null,
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {},
+        "geometries": {}
+      }
+    },
+    {
+      "name": "extensions",
+      "kind": "content",
+      "role": "extension",
+      "order": 300,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "extension-mount",
+        "writerId": "ext:wow-extension-mount"
+      },
+      "source": {
+        "uri": null,
+        "format": "application"
+      },
+      "entities": [],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {},
+        "geometries": {}
+      }
+    }
+  ],
+  "lifecycleOps": [
+    {
+      "op": "write",
+      "actor": {
+        "writerKind": "extension-mount",
+        "writerId": "ext:wow-extension-mount",
+        "ownedLayer": "extensions"
+      },
+      "ref": {
+        "layer": "world",
+        "id": "DEF:Floor"
+      },
+      "component": "transform",
+      "value": {
+        "translation": [0, 99, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "expectedChangeKind": "entity",
+      "syncOutcome": "in-place"
+    }
+  ]
+}

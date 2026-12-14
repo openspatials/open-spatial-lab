@@ -56,6 +56,80 @@ function withPort(address, port) {
 }
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+const LAYER_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+const LAYER_ROLES = Object.freeze([ 'world', 'overlay', 'application', 'extension', 'debug' ]);
+const SHA256_HEX = /^[0-9a-f]{64}$/i;
+
+function readWorldLayers(rawLayers, parentLabel, problems) {
+  const out = [];
+  const seenNames = new Set();
+  for (const [ idx, item ] of (Array.isArray(rawLayers) ? rawLayers : []).entries()) {
+    const entry = item && typeof item === 'object' ? item : {};
+    const name = String(entry.name || '');
+    const label = parentLabel + ' layer ' + (name || ('#' + (idx + 1)));
+    if (!LAYER_NAME_PATTERN.test(name)) problems.push(label + ': invalid layer name "' + name + '"');
+    else if (seenNames.has(name)) problems.push(label + ': duplicate layer name "' + name + '"');
+    seenNames.add(name);
+    const role = String(entry.role || (idx === 0 ? 'world' : 'overlay'));
+    if (!LAYER_ROLES.includes(role)) problems.push(label + ': role "' + role + '" is unsupported');
+    const src = entry.source && typeof entry.source === 'object' ? entry.source : {};
+    const srcPath = String(src.path || '');
+    const mediaType = String(src.mediaType || '');
+    const sha256 = src.sha256 != null ? String(src.sha256) : null;
+    if (!srcPath.startsWith('/')) problems.push(label + ': source.path must start with "/"');
+    if (!mediaType) problems.push(label + ': source.mediaType is required');
+    if (sha256 !== null && !SHA256_HEX.test(sha256)) problems.push(label + ': source.sha256 must be 64 hex digits');
+    const placement = entry.placement && typeof entry.placement === 'object'
+      ? entry.placement
+      : { translation: [ 0, 0, 0 ], rotation: [ 0, 0, 0, 1 ], scale: [ 1, 1, 1 ] };
+    if (!Array.isArray(placement.translation) || placement.translation.length !== 3 || !placement.translation.every(Number.isFinite))
+      problems.push(label + ': placement.translation needs 3 finite numbers');
+    if (!Array.isArray(placement.rotation) || placement.rotation.length !== 4 || !placement.rotation.every(Number.isFinite))
+      problems.push(label + ': placement.rotation needs 4 finite numbers');
+    if (!Array.isArray(placement.scale) || placement.scale.length !== 3 || !placement.scale.every(v => Number.isFinite(v) && v > 0))
+      problems.push(label + ': placement.scale needs 3 positive numbers');
+    const visible = entry.visible === undefined ? true : Boolean(entry.visible);
+    const envPrec = entry.environmentPrecedence === undefined || entry.environmentPrecedence === null ? null : entry.environmentPrecedence;
+    if (envPrec !== null && (!Number.isInteger(envPrec) || envPrec < 0))
+      problems.push(label + ': environmentPrecedence must be a non-negative integer or null');
+    out.push({
+      name,
+      role,
+      source: { path: srcPath, mediaType, ...(sha256 ? { sha256: sha256.toLowerCase() } : {}) },
+      placement: {
+        translation: placement.translation ? placement.translation.slice(0, 3) : [ 0, 0, 0 ],
+        rotation: placement.rotation ? placement.rotation.slice(0, 4) : [ 0, 0, 0, 1 ],
+        scale: placement.scale ? placement.scale.slice(0, 3) : [ 1, 1, 1 ],
+      },
+      visible,
+      environmentPrecedence: envPrec,
+    });
+  }
+  return out;
+}
+
+function readSceneWorlds(raw, problems) {
+  const out = [];
+  const seen = new Set();
+  for (const [ idx, item ] of (Array.isArray(raw) ? raw : []).entries()) {
+    const entry = item && typeof item === 'object' ? item : {};
+    const key = String(entry.key || '');
+    const name = String(entry.name || key || ('scene world ' + (idx + 1)));
+    const label = 'scene world "' + (key || name) + '"';
+    if (!KEY_PATTERN.test(key)) problems.push(label + ': key "' + key + '" must be lowercase letters, digits or "-"');
+    else if (seen.has(key)) problems.push(label + ': key "' + key + '" is listed twice');
+    seen.add(key);
+    if (!Array.isArray(entry.layers) || !entry.layers.length) problems.push(label + ': layers needs at least one layer');
+    const layers = readWorldLayers(entry.layers, label, problems);
+    out.push({
+      key,
+      name,
+      destination: typeof entry.destination === 'string' ? entry.destination : null,
+      layers,
+    });
+  }
+  return out;
+}
 
 /**
 * `x3d_portals`: portals that exist only on the X3D paths (`?renderer=x3dom`, `?renderer=x_ite`). Each stands in the
@@ -127,6 +201,7 @@ function loadWorlds(opts = {}) {
     const ring = entry.portal_ring === undefined || entry.portal_ring === null ? null : entry.portal_ring;
     if (ring && !(HEX_COLOR.test(ring.color) && HEX_COLOR.test(ring.fill)))
       problems.push(label + ': portal_ring needs color and fill, each as #rrggbb');
+    const layers = entry.layers !== undefined ? readWorldLayers(entry.layers, label, problems) : null;
     worlds.push({
       key, name, port, address,
       anchor: { lat: Number(anchor.lat), lon: Number(anchor.lon), h: Number(anchor.h) },
@@ -135,11 +210,13 @@ function loadWorlds(opts = {}) {
       room: typeof entry.room === 'string' ? entry.room : null,
       preview_radius_m: Number(entry.preview_radius_m) || null,
       portal_ring: ring ? { color: ring.color, fill: ring.fill } : null,
+      ...(layers ? { layers } : {}),
     });
   }
   if (!worlds.length) problems.push(file + ': lists no worlds');
   const x3dPortals = readX3dPortals(doc.x3d_portals, seenKeys, problems);
-  const loaded = { file, frontend: { port: frontendPort }, worlds, x3d_portals: x3dPortals, problems };
+  const sceneWorlds = readSceneWorlds(doc.scene_worlds, problems);
+  const loaded = { file, frontend: { port: frontendPort }, worlds, x3d_portals: x3dPortals, scene_worlds: sceneWorlds, problems };
   if (opts.strict && problems.length)
     throw new Error('the worlds configuration ' + file + ' has problems:\n  - ' + problems.join('\n  - '));
   return loaded;
@@ -173,9 +250,11 @@ function publicWorlds(loaded, env = process.env) {
         session_id: builtIn ? builtIn.session_id : 'local-session-' + w.key,
         portal_id: firstPortal ? firstPortal.portal_id : null,
         portal_ring: w.portal_ring,
+        ...(w.layers ? { layers: w.layers } : {}),
       };
     }),
     x3d_portals: loaded.x3d_portals,
+    scene_worlds: loaded.scene_worlds || [],
   };
 }
 

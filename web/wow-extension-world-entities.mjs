@@ -48,18 +48,29 @@ export function modelMediaType(uri) {
 }
 
 /**
- * includeResolver({ resolveIncludes, resolve, importers, base }) -> include(entity): the Scene Manager's include step for
- * one entity added after load. `resolveIncludes` is scene/includes.mjs's, `resolve` the page's admit rule, `importers`
- * the importers by media type. Resolves { entities, assets }: the entities to add under the entity and the assets they
- * use, keyed as the Scene Manager keys them.
+ * includeResolver({ host, resolveIncludes, resolve, importers, base, layer }) -> include(entity, targetLayer):
+ * the Scene Manager's post-load include step for one extension entity (SCENE-CONTRACT-V0 section 17).
+ * When `host.addIncluded` is supplied, delegates directly to `host.addIncluded` (canonical asset dependency order,
+ * zero silent addAsset catches). Falls back to `resolveIncludes` only when a caller supplies no host.
  */
-export function includeResolver({ resolveIncludes, resolve, importers = {}, base = null, mode = "report" }) {
+export function includeResolver({ host = null, resolveIncludes = null, resolve, importers = {}, base = null, mode = "report", layer = EXTENSION_LAYER }) {
+  if (host && typeof host.addIncluded === "function") {
+    return async (entity, targetLayer = layer) => {
+      const added = await host.addIncluded(targetLayer, entity, { resolve, importers, baseUri: base, mode });
+      const failed = [...(added.report?.skipped ?? []), ...(added.report?.refused ?? [])];
+      return {
+        addedEntityIds: added.addedEntityIds,
+        addedAssets: added.addedAssets,
+        problem: failed.length ? failed[0].reason : null,
+      };
+    };
+  }
   return async (entity) => {
     const empty = { geometries: {}, materials: {}, textures: {}, images: {}, bodies: {} };
-    const { layer } = await resolveIncludes({ kind: "content", source: { uri: base, format: "application" }, entities: [entity], assets: empty, report: {} },
+    const { layer: resolvedLayer } = await resolveIncludes({ kind: "content", source: { uri: base, format: "application" }, entities: [entity], assets: empty, report: {} },
       { resolve, importers, mode });
-    const failed = [...(layer.report?.skipped ?? []), ...(layer.report?.refused ?? [])];
-    return { entities: layer.entities.filter((item) => item.id !== entity.id), assets: layer.assets, problem: failed.length ? failed[0].reason : null };
+    const failed = [...(resolvedLayer.report?.skipped ?? []), ...(resolvedLayer.report?.refused ?? [])];
+    return { entities: resolvedLayer.entities.filter((item) => item.id !== entity.id), assets: resolvedLayer.assets, problem: failed.length ? failed[0].reason : null };
   };
 }
 
@@ -185,16 +196,33 @@ export function createSceneDrawing({ scene, layer = EXTENSION_LAYER, include = n
       handle.included.push(id);
     };
     if (typeof include !== "function") { unavailable("no include resolver"); return; }
+    const includeId = `${handle.id}/include`;
+    const includeEntity = {
+      id: includeId,
+      name: includeId,
+      parent: handle.id,
+      transform: IDENTITY,
+      components: { include: { uri, mediaType: modelMediaType(uri) } },
+      source: null,
+      extras: { ue: { role: "model", key: handle.key, composed: handle.composed } },
+    };
     let made;
-    try { made = await include(withInclude); } catch (error) { unavailable(oneLine(error)); return; }
-    if (closed || !has(handle.id) || handle.reference !== reference) return;
-    for (const kind of ["geometries", "materials", "textures", "images"]) {
-      for (const [key, asset] of Object.entries(made.assets?.[kind] ?? {})) {
-        if (assets[kind].has(key)) continue;
-        try { scene.addAsset(layer, kind, key, asset); assets[kind].add(key); } catch {}
-      }
+    try { made = await include(includeEntity, layer); } catch (error) { unavailable(oneLine(error)); return; }
+    if (closed || !has(handle.id) || handle.reference !== reference) {
+      if (has(includeId)) removeTree(includeId);
+      return;
     }
-    const pending = [...made.entities];
+    if (made && Array.isArray(made.addedEntityIds)) {
+      if (made.addedEntityIds.length > 1) {
+        handle.included.push(includeId);
+        handle.problem = made.problem || null;
+        return;
+      }
+      if (has(includeId)) removeTree(includeId);
+      unavailable(made.problem || "the model holds nothing to draw");
+      return;
+    }
+    const pending = [...(made?.entities ?? [])];
     for (let guard = pending.length + 1; pending.length && guard > 0; guard -= 1) {
       for (const entity of [...pending]) {
         if (entity.parent !== handle.id && !has(entity.parent)) continue;
@@ -203,8 +231,8 @@ export function createSceneDrawing({ scene, layer = EXTENSION_LAYER, include = n
         if (entity.parent === handle.id) handle.included.push(entity.id);
       }
     }
-    handle.problem = made.problem || null;
-    if (!handle.included.length) unavailable(made.problem || "the model holds nothing to draw");
+    handle.problem = made?.problem || null;
+    if (!handle.included.length) unavailable(made?.problem || "the model holds nothing to draw");
   }
 
   return {

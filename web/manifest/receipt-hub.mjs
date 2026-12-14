@@ -152,8 +152,23 @@
 //
 // Browser-safe (WebCrypto only); Node >= 18 for the verifier driver.
 
-import { UM_V04_CONTEXT, UM_V04_MANIFEST_VERSION } from "./interfaces.mjs";
+import { UM_V04_CONTEXT, UM_V04_MANIFEST_VERSION, UM_V07_CONTEXT, UM_V07_MANIFEST_VERSION } from "./interfaces.mjs";
 import { attachSignatureProfileA } from "../signing/um-signature-profile-a.mjs";
+import {
+  evaluateLabManifestSession,
+  mintReceiptId as mintReceiptIdV07,
+  mintExchangeId as mintExchangeIdV07,
+  mintSessionId as mintSessionIdV07,
+  UM_EVAL_TRACE_SCHEMA,
+} from "#um-lab-evaluator";
+
+export {
+  evaluateLabManifestSession,
+  mintReceiptIdV07,
+  mintExchangeIdV07,
+  mintSessionIdV07,
+  UM_EVAL_TRACE_SCHEMA,
+};
 
 // 1) VALUE SETS — the canonical enums (CONFORMANCE §2.5/§2.6, EXT-T1, EXT-OPT)
 
@@ -284,6 +299,21 @@ export const WARNING_CODES = Object.freeze([
   // PREVIEW key lifecycle
   "um:reason:crypto:key-rotated",
   "um:reason:crypto:key-shredded",
+  // v0.6 / v0.7 Lab runtime refusal & quiet-status codes
+  "um:reason:version:legacy-v04-refused",
+  "um:reason:version:unsupported",
+  "um:reason:context:untrusted",
+  "um:reason:crypto:pq-cosignature-missing",
+  "um:reason:crypto:pq-signature-invalid",
+  "um:reason:crypto:presentation-proof-invalid",
+  "um:reason:status:binding-mismatch",
+  "um:reason:status:quiet-single-fetch-prohibited",
+  "um:reason:status:quiet-deferred",
+  "um:reason:status:carrier-invalid",
+  "um:reason:consent:stage-bypass-prohibited",
+  "um:reason:privacy:cross-world-correlator",
+  "um:reason:privacy:grant-trail-prohibited",
+  "um:reason:privacy:non-minimal-overdisclosure",
 ]);
 
 /** minimizedReceiptObligations (factory-floor oracle): every chain event MUST
@@ -1171,5 +1201,17 @@ export const feature_RECEIPT_CONFORMANCE = Object.freeze({
     signing_input: "JCS RFC-8785 with {signature, postQuantumSignature, presentationProof} excluded (runtime/119)",
   }),
 });
+
+export function emitSessionReceiptV07(sessionInput, options = {}) {
+  const evaluated = evaluateLabManifestSession(sessionInput, options);
+  return {
+    ok: evaluated.ok,
+    outcome: evaluated.outcome,
+    receipt: evaluated.receipt,
+    ...(evaluated.sharedReceipt ? { sharedReceipt: evaluated.sharedReceipt } : {}),
+    evalTrace: evaluated.evalTrace,
+    reasonCodes: evaluated.reasonCodes,
+  };
+}
 
 // END

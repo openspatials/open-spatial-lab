@@ -1,0 +1,80 @@
+{
+  "schema": "scene/0",
+  "layersContract": "scene-layers/1",
+  "description": "PLANTED INVALID: entity in 'extensions' attaches at mount time to a missing layer/entity ref {'layer': 'missing-overlay', 'id': 'DEF:GhostCarrier'} (must be rejected with dangling-attach-target).",
+  "revision": 1,
+  "layers": [
+    {
+      "name": "world",
+      "kind": "content",
+      "role": "world",
+      "order": 0,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "/x3d-worlds/anchor-portal-world.x3d.json",
+        "format": "x3d-json"
+      },
+      "entities": [],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {},
+        "geometries": {}
+      }
+    },
+    {
+      "name": "extensions",
+      "kind": "content",
+      "role": "extension",
+      "order": 300,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "extension-mount",
+        "writerId": "ext:wow-extension-mount"
+      },
+      "source": {
+        "uri": null,
+        "format": "application"
+      },
+      "entities": [
+        {
+          "id": "ue-glance:ghost#0",
+          "name": "GhostGlance",
+          "parent": null,
+          "attach": {
+            "layer": "missing-overlay",
+            "id": "DEF:GhostCarrier"
+          },
+          "transform": {
+            "translation": [0, 1, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {},
+          "source": null,
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {},
+        "geometries": {}
+      }
+    }
+  ]
+}

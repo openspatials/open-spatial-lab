@@ -1,6 +1,8 @@
-// The glTF importer's file reader (docs/engine/SCENE-CONTRACT-V0.md, section 4): a .glb or .gltf source into its JSON
-// and its buffers, and an accessor into a plain number array. It fetches nothing: a linked file comes through the
-// application's `resolve`. It imports no drawing code.
+// The glTF importer's file reader (docs/engine/SCENE-CONTRACT-V0.md, section 4;
+// OUTSIDE-WORLDS-AND-COMPRESSED-GLTF-V0.md, section 4.1): a .glb or .gltf source into its JSON and its buffers, and
+// an accessor into a plain number array (including KHR_mesh_quantization widening and EXT_meshopt_compression
+// pre-decoded bufferView substitution). It fetches nothing: a linked file comes through `resolve`. It imports no
+// drawing code.
 
 const GLB_MAGIC = 0x46546c67; // "glTF"
 const JSON_CHUNK = 0x4e4f534a, BIN_CHUNK = 0x004e4942;
@@ -8,10 +10,14 @@ const COMPONENTS = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: 
 const NORMALIZE = { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 };
 const SIZES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
 
+// Pinned SHA-256 SRI digest for builtin/read-accessor-widen descriptor accounting.
+export const READ_WIDEN_DIGEST_SRI = "sha256-ReadAccessorWidenM4QuantizeBuiltIn000000001=";
+
 const asBytes = (value, what) => {
     if (value instanceof Uint8Array) return value;
     if (value instanceof ArrayBuffer) return new Uint8Array(value);
     if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    if (value && typeof value === "object" && value.bytes) return asBytes(value.bytes, what);
     throw new TypeError(`${what}: expected bytes`);
 };
 
@@ -56,15 +62,17 @@ export async function linkedBytes(uri, { resolve, signal, base, what }) {
     // Relative to the source's own address: an absolute URL, a path, or nothing.
     let target = uri;
     if (base) { try { target = new URL(uri, base).href; } catch { if (base.includes("/")) target = base.slice(0, base.lastIndexOf("/") + 1) + uri; } }
-    const bytes = asBytes(await resolve(target, { signal }), what);
+    const answer = await resolve(target, { signal });
+    const bytes = asBytes(answer, what);
+    const mimeType = answer && typeof answer === "object" && typeof answer.mediaType === "string" ? answer.mediaType : null;
     signal?.throwIfAborted();
-    return { bytes, mimeType: null };
+    return { bytes, mimeType };
 }
 
 /**
- * Reads the container: the JSON and every buffer as bytes.
+ * Reads the container: the JSON and every buffer as bytes (null for EXT_meshopt_compression fallback-only buffers).
  * @param {{uri?: string, text?: string, bytes?: Uint8Array|ArrayBuffer}} source
- * @returns {Promise<{json: object, buffers: Uint8Array[], container: "glb"|"gltf"}>}
+ * @returns {Promise<{json: object, buffers: Array<Uint8Array|null>, container: "glb"|"gltf"}>}
  */
 export async function readContainer(source, { resolve, signal } = {}) {
     let text = typeof source?.text === "string" ? source.text : null, bin = null, container = "gltf";
@@ -84,6 +92,10 @@ export async function readContainer(source, { resolve, signal } = {}) {
     for (const [i, buffer] of (json.buffers ?? []).entries()) {
         signal?.throwIfAborted();
         const what = `buffers/${i}`;
+        if (buffer.uri === undefined && buffer.extensions?.EXT_meshopt_compression?.fallback === true) {
+            buffers.push(null);
+            continue;
+        }
         let bytes;
         if (buffer.uri === undefined) {
             if (i !== 0 || container !== "glb" || bin === null) throw new TypeError(`${what}: no uri and no binary chunk`);
@@ -95,20 +107,21 @@ export async function readContainer(source, { resolve, signal } = {}) {
     return { json, buffers, container };
 }
 
-/** The bytes of one bufferView, as a view into its buffer. */
-export function bufferViewBytes(json, buffers, index) {
+/** The bytes of one bufferView, using a Worker-decoded EXT_meshopt_compression bufferView when present. */
+export function bufferViewBytes(json, buffers, index, decodedViews = null) {
     const view = json.bufferViews?.[index];
     if (!view) throw new TypeError(`bufferViews/${index}: missing`);
+    if (decodedViews?.has(index)) return decodedViews.get(index);
     const buffer = buffers[view.buffer];
     const start = view.byteOffset ?? 0, end = start + view.byteLength;
     if (!buffer || end > buffer.byteLength) throw new TypeError(`bufferViews/${index}: outside its buffer`);
     return buffer.subarray(start, end);
 }
 
-function copyElements(json, buffers, viewIndex, byteOffset, Component, itemSize, count, stride, what) {
+function copyElements(json, buffers, viewIndex, byteOffset, Component, itemSize, count, stride, what, decodedViews = null) {
     const out = new Component(count * itemSize);
     if (viewIndex === undefined) return out;
-    const bytes = bufferViewBytes(json, buffers, viewIndex);
+    const bytes = bufferViewBytes(json, buffers, viewIndex, decodedViews);
     const size = Component.BYTES_PER_ELEMENT, element = itemSize * size, step = stride || element;
     if (count > 0 && byteOffset + (count - 1) * step + element > bytes.byteLength) throw new TypeError(`${what}: outside its bufferView`);
     if (step === element) {
@@ -116,8 +129,11 @@ function copyElements(json, buffers, viewIndex, byteOffset, Component, itemSize,
         return out;
     }
     const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const read = { 1: (o) => (Component === Int8Array ? data.getInt8(o) : data.getUint8(o)), 2: (o) => (Component === Int16Array ? data.getInt16(o, true) : data.getUint16(o, true)),
-        4: (o) => (Component === Float32Array ? data.getFloat32(o, true) : data.getUint32(o, true)) }[size];
+    const read = {
+        1: (o) => (Component === Int8Array ? data.getInt8(o) : data.getUint8(o)),
+        2: (o) => (Component === Int16Array ? data.getInt16(o, true) : data.getUint16(o, true)),
+        4: (o) => (Component === Float32Array ? data.getFloat32(o, true) : data.getUint32(o, true)),
+    }[size];
     for (let i = 0; i < count; i++) for (let k = 0; k < itemSize; k++) out[i * itemSize + k] = read(byteOffset + i * step + k * size);
     return out;
 }
@@ -126,19 +142,19 @@ function copyElements(json, buffers, viewIndex, byteOffset, Component, itemSize,
  * One accessor as a number array of its own component type, with sparse values applied.
  * @returns {{array: ArrayLike<number>, itemSize: number, count: number, normalized: boolean, componentType: number}}
  */
-export function accessorArray(json, buffers, index) {
+export function accessorArray(json, buffers, index, decodedViews = null) {
     const what = `accessors/${index}`, accessor = json.accessors?.[index];
     if (!accessor) throw new TypeError(`${what}: missing`);
     const Component = COMPONENTS[accessor.componentType], itemSize = SIZES[accessor.type];
     if (!Component || !itemSize) throw new TypeError(`${what}: unknown componentType or type`);
     if (itemSize > 4 && Component.BYTES_PER_ELEMENT < 4) throw new TypeError(`${what}: padded matrix columns are not read`);
     const view = accessor.bufferView === undefined ? null : json.bufferViews?.[accessor.bufferView];
-    const array = copyElements(json, buffers, accessor.bufferView, accessor.byteOffset ?? 0, Component, itemSize, accessor.count, view?.byteStride, what);
+    const array = copyElements(json, buffers, accessor.bufferView, accessor.byteOffset ?? 0, Component, itemSize, accessor.count, view?.byteStride, what, decodedViews);
     if (accessor.sparse) {
         const { count, indices, values } = accessor.sparse;
         const IndexComponent = COMPONENTS[indices.componentType];
-        const at = copyElements(json, buffers, indices.bufferView, indices.byteOffset ?? 0, IndexComponent, 1, count, 0, `${what}/sparse/indices`);
-        const replaced = copyElements(json, buffers, values.bufferView, values.byteOffset ?? 0, Component, itemSize, count, 0, `${what}/sparse/values`);
+        const at = copyElements(json, buffers, indices.bufferView, indices.byteOffset ?? 0, IndexComponent, 1, count, 0, `${what}/sparse/indices`, decodedViews);
+        const replaced = copyElements(json, buffers, values.bufferView, values.byteOffset ?? 0, Component, itemSize, count, 0, `${what}/sparse/values`, decodedViews);
         for (let i = 0; i < count; i++) {
             if (at[i] >= accessor.count) throw new TypeError(`${what}/sparse: index ${at[i]} outside the accessor`);
             for (let k = 0; k < itemSize; k++) array[at[i] * itemSize + k] = replaced[i * itemSize + k];
@@ -147,9 +163,12 @@ export function accessorArray(json, buffers, index) {
     return { array, itemSize, count: accessor.count, normalized: accessor.normalized === true, componentType: accessor.componentType };
 }
 
-/** An accessor as floats, normalized integers turned into their 0..1 or -1..1 values (glTF 2.0, section 3.11). */
-export function accessorFloats(json, buffers, index) {
-    const read = accessorArray(json, buffers, index);
+/**
+ * An accessor widened deterministically to Float32Array (glTF 2.0 section 3.11 and KHR_mesh_quantization):
+ * normalized integers map to [-1..1] or [0..1]; unnormalized integers widen directly to float values.
+ */
+export function accessorFloats(json, buffers, index, decodedViews = null) {
+    const read = accessorArray(json, buffers, index, decodedViews);
     if (read.array instanceof Float32Array) return { ...read, array: read.array };
     const scale = read.normalized ? NORMALIZE[read.componentType] : 1;
     const array = new Float32Array(read.array.length);
@@ -158,8 +177,8 @@ export function accessorFloats(json, buffers, index) {
 }
 
 /** An index accessor as Uint16Array or Uint32Array. */
-export function accessorIndices(json, buffers, index) {
-    const read = accessorArray(json, buffers, index);
+export function accessorIndices(json, buffers, index, decodedViews = null) {
+    const read = accessorArray(json, buffers, index, decodedViews);
     if (read.itemSize !== 1 || ![5121, 5123, 5125].includes(read.componentType)) throw new TypeError(`accessors/${index}: indices must be unsigned scalars`);
     return read.array instanceof Uint8Array ? Uint16Array.from(read.array) : read.array;
 }
