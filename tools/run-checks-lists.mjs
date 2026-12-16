@@ -105,8 +105,9 @@ const WITH_FAULTS = new Set(["src/self-identity-push-departure-check.mjs", "src/
 const NODE_ARGS = {
   "src/live-adapter-movement-check.mjs": ["--experimental-vm-modules"], "src/live-adapter-lifecycle-check.mjs": ["--experimental-vm-modules"], "src/live-adapter-navigation-check.mjs": ["--experimental-vm-modules"], "src/live-adapter-crossing-manifest-check.mjs": ["--experimental-vm-modules"], "src/avatar-resources-check.mjs": ["--loader", "./tools/renderer/node-fixture-loader.mjs"] };
 // Group steps that need longer than the default step timeout: the extension host check runs its 37 planted faults
-// (each a full run of the check in a copy of the code) whenever every check passes.
-const STEP_TIMEOUT_S = { "src/extension-host-check.mjs": 900 };
+// and the discovery check its 46 (each a full run of the check in a copy of the code) whenever every check passes.
+// The discovery check took 495 s on its own on 2026-12-16.
+const STEP_TIMEOUT_S = { "src/extension-host-check.mjs": 900, "src/wow-extension-discovery-check.mjs": 900 };
 const groupStep = (group, file) => ({ file, nodeArgs: NODE_ARGS[file], groups: [group], ports: CLIENT_PORTS[file], ...(WITH_FAULTS.has(file) ? { faultsFlag: true } : {}), ...(STEP_TIMEOUT_S[file] ? { timeoutS: STEP_TIMEOUT_S[file] } : {}) });
 
 // Steps outside the three older groups. Each runs on its own as `node <file> <args>`.

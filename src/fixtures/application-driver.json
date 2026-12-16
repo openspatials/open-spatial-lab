@@ -252,6 +252,7 @@
         ],
         "rotation_y": 0.5,
         "avatar_variant": "chosen",
+        "label": null,
         "visual_separation": null,
         "attached_item_count": 0
       }

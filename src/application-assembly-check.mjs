@@ -92,6 +92,7 @@ await check("wow-avatar-assembly","Actual graph avatar assembly preserves measur
     adapter:{world:{},state:{avatar:{id:"same"}},spawnWowLocalAvatar:value=>trace.push(["spawn",value]),applyRestoredPose:()=>true},
     listenAtRoot:(_target,type)=>trace.push(["listen",type]),logLine(){},vec3Label:()=>"pose",
     readRestorablePlayerSession:()=>({position:[5,0,8],orbit_azimuth_rad:1,orbit_polar_rad:2,orbit_distance_m:3}),
+    arriveWowAvatar:async()=>{trace.push("arrive");},window:{},
     movementCameraController:{seedOrbitCamera:value=>trace.push(["orbit",value]),start:()=>trace.push("start"),applyPlayerCamera:()=>trace.push("camera")},
     document:{body:{setAttribute:(...args)=>trace.push(["attribute",...args])}}};
   const functions=["restoreWowAvatar","publishWowAvatarWalk","mountWowAvatar"].map(name=>readApplicationFunction(source,name)).join("\n");
@@ -99,7 +100,7 @@ await check("wow-avatar-assembly","Actual graph avatar assembly preserves measur
   const resolved={spatialID:"space",graph:{title:"World"}},built={render_summary:{walkable_extent:walkable}};
   const pending=mount(resolved,built,null);assert.deepEqual(trace,[["spawn",{spawn:walkable.spawn,bounds:{minX:-5,maxX:6,minZ:-7,maxZ:8},spatialID:"space",title:"World"}]]);
   resolve();const result=await pending;assert.equal(result.embodied,true);assert.equal(result.walkable_extent,walkable);
-  assert.deepEqual(trace.slice(1),[["avatar",env.adapter.state.avatar],["listen","state"],["orbit",{azimuth:Math.PI}],["orbit",{azimuth:1,polar:2,distance:3}],["avatar",env.adapter.state.avatar],"start","camera",["attribute","data-wow-avatar-embodied","1"]],"avatar assembly order");
+  assert.deepEqual(trace.slice(1),[["avatar",env.adapter.state.avatar],["listen","state"],["orbit",{azimuth:Math.PI}],["orbit",{azimuth:1,polar:2,distance:3}],["avatar",env.adapter.state.avatar],"start","camera","arrive",["listen","hashchange"],["attribute","data-wow-avatar-embodied","1"]],"avatar assembly order");
   trace.length=0;layer.ready=new Promise(done=>{resolve=done;});const retired=mount(resolved,built,null);env.applicationDisposed=true;resolve();
   await assert.rejects(retired,{name:"AbortError"});assert.equal(trace.length,1,"retired avatar only had pre-await spawn");
 });
