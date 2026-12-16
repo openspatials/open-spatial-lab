@@ -936,12 +936,12 @@ const rendererPageCheck = async (ctx) => {
   }));
   assert.match(content.text, /Nicholas Polys/, "the renderer page does not credit Nicholas Polys");
   assert.match(content.text, /ef702ec/, "the renderer page does not name ef702ec");
-  assert.deepEqual(content.adapters, ["three", "own-x3d", "x3dom", "x_ite"], "the renderer page does not list the four engines");
+  assert.deepEqual(content.adapters, ["three", "own-x3d", "filament", "x3dom", "x_ite"], "the renderer page does not list the five engines");
   for (const id of ["link-default", "link-x3dom", "link-x_ite", "link-world-x_ite", "link-world-x3dom"]) assert.ok(content.links[id], `the renderer page has no ${id}`);
   assert.match(content.text, /falls short|short of three/i, "the renderer page does not say where the engines fall short");
-  await snap(ctx, page, "three", "renderer-page", "Opened the renderer page. It lists every link, the four engines, the credit and the shortfalls.");
+  await snap(ctx, page, "three", "renderer-page", "Opened the renderer page. It lists every link, the five engines, the credit and the shortfalls.");
   await page.close();
-  return `${Object.keys(content.links).length} links, four engines, credit and shortfalls present`;
+  return `${Object.keys(content.links).length} links, five engines, credit and shortfalls present`;
 };
 const clientChecks = async (ctx) => {
   const env = ctx.nodeOption ? { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS || ""} --require ${ctx.nodeOption}` } : process.env;
