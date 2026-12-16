@@ -139,6 +139,21 @@ await check("broadcast throttle and late-bound peer callbacks keep current state
   channel.onmessage({ data: { type: "visibility-state", client_id: "other", location_id: "location-b", visible_avatar_count: 1, at: now } });
   assert.ok(emits > 0, "callback resolves current emit method"); host.dispose();
 });
+await check("a loopback lab opens the same-browser channel and a live world opens none", () => {
+  const location = windowLike.location;
+  try {
+    for (const [hostname, mode] of [["127.0.0.1", "local-preview"], ["localhost", "local-preview"], ["[::1]", "local-preview"], ["openspatials.com", "live-world"], ["127.0.0.1.example.org", "live-world"]]) {
+      windowLike.location = { ...location, hostname, host: hostname, href: `http://${hostname}/` };
+      const opened = channels.length, host = new LiveAdapter("player", { transport }); seed(host); host.listenForCrossWindow();
+      assert.equal(host.presenceSessionMode, mode, `${hostname} is not a ${mode} session`);
+      if (mode === "live-world") { assert.equal(channels.length, opened, `a live world (${hostname}) opened a same-browser channel`); host.dispose(); continue; }
+      assert.equal(channels.length, opened + 1, `the loopback lab (${hostname}) opened no same-browser channel`);
+      const channel = channels.at(-1); host.broadcastPlayerPose({ force: true });
+      assert.ok(channel.messages.length > 0, `the loopback lab (${hostname}) sent nothing on its channel`);
+      host.dispose(); assert.ok(channel.closed, "dispose leaves the same-browser channel open");
+    }
+  } finally { windowLike.location = location; }
+});
 await check("dispose revokes traversal first and closes exact owned resources once", async () => {
   const host = new LiveAdapter("player", { transport }); seed(host); await host.registerPresence({ spawnReason: "fixture" });
   host.connectRuntimeStream(); host.syncPresenceEventStreams(); host.listenForCrossWindow();

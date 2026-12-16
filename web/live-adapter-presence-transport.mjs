@@ -15,6 +15,17 @@ const LOCAL_PREVIEW_CHANNEL_NAME = "open-spatial-lab-live-presence-preview";
 
 let cachedEnginePromise = null;
 
+/**
+ * The presence session mode for the host that serves this page. A lab served from a loopback host is a local preview,
+ * whose other tabs in this browser may see each other through a BroadcastChannel. Any other host is a live world, which
+ * opens no such channel. The host names match the engine's loopback test (uri-resolver.mjs isExplicitLoopback).
+ */
+export function presenceSessionModeForHost(hostname) {
+  const host = String(hostname ?? "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+  const loopback = host === "localhost" || host.endsWith(".localhost") || /^127(\.\d{1,3}){3}$/.test(host) || host === "::1";
+  return loopback ? "local-preview" : "live-world";
+}
+
 export async function loadPresenceEngineModules() {
   if (!cachedEnginePromise) {
     const baseHref = import.meta.resolve("#scene-manager");

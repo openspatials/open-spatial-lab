@@ -4,7 +4,7 @@ import { MOVE_SPEED_MPS, facingSemanticsFromDelta, runCalibrationSnapshot, runCa
 import { resolveAvatarGround, publishGroundSurface, restoredAvatarPose, localWalkState } from "./live-adapter-movement-ground.mjs";
 import { runtimeLocomotion, publishRuntimeGroundMotion, stepRuntimeMovement } from "./live-adapter-movement-runtime.mjs";
 import { snapshotVisualState, visualRuntimeProjection, visualDebugProjection, restoreVisualState } from "./live-adapter-visual-projection.mjs";
-import { bindLivePresence } from "./live-adapter-presence-binding.mjs";
+import { bindLivePresence, presenceSessionModeForHost } from "./live-adapter-presence-binding.mjs";
 import { clientSceneWorld, clientScenePreview, clientSceneControls } from "./live-adapter-client-scene-projection.mjs";
 import { initialSessionControls } from "./live-adapter-session-controls.mjs";
 import { deriveFabricExitPose, counterpartExitPose } from "./live-adapter-navigation-exit-pose.mjs";
@@ -660,6 +660,9 @@ export class LiveAdapter extends EventTarget {
     // player_id is this window's client id (one player session = one window).
     // Registration targets ONLY this.base (the player's own active server) —
     // never the prefetch destination; prefetch presence reads stay GET-only.
+    // A lab served from a loopback host is a local preview: its tabs in this browser see each other through the
+    // same-browser channel. A live world opens no such channel (live-adapter-presence-transport.mjs).
+    this.presenceSessionMode = presenceSessionModeForHost(typeof window !== "undefined" && window.location ? window.location.hostname : "");
     const presenceBindings = bindLivePresence({
       transport: this._transport, clientMode: this.clientMode, clientId: this._clientId,
       supported: this._wowRegistersPresence,
@@ -686,6 +689,7 @@ export class LiveAdapter extends EventTarget {
       fallbackPollMs: () => this.FABRIC_PREFETCH_PRESENCE_REFRESH_MS,
       // An injected channel factory, as for `transport`. Without one, a live-world session opens no BroadcastChannel.
       createBroadcastChannel: typeof opts.createBroadcastChannel === "function" ? opts.createBroadcastChannel : null,
+      sessionMode: this.presenceSessionMode,
     });
     this._presenceController = presenceBindings.presence;
     this._peers = presenceBindings.peers;

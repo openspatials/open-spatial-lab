@@ -6,6 +6,7 @@ import { DEFAULT_AVATAR_VARIANT } from "./avatar-equipment-layer.js";
 import { resolveEquipmentItems } from "./equipment-view.js";
 
 export { createLivePresenceTransport, PRESENCE_TRANSPORT_MODES };
+export { presenceSessionModeForHost } from "./live-adapter-presence-transport.mjs";
 
 export function bindLivePresence({
   transport, clientMode, clientId, supported, getBase, getLocationId, getAvatar,
@@ -13,7 +14,7 @@ export function bindLivePresence({
   onEmit, onArrival, onDepartureMirror, onArrivalMirror, onEquipmentStatus,
   onExternalPresenceDeparture, getActiveEndpointKey, getDesiredEventEndpointKeys,
   isEndpointKey, onRuntimeState, onPresenceDeparture, onPresenceDepartureApplied, fallbackPollMs,
-  createBroadcastChannel = null,
+  createBroadcastChannel = null, sessionMode = "live-world",
 }) {
   const presence = createPresenceController({
     transport, clientMode, playerId: clientId, clientId, supported, getBase, getLocationId,
@@ -24,7 +25,7 @@ export function bindLivePresence({
     getContext: getPeerContext, defaultAvatarVariant: DEFAULT_AVATAR_VARIANT,
     onEmit, onArrival, onDepartureMirror, onArrivalMirror,
     onResolveEquipment: items => resolveEquipmentItems(items), onEquipmentStatus, onExternalPresenceDeparture,
-    createBroadcastChannel,
+    createBroadcastChannel, sessionMode,
   });
   const streams = createRuntimeStreamController({
     getActiveEndpointKey, getDesiredEventEndpointKeys, isEndpointKey, onRuntimeState,
