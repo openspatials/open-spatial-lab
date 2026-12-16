@@ -117,6 +117,8 @@ export async function runX3dLiveMode({ adapter, info, bannerText, dragEl, prepar
             if (avatarPlaced)
                 provider.setVisible(avatarHandle, mode !== "first_person");
         },
+        // Lab change: the camera must not hide a part of the avatar as if it were a wall.
+        isAvatarNode: (node) => Boolean(node && typeof avatarHandle.contains === "function" && avatarHandle.contains(node)),
     });
     camera.seed({ azimuth: 0, polar: ORBIT_CAMERA_DEFAULTS.polar_rad, distance: ORBIT_CAMERA_DEFAULTS.distance_m, focusPosition: startPosition });
 

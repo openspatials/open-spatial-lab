@@ -65,8 +65,11 @@ function buttonStyle() {
  * @param onModeChange(mode) called with "first_person"|"third_person" whenever the mode changes,
  *   so the caller can hide/show the avatar body (this controller has no avatar handle of its own —
  *   avatar lifecycle belongs to the HumanoidProvider, not the camera).
+ * @param isAvatarNode(node) Lab change: true when a picked node is part of the player's own avatar.
+ *   The view centre is on the avatar's chest, so the pick often hits the avatar itself. That hit is
+ *   not a wall: nothing stands between the camera and the avatar, so nothing is hidden.
  */
-export function createX3domMovementCameraController({ adapter, camera, dragEl, sceneMount, onModeChange = () => { }, windowTarget = window, documentTarget = document, }) {
+export function createX3domMovementCameraController({ adapter, camera, dragEl, sceneMount, onModeChange = () => { }, isAvatarNode = () => false, windowTarget = window, documentTarget = document, }) {
     const orbit = createOrbitCameraController({ adapter, camera });
     let mode = "third_person";
     let pointerYaw = 0;
@@ -136,7 +139,7 @@ export function createX3domMovementCameraController({ adapter, camera, dragEl, s
         catch {
             hit = null;
         }
-        if (!hit || !Number.isFinite(hit.distance) || !Number.isFinite(focusDistance)) {
+        if (!hit || !Number.isFinite(hit.distance) || !Number.isFinite(focusDistance) || isAvatarNode(hit.node)) {
             restoreOcclusion();
             return;
         }

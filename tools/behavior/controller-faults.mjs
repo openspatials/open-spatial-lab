@@ -67,6 +67,8 @@ export const controllerFaults = [
     "    let selectedHit = nearestHit;\n", "    let selectedHit = nearestHit ? { object: eligible.find((mesh) => !hitObjects.has(mesh)) || null, distance: null } : null;\n"),
   wallFault("camera-wall-treatment", "a wall stays hidden after the view clears", /wall restores within two updates/,
     "      if (previousClearFrames < 1) {\n", "      if (true) {\n"),
+  { statement: "x3dom-camera-skips-own-avatar", name: "the X3D camera treats the avatar's own body as a wall", expect: /hid the avatar's own body/,
+    edits: [{ file: "web/x3dom-movement-camera-controller.mjs", find: " || isAvatarNode(hit.node)) {", replace: ") {" }] },
 ];
 
 /** Faults for src/server-camera-footer-check.mjs, which checks the server view's button. */
