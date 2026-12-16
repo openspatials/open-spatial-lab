@@ -127,7 +127,10 @@ await check("presence and streams read current host and preserve callback/listen
   assert.deepEqual(json(host.controlledIdentity()), identity); host.dispose();
 });
 await check("broadcast throttle and late-bound peer callbacks keep current state", () => {
-  const host = new LiveAdapter("player", { transport }); seed(host); host.listenForCrossWindow(); const channel = channels.at(-1);
+  const quarantined = new LiveAdapter("player", { transport }); seed(quarantined); const opened = channels.length;
+  quarantined.listenForCrossWindow(); assert.equal(channels.length, opened, "a live-world session opened a BroadcastChannel"); quarantined.dispose();
+  const host = new LiveAdapter("player", { transport, createBroadcastChannel: name => new Channel(name) }); seed(host); host.listenForCrossWindow(); const channel = channels.at(-1);
+  assert.equal(channels.length, opened + 1, "the injected channel factory was not used");
   host.broadcastPlayerPose({ force: true }); const count = channel.messages.length;
   host.state.avatar.position[0] += 1; now += 65; host.broadcastPlayerPose(); assert.equal(channel.messages.length, count);
   now += 1; host.broadcastPlayerPose(); assert.equal(channel.messages.length, count + 1);

@@ -684,6 +684,8 @@ export class LiveAdapter extends EventTarget {
       onPresenceDeparture: (key, message) => this._applyPresenceDeparture(key, message),
       onPresenceDepartureApplied: (record) => this._emitPresenceDeparture(record),
       fallbackPollMs: () => this.FABRIC_PREFETCH_PRESENCE_REFRESH_MS,
+      // An injected channel factory, as for `transport`. Without one, a live-world session opens no BroadcastChannel.
+      createBroadcastChannel: typeof opts.createBroadcastChannel === "function" ? opts.createBroadcastChannel : null,
     });
     this._presenceController = presenceBindings.presence;
     this._peers = presenceBindings.peers;

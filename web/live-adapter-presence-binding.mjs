@@ -13,6 +13,7 @@ export function bindLivePresence({
   onEmit, onArrival, onDepartureMirror, onArrivalMirror, onEquipmentStatus,
   onExternalPresenceDeparture, getActiveEndpointKey, getDesiredEventEndpointKeys,
   isEndpointKey, onRuntimeState, onPresenceDeparture, onPresenceDepartureApplied, fallbackPollMs,
+  createBroadcastChannel = null,
 }) {
   const presence = createPresenceController({
     transport, clientMode, playerId: clientId, clientId, supported, getBase, getLocationId,
@@ -23,6 +24,7 @@ export function bindLivePresence({
     getContext: getPeerContext, defaultAvatarVariant: DEFAULT_AVATAR_VARIANT,
     onEmit, onArrival, onDepartureMirror, onArrivalMirror,
     onResolveEquipment: items => resolveEquipmentItems(items), onEquipmentStatus, onExternalPresenceDeparture,
+    createBroadcastChannel,
   });
   const streams = createRuntimeStreamController({
     getActiveEndpointKey, getDesiredEventEndpointKeys, isEndpointKey, onRuntimeState,
