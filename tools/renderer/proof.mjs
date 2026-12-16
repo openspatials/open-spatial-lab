@@ -592,11 +592,37 @@ function x3dCrossingCheck(kind) {
       assert.ok(seenFromBehind.length > 0, `${kind} ${target}: the camera is not behind any portal, so the arrival has changed`);
       for (const preview of seenFromBehind) assert.ok(preview.apertureHidden, `${kind} ${target}: a preview covers the opening of the portal to ${preview.target} from behind`);
       console.log(`      ${kind} ${target} rings: ${seen.rings.map((ring) => `${ring.name} ${ring.hits}/${ring.onScreen}`).join("; ")}`);
+      // X_ITE only: X3DOM's pick cannot see a shape it has hidden, so its camera shows the wall again on the next
+      // frame and the wall flickers (a known X3DOM defect, not tested here).
+      if (target === "location-a" && kind === "x_ite") await assertCameraBehindWallSeesRoom(ctx, page, kind);
       await assertAssetsAskedOfOwner(page, kind);
       await page.close();
     }
     return "lobby to Location A and lobby to Location B crossed, rooms redrawn";
   };
+}
+
+// Where the camera lands after a crossing depends on timing, so a wall is not always between it and the avatar there.
+// This puts the third-person camera 0.8 m behind Location A's back wall (canonical-room.mjs: a 12 m by 5 m plane at
+// z = -6), looking at the avatar. The camera must hide that wall: the view shows the room, not the wall's back.
+async function assertCameraBehindWallSeesRoom(ctx, page, kind) {
+  const pose = await page.evaluate(() => {
+    const { camera, liveAdapter } = window.__x3domLiveMode;
+    const [x, , z] = liveAdapter.state.avatar.position;
+    const o = camera.orbit.state, polar = 0.1, distance = (z + 6.8) / Math.cos(polar);
+    o.azimuth = o.targetAzimuth = Math.PI; o.polar = o.targetPolar = polar; o.distance = o.targetDistance = distance;
+    window.__x3domLiveMode.adapter.requestRender();
+    return { x, z, distance };
+  });
+  for (let frame = 0; frame < 5; frame += 1) {
+    await page.evaluate(() => window.__x3domLiveMode.adapter.requestRender());
+    await sleep(500);
+  }
+  const at = await page.evaluate(() => window.__x3domLiveMode.camera.currentPose().position);
+  assert.ok(Math.abs(pose.x) < 5.5 && at[2] < -6.5 && at[1] < 4.5, `${kind} location-a: the camera is not behind the back wall (${at.map((v) => v.toFixed(2))})`);
+  const seen = await snap(ctx, page, kind, "location-a-camera-behind-wall", `Put the camera 0.8 m behind Location A's back wall, looking at the avatar at ${pose.x.toFixed(2)}, ${pose.z.toFixed(2)}. The camera hid the wall, so the room shows.`);
+  assertLooksLikeWorld(seen, `${kind} location-a`);
+  console.log(`      ${kind} location-a camera behind the wall at ${at.map((v) => v.toFixed(2))}: colour groups ${seen.distinct}, largest ${seen.dominant}`);
 }
 
 // Points on the floor ahead of the avatar and to its right, as the camera faces, on screen. The lower corners of a
