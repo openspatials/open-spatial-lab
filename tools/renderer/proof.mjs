@@ -577,7 +577,11 @@ function x3dCrossingCheck(kind) {
       await sleep(1500);
       const state = await x3dState(page);
       assert.equal(state.location, target, `${kind}: wrong world after the crossing`);
-      const seen = await snap(ctx, page, kind, name, `Walked through the lobby's portal to ${target}. The world server recorded the crossing, the room was rebuilt, and the header reads "${state.title}".`, await x3dApertureRects(page), await x3dRingPoints(page));
+      // The camera lands behind the portal it came out of, so that portal's frame can fill the lower corners. In
+      // Location B the floor ahead of the avatar is clear of demo objects (floorPointsAhead), so the tone is read there.
+      const tonePoints = target === "location-b" ? await floorPointsAhead(page) : null;
+      if (tonePoints) assert.ok(tonePoints.length > 0, `${kind} ${target}: no floor point ahead of the avatar is on screen`);
+      const seen = await snap(ctx, page, kind, name, `Walked through the lobby's portal to ${target}. The world server recorded the crossing, the room was rebuilt, and the header reads "${state.title}".`, await x3dApertureRects(page), await x3dRingPoints(page), tonePoints);
       assertLooksLikeWorld(seen, `${kind} ${target}`);
       assertTone(seen, tone, `${kind} room after crossing to ${target}`);
       assertPortalRings(seen, `${kind} ${target}`);
