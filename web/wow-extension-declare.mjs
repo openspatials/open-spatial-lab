@@ -587,7 +587,8 @@ export function isPackedDeclare(text) {
 export async function declarePolicy(integrity, runtimeIntegrity = null) {
   const scripts = [`'${await sha256(enc.encode(DECLARE_BRIDGE))}'`, ...(runtimeIntegrity ? [`'${runtimeIntegrity}'`] : []), `'${integrity}'`].join(" ");
   return `default-src 'none'; connect-src 'none'; script-src ${scripts}; style-src 'unsafe-inline'; img-src data: blob:; font-src data:`
-    + "; frame-src 'none'; child-src 'none'; require-trusted-types-for 'script'; trusted-types default";
+    + "; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    + "; require-trusted-types-for 'script'; trusted-types default";
 }
 const inAttribute = (text) => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 /**
@@ -597,6 +598,9 @@ const inAttribute = (text) => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;"
  * exact SHA-256 hashes appear in `script-src`.
  */
 export async function declareFrameDocument({ script, integrity, runtimeScript = null, runtimeIntegrity = null, width, height }) {
+  // Size in whole positive pixels only: anything else would break the style attribute it is written into.
+  width = Math.max(1, Math.round(Number(width)) || 1);
+  height = Math.max(1, Math.round(Number(height)) || 1);
   const cspMeta = runtimeIntegrity
     ? `<meta http-equiv="Content-Security-Policy" content="${await declarePolicy(integrity, runtimeIntegrity)}">`
     : `<meta http-equiv="Content-Security-Policy" content="${await declarePolicy(integrity)}">`;
