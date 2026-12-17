@@ -592,9 +592,7 @@ function x3dCrossingCheck(kind) {
       assert.ok(seenFromBehind.length > 0, `${kind} ${target}: the camera is not behind any portal, so the arrival has changed`);
       for (const preview of seenFromBehind) assert.ok(preview.apertureHidden, `${kind} ${target}: a preview covers the opening of the portal to ${preview.target} from behind`);
       console.log(`      ${kind} ${target} rings: ${seen.rings.map((ring) => `${ring.name} ${ring.hits}/${ring.onScreen}`).join("; ")}`);
-      // X_ITE only: X3DOM's pick cannot see a shape it has hidden, so its camera shows the wall again on the next
-      // frame and the wall flickers (a known X3DOM defect, not tested here).
-      if (target === "location-a" && kind === "x_ite") await assertCameraBehindWallSeesRoom(ctx, page, kind);
+      if (target === "location-a") await assertCameraBehindWallSeesRoom(ctx, page, kind);
       await assertAssetsAskedOfOwner(page, kind);
       await page.close();
     }
@@ -604,7 +602,9 @@ function x3dCrossingCheck(kind) {
 
 // Where the camera lands after a crossing depends on timing, so a wall is not always between it and the avatar there.
 // This puts the third-person camera 0.8 m behind Location A's back wall (canonical-room.mjs: a 12 m by 5 m plane at
-// z = -6), looking at the avatar. The camera must hide that wall: the view shows the room, not the wall's back.
+// z = -6), looking at the avatar. The camera must hide that wall: the view shows the room, not the wall's back. It
+// must keep it hidden: X3DOM's pick cannot see a hidden shape, so a camera that trusts the pick alone shows the wall
+// again on the next frame. Four frames in a row, each after a redraw, must all show the room.
 async function assertCameraBehindWallSeesRoom(ctx, page, kind) {
   const pose = await page.evaluate(() => {
     const { camera, liveAdapter } = window.__x3domLiveMode;
@@ -620,9 +620,14 @@ async function assertCameraBehindWallSeesRoom(ctx, page, kind) {
   }
   const at = await page.evaluate(() => window.__x3domLiveMode.camera.currentPose().position);
   assert.ok(Math.abs(pose.x) < 5.5 && at[2] < -6.5 && at[1] < 4.5, `${kind} location-a: the camera is not behind the back wall (${at.map((v) => v.toFixed(2))})`);
-  const seen = await snap(ctx, page, kind, "location-a-camera-behind-wall", `Put the camera 0.8 m behind Location A's back wall, looking at the avatar at ${pose.x.toFixed(2)}, ${pose.z.toFixed(2)}. The camera hid the wall, so the room shows.`);
-  assertLooksLikeWorld(seen, `${kind} location-a`);
-  console.log(`      ${kind} location-a camera behind the wall at ${at.map((v) => v.toFixed(2))}: colour groups ${seen.distinct}, largest ${seen.dominant}`);
+  const frames = [];
+  for (let frame = 1; frame <= 4; frame += 1) {
+    await page.evaluate(() => window.__x3domLiveMode.adapter.requestRender());
+    const seen = await snap(ctx, page, kind, `location-a-camera-behind-wall-f${frame}`, `Put the camera 0.8 m behind Location A's back wall, looking at the avatar at ${pose.x.toFixed(2)}, ${pose.z.toFixed(2)}; frame ${frame} of 4, each after a redraw. The camera keeps the wall hidden, so the room shows.`);
+    frames.push(seen.dominant);
+    assertLooksLikeWorld(seen, `${kind} location-a`);
+  }
+  console.log(`      ${kind} location-a camera behind the wall at ${at.map((v) => v.toFixed(2))}: largest colour per frame ${frames.join(", ")}`);
 }
 
 // Points on the floor ahead of the avatar and to its right, as the camera faces, on screen. The lower corners of a
@@ -1392,6 +1397,7 @@ const CHECKS = [
     // The Lobby's two objects are restricted and hidden, so it asks for no asset: a crossing into A or B does.
     { name: "hosted objects asked of the current world", rules: [assetsFromOtherWorld], expect: /asked the wrong world/ },
     { name: "the preview still drawn from behind", rules: [{ url: "x3dom-portal-traversal-glue.mjs", find: "adapter.setVisible(mesh, !behind);\n                mesh._labHidden = behind;", replace: "" }], expect: /a preview covers the opening/ },
+    { name: "the camera shows a hidden wall again on the next pick", rules: [{ url: "x3dom-movement-camera-controller.mjs", find: "            if (bounds && wallStillBetween(bounds, pose, focusDistance))\n                continue;", replace: "" }], expect: /location-a: the view looks blank/ },
   ] },
   { name: "X_ITE: portal crossings redraw the world", browser: true, body: x3dCrossingCheck("x_ite"), faults: [
     { name: "the crossing does not rebuild the scene", rules: [noRedrawRule], expect: /room colour is wrong/ },

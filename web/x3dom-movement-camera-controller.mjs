@@ -35,6 +35,36 @@ const FIRST_PERSON_EYE_OFFSET = Object.freeze([0, 1.55, 0.12]);
 const FIRST_PERSON_MIN_POLAR_RAD = -1.25;
 const FIRST_PERSON_MAX_POLAR_RAD = 1.25;
 const OCCLUSION_HYSTERESIS_M = 0.08;
+// Lab change: how far the bounds of a hidden wall are grown before the camera's line is tested against them, so that a
+// flat wall (no thickness on one axis) still stops the line.
+const HIDDEN_WALL_PAD_M = 0.05;
+
+// Lab change: where the segment from `from` to `to` first enters the axis-aligned box grown by `pad`, as a distance from
+// `from`, or null when it misses the box.
+function segmentEntersBox(from, to, box, pad) {
+    let near = 0;
+    let far = 1;
+    for (let axis = 0; axis < 3; axis += 1) {
+        const start = from[axis];
+        const step = to[axis] - start;
+        const lo = box.min[axis] - pad;
+        const hi = box.max[axis] + pad;
+        if (Math.abs(step) < 1e-9) {
+            if (start < lo || start > hi)
+                return null;
+            continue;
+        }
+        let a = (lo - start) / step;
+        let b = (hi - start) / step;
+        if (a > b)
+            [a, b] = [b, a];
+        near = Math.max(near, a);
+        far = Math.min(far, b);
+        if (near > far)
+            return null;
+    }
+    return near * Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+}
 
 function clampRange(value, min, max) {
     return Math.min(max, Math.max(min, value));
@@ -78,6 +108,11 @@ export function createX3domMovementCameraController({ adapter, camera, dragEl, s
     let lastX = 0;
     let lastY = 0;
     let occludedNode = null;
+    // Lab change: when the adapter can measure world bounds (X3DOM), every wall the camera has hidden, with its bounds read
+    // before it was hidden. X3DOM's view-centre pick cannot see a hidden shape: the next pick passes through the wall, and
+    // may find a second surface behind it. Each wall stays hidden while the line from the camera to the avatar still
+    // passes through its bounds, and is shown again once it does not.
+    const hiddenWalls = new Map();
     let modeButton = null;
     let lastAppliedPose = null;
 
@@ -122,6 +157,13 @@ export function createX3domMovementCameraController({ adapter, camera, dragEl, s
     }
 
     function restoreOcclusion() {
+        for (const node of hiddenWalls.keys()) {
+            try {
+                adapter.setVisible(node, true);
+            }
+            catch { /* best-effort restore */ }
+        }
+        hiddenWalls.clear();
         if (!occludedNode)
             return;
         try {
@@ -131,7 +173,7 @@ export function createX3domMovementCameraController({ adapter, camera, dragEl, s
         occludedNode = null;
     }
 
-    function applyOcclusion(focusDistance) {
+    function pickBlocker(focusDistance) {
         let hit = null;
         try {
             hit = adapter.pickViewCenter();
@@ -139,21 +181,60 @@ export function createX3domMovementCameraController({ adapter, camera, dragEl, s
         catch {
             hit = null;
         }
-        if (!hit || !Number.isFinite(hit.distance) || !Number.isFinite(focusDistance) || isAvatarNode(hit.node)) {
-            restoreOcclusion();
-            return;
-        }
-        const blocking = hit.distance < focusDistance - OCCLUSION_HYSTERESIS_M;
-        if (!blocking) {
-            restoreOcclusion();
-            return;
-        }
-        if (occludedNode && occludedNode !== hit.node)
-            restoreOcclusion();
-        if (occludedNode !== hit.node) {
+        if (!hit || !Number.isFinite(hit.distance) || !Number.isFinite(focusDistance) || isAvatarNode(hit.node))
+            return null;
+        return hit.distance < focusDistance - OCCLUSION_HYSTERESIS_M ? hit.node : null;
+    }
+
+    function wallStillBetween(bounds, pose, focusDistance) {
+        const entry = segmentEntersBox(pose.position, pose.lookAt, bounds, HIDDEN_WALL_PAD_M);
+        return entry !== null && entry < focusDistance - OCCLUSION_HYSTERESIS_M;
+    }
+
+    // Lab change: the X3DOM path. Hidden walls are kept by their bounds, not by the pick, which cannot see them.
+    function applyOcclusionByBounds(pose, focusDistance) {
+        for (const [node, bounds] of hiddenWalls) {
+            if (bounds && wallStillBetween(bounds, pose, focusDistance))
+                continue;
             try {
-                adapter.setVisible(hit.node, false);
-                occludedNode = hit.node;
+                adapter.setVisible(node, true);
+            }
+            catch { /* best-effort restore */ }
+            hiddenWalls.delete(node);
+        }
+        const blocker = pickBlocker(focusDistance);
+        if (!blocker || hiddenWalls.has(blocker))
+            return;
+        let bounds = null;
+        try {
+            bounds = adapter.measureWorldBounds(blocker);
+        }
+        catch {
+            bounds = null;
+        }
+        try {
+            adapter.setVisible(blocker, false);
+            hiddenWalls.set(blocker, bounds);
+        }
+        catch { /* best-effort */ }
+    }
+
+    function applyOcclusion(pose, focusDistance) {
+        if (typeof adapter.measureWorldBounds === "function") {
+            applyOcclusionByBounds(pose, focusDistance);
+            return;
+        }
+        const blocker = pickBlocker(focusDistance);
+        if (!blocker) {
+            restoreOcclusion();
+            return;
+        }
+        if (occludedNode && occludedNode !== blocker)
+            restoreOcclusion();
+        if (occludedNode !== blocker) {
+            try {
+                adapter.setVisible(blocker, false);
+                occludedNode = blocker;
             }
             catch { /* best-effort */ }
         }
@@ -186,7 +267,7 @@ export function createX3domMovementCameraController({ adapter, camera, dragEl, s
             return;
         lastAppliedPose = pose;
         const focusDistance = Math.hypot(pose.position[0] - pose.lookAt[0], pose.position[1] - pose.lookAt[1], pose.position[2] - pose.lookAt[2]);
-        applyOcclusion(focusDistance);
+        applyOcclusion(pose, focusDistance);
         // Keeps the render loop alive through the damped ease-out after the user releases the
         // drag (same needRender-gating issue the mousemove handler's own requestRender() call
         // fixes for the active-drag case) — without this, easing would freeze on whatever pose

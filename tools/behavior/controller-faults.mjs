@@ -68,7 +68,9 @@ export const controllerFaults = [
   wallFault("camera-wall-treatment", "a wall stays hidden after the view clears", /wall restores within two updates/,
     "      if (previousClearFrames < 1) {\n", "      if (true) {\n"),
   { statement: "x3dom-camera-skips-own-avatar", name: "the X3D camera treats the avatar's own body as a wall", expect: /hid the avatar's own body/,
-    edits: [{ file: "web/x3dom-movement-camera-controller.mjs", find: " || isAvatarNode(hit.node)) {", replace: ") {" }] },
+    edits: [{ file: "web/x3dom-movement-camera-controller.mjs", find: " || isAvatarNode(hit.node))\n            return null;", replace: ")\n            return null;" }] },
+  { statement: "x3dom-hidden-wall-stays-hidden", name: "the X3D camera shows a hidden wall again on the next pick", expect: /hidden wall came back while it was still between/,
+    edits: [{ file: "web/x3dom-movement-camera-controller.mjs", find: "            if (bounds && wallStillBetween(bounds, pose, focusDistance))\n                continue;", replace: "" }] },
 ];
 
 /** Faults for src/server-camera-footer-check.mjs, which checks the server view's button. */
