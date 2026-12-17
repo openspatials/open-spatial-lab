@@ -146,14 +146,20 @@ async function clickFrameButton(page, frame, label, expectedKey = null) {
   await page.mouse.click(frameBox.left + targetBtn.x, frameBox.top + targetBtn.y);
 }
 
-async function clickHostControl(page, action) {
-  const pt = await page.evaluate((act) => {
-    const btn = document.querySelector(`[data-testid="ue-panel-host"] [data-ue-panel-action="${act}"]`);
-    if (!btn || !btn.offsetWidth) return null;
-    const r = btn.getBoundingClientRect();
-    return [r.left + r.width / 2, r.top + r.height / 2];
-  }, action);
-  must(pt, `host control ${action} not visible`);
+// The panel lays out its controls after a size change, so wait for the control to show before clicking it.
+async function clickHostControl(page, action, timeoutMs = 10000) {
+  const start = Date.now();
+  let pt = null;
+  while (!pt && Date.now() - start < timeoutMs) {
+    pt = await page.evaluate((act) => {
+      const btn = document.querySelector(`[data-testid="ue-panel-host"] [data-ue-panel-action="${act}"]`);
+      if (!btn || !btn.offsetWidth) return null;
+      const r = btn.getBoundingClientRect();
+      return [r.left + r.width / 2, r.top + r.height / 2];
+    }, action);
+    if (!pt) await sleep(120);
+  }
+  must(pt, `host control ${action} not visible after ${timeoutMs} ms`);
   await page.mouse.click(pt[0], pt[1]);
 }
 
@@ -188,6 +194,10 @@ let quietFacts = null;
 const widgetRuns = [];
 let finalFetchCounts = null;
 let worldMarkCount = 0;
+// An error in the live run is kept here and reported by the checks below, so a planted fault fails a check cleanly
+// instead of ending the script before any check prints.
+let runError = null;
+let finalSummary = null;
 
 try {
   const pages = {
@@ -292,14 +302,19 @@ try {
     widgetRuns.push({ id: w.id, key: w.key, stepState, detailState, initialMatched: w.initialRe.test(initialText), afterClickMatched: w.afterClickRe.test(afterClickText), detailMatched: w.detailRe.test(detailText) });
   }
 
-  const runtimeFetches = requests.filter((p) => p.includes("declare-host-runtime-0.7.1.js")).length;
-  const bundleFetches = Object.fromEntries(SUITE_WIDGETS.map((w) => [w.id, requests.filter((p) => p.endsWith(`/${w.id}.shared.declare-ui.js`)).length]));
-  const finalSummary = await page.evaluate(() => window.__wowExtensions?.summary || null);
-  finalFetchCounts = { runtimeFetches, bundleFetches, finalSummary };
+  finalSummary = await page.evaluate(() => window.__wowExtensions?.summary || null);
+} catch (error) {
+  runError = oneLine(error);
 } finally {
   if (browser) await stopBrowser(browser);
   for (const s of servers) await stopServer(s);
 }
+// Counted from the requests seen, even when the run stopped early.
+finalFetchCounts = {
+  runtimeFetches: requests.filter((p) => p.includes("declare-host-runtime-0.7.1.js")).length,
+  bundleFetches: Object.fromEntries(SUITE_WIDGETS.map((w) => [w.id, requests.filter((p) => p.endsWith(`/${w.id}.shared.declare-ui.js`)).length])),
+  finalSummary,
+};
 
 await check("dw12-payload-budget", "All five signed DW-12 widgets pack strictly under 50 KB each on declare-host-runtime/0.7.1 with complete rubberCanvas contracts", () => {
   must(payloadAudit.length === 5, `expected 5 widgets, got ${payloadAudit.length}`);
@@ -313,7 +328,8 @@ await check("dw12-payload-budget", "All five signed DW-12 widgets pack strictly 
 });
 
 await check("dw12-quiet-discovery", "All five rubber-canvas glances and world marks load quietly with 0 widget frames and 0 runtime/bundle fetches before selection", () => {
-  must(quietFacts && quietFacts.glances.length === 5, `expected 5 glances at load, got ${JSON.stringify(quietFacts)}`);
+  must(quietFacts, `the live run stopped before the world loaded: ${runError}`);
+  must(quietFacts.glances.length === 5, `expected 5 glances at load, got ${JSON.stringify(quietFacts)}`);
   must(quietFacts.glances.every((g) => g.hasRcClass && g.state === "not started"), `glances not quiet rubber-canvas pills: ${JSON.stringify(quietFacts.glances)}`);
   must(quietFacts.frames === 0, `expected 0 widget frames before selection, got ${quietFacts.frames}`);
   must(quietFacts.requestsAtLoad.length === 0, `fetched widget/runtime before selection: ${JSON.stringify(quietFacts.requestsAtLoad)}`);
@@ -327,6 +343,7 @@ await check("dw12-all-five-live", "All five widgets mount and run interactively 
   for (const w of SUITE_WIDGETS) {
     must(finalFetchCounts.bundleFetches[w.id] === 1, `${w.id} shared bundle expected 1 fetch, got ${finalFetchCounts.bundleFetches[w.id]}`);
   }
+  must(!runError, `the live run stopped: ${runError}`);
   must(finalFetchCounts.finalSummary && finalFetchCounts.finalSummary.mounted === 5, `expected 5 mounted widgets simultaneously, got ${JSON.stringify(finalFetchCounts.finalSummary)}`);
   for (const run of widgetRuns) {
     must(run.initialMatched && run.afterClickMatched, `${run.id} interactive click did not update state: ${JSON.stringify(run)}`);
@@ -334,7 +351,7 @@ await check("dw12-all-five-live", "All five widgets mount and run interactively 
 });
 
 await check("dw12-step-and-detail-resize", "Every widget resizes smoothly between 320x200 step card and 640x480 detail panel without reloading and reveals progressive detail content", () => {
-  must(widgetRuns.length === 5, `expected 5 widget runs, got ${widgetRuns.length}`);
+  must(widgetRuns.length === 5, `expected 5 widget runs, got ${widgetRuns.length}${runError ? `; the live run stopped: ${runError}` : ""}`);
   for (const run of widgetRuns) {
     must(run.stepState.size === "card" && run.stepState.rcLevel === "step", `${run.id} step state wrong: ${JSON.stringify(run.stepState)}`);
     must(run.detailState.size === "full" && run.detailState.rcLevel === "detail", `${run.id} detail state wrong: ${JSON.stringify(run.detailState)}`);
