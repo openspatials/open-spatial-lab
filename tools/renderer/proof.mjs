@@ -579,8 +579,10 @@ function x3dCrossingCheck(kind) {
       assert.equal(state.location, target, `${kind}: wrong world after the crossing`);
       // The camera lands behind the portal it came out of, so that portal's frame can fill the lower corners. In
       // Location B the floor ahead of the avatar is clear of demo objects (floorPointsAhead), so the tone is read there.
-      const tonePoints = target === "location-b" ? await floorPointsAhead(page) : null;
-      if (tonePoints) assert.ok(tonePoints.length > 0, `${kind} ${target}: no floor point ahead of the avatar is on screen`);
+      // In Location A a demo object can fill the lower-left corner, so the tone is read in the lower-right one alone; a
+      // room that was not rebuilt still shows the Lobby's green floor there.
+      const tonePoints = target === "location-b" ? await floorPointsAhead(page) : await lowerRightCorner(page);
+      assert.ok(tonePoints.length > 0, `${kind} ${target}: no floor point ahead of the avatar is on screen`);
       const seen = await snap(ctx, page, kind, name, `Walked through the lobby's portal to ${target}. The world server recorded the crossing, the room was rebuilt, and the header reads "${state.title}".`, await x3dApertureRects(page), await x3dRingPoints(page), tonePoints);
       assertLooksLikeWorld(seen, `${kind} ${target}`);
       assertTone(seen, tone, `${kind} room after crossing to ${target}`);
@@ -629,6 +631,13 @@ async function assertCameraBehindWallSeesRoom(ctx, page, kind) {
   }
   console.log(`      ${kind} location-a camera behind the wall at ${at.map((v) => v.toFixed(2))}: largest colour per frame ${frames.join(", ")}`);
 }
+
+// The lower-right corner of the view, where analyse() reads its right-hand corner samples.
+const lowerRightCorner = (page) => page.evaluate(() => {
+  const points = [];
+  for (const xf of [0.82, 0.88, 0.94]) for (const yf of [0.68, 0.72, 0.76]) points.push([Math.round(innerWidth * xf), Math.round(innerHeight * yf)]);
+  return points;
+});
 
 // Points on the floor ahead of the avatar and to its right, as the camera faces, on screen. The lower corners of a
 // room's first view can hold its large restricted and hidden demo objects (runtime-state.js demoDefaultSceneObjects);
