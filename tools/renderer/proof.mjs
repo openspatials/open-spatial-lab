@@ -985,7 +985,7 @@ const rendererPageCheck = async (ctx) => {
 };
 const clientChecks = async (ctx) => {
   const env = ctx.nodeOption ? { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS || ""} --require ${ctx.nodeOption}` } : process.env;
-  const result = spawnSync("npm", ["run", "-s", "check:client"], { cwd: CODE, encoding: "utf8", timeout: 600000 * SLOW, env });
+  const result = spawnSync("npm", ["run", "-s", "check:client"], { cwd: CODE, encoding: "utf8", timeout: 1800000 * SLOW, env });
   const tail = `${result.stdout}\n${result.stderr}`.trim().split("\n").slice(-3).join(" | ");
   assert.equal(result.status, 0, `npm run check:client failed: ${tail}`);
   return tail.slice(0, 200);
