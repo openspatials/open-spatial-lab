@@ -58,7 +58,6 @@
     "renderer-proof": "node tools/renderer/proof.mjs"
   },
   "dependencies": {
-    "puppeteer": "^26.1.0",
     "three": "0.186.1"
   },
   "devDependencies": {
