@@ -117,16 +117,16 @@ window.addEventListener('load', () => {
         initPhysics();
         initInput();
 
-        fetch('worlds/soft-body.json')
+        fetch('x3d-worlds/soft-body.x3d.json')
             .then(response => {
-                if (!response.ok) throw new Error("Could not load worlds/soft-body.json");
+                if (!response.ok) throw new Error("Could not load x3d-worlds/soft-body.x3d.json");
                 return response.json();
             })
             .then(async (json) => {
                 await parseSceneJSON(json.X3D.Scene);
                 animate();
             })
-            .catch(err => console.error("Error loading worlds/soft-body.json:", err));
+            .catch(err => console.error("Error loading x3d-worlds/soft-body.x3d.json:", err));
     });
 });
 
