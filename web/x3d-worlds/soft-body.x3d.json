@@ -140,7 +140,7 @@
 		    {
 		      "Inline": {
 			      "@DEF": "JinInline",
-			      "@url": ["../assets/Jin_LOA1_OneMesh_Walk.x3d#JinSkin"]
+			      "@url": ["../assets/Jin_LOA1_OneMesh_Walk.x3dj"]
 		      }
 		    },
 		    {
@@ -236,7 +236,7 @@
 
               { "RigidBody": { "@DEF": "Brick_L8_1", "@mass": 0.5, "@position": [0, 4.5, 0.0], "-geometry": [ { "CollidableShape": { "-shape": { "Shape": { "-appearance": { "Appearance": { "-material": { "Material": { "@diffuseColor": [0.8, 0.3, 0.2] } } } }, "-geometry": { "Box": { "@size": [0.6, 0.6, 1.2] } } } } } } ] } },
               { "RigidBody": { "@DEF": "Cylinder", "@mass": 0.5, "@position": [0, 4.5, 0.0], "-geometry": [ { "CollidableShape": { "-shape": { "Shape": { "-appearance": { "Appearance": { "-material": { "Material": { "@diffuseColor": [0.8, 0.3, 0.2] } } } }, "-geometry": { "Cylinder": { "@height": 1.0, "@radius": 1.0 } } } } } } ] } } ,
-              { "RigidBody": { "@DEF": "RigidJin", "@mass": 7.5, "@position": [0, -1.6, -2.0], "-geometry": [ { "CollidableShape": { "-shape": { "Shape": { "@USE": "JinSkin" } } } } ] } } ,
+              { "RigidBody": { "@DEF": "RigidJin", "@mass": 100.0, "@position": [0, -1.6, -2.0], "-geometry": [ { "CollidableShape": { "-shape": { "Shape": { "@USE": "JinSkin" } } } } ] } } ,
 	      {
                 "SoftBody": {
                   "@DEF": "Cloth",
