@@ -17,8 +17,8 @@ done
 
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
 NPM_MAJOR="$(npm --version | cut -d. -f1)"
-if [ "$NODE_MAJOR" != "22" ] || [ "$NPM_MAJOR" != "10" ]; then
-  printf 'ERROR: Open Spatial Lab requires Node.js 22.x and npm 10.x (found Node %s, npm %s).\n' \
+if [ "$NODE_MAJOR" != "26" ] || [ "$NPM_MAJOR" != "12" ]; then
+  printf 'ERROR: Open Spatial Lab requires Node.js 26.x and npm 12.x (found Node %s, npm %s).\n' \
     "$(node --version)" "$(npm --version)" >&2
   exit 1
 fi
@@ -80,6 +80,8 @@ fi
 trap - ERR
 printf '\nOpen Spatial Lab is ready.\n'
 printf 'Launcher:            http://127.0.0.1:%s/\n' "$FRONTEND_PORT"
+printf 'X_ITE Renderer:      http://127.0.0.1:%s/?renderer=x_ite\n' "$FRONTEND_PORT"
+printf 'X3dOM Renderer:      http://127.0.0.1:%s/?renderer=x3dom\n' "$FRONTEND_PORT"
 printf 'Lobby player:        http://127.0.0.1:%s/index.html?role=player&intro=bypass\n' "$FRONTEND_PORT"
 printf 'Location A observer: http://127.0.0.1:%s/index.html?role=source&intro=bypass\n' "$FRONTEND_PORT"
 printf 'Location B observer: http://127.0.0.1:%s/index.html?role=target&intro=bypass\n' "$FRONTEND_PORT"

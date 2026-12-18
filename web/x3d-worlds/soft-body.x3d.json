@@ -15,7 +15,7 @@
       "meta": [
         {
           "@name": "title",
-          "@content": "softbody2/public/soft-body.json"
+          "@content": "softbodyscene.json"
         },
         {
           "@name": "creator",
@@ -39,7 +39,7 @@
         },
         {
           "@name": "identifier",
-          "@content": "https://coderextreme.net/softbody2/public/scene.json"
+          "@content": "https://coderextreme.net/X3DJSONLD/src/main/data/softbodyscene.json"
         },
         {
           "@name": "reference",
@@ -48,10 +48,6 @@
         {
           "@name": "description",
           "@content": "an example of soft body physics with a swingable cloth, brick wall and bouncy ball"
-        },
-        {
-          "@name": "credit",
-          "@content": "World and physics by John Carlson: coderextreme/open-spatial-lab, commit bf12953173, Apache-2.0. His file stands unchanged at web/worlds/soft-body.json. Open Spatial Lab added the Entry viewpoint and the Anchor back to the Lobby, and left out his humanoid, whose file and texture have no stated source."
         }
       ]
     },
@@ -72,25 +68,17 @@
           }
         },
         {
-          "Viewpoint": {
-            "@description": "John Carlson's overview",
-            "@position": [-14, 12, 12],
-            "@orientation": [-0.4396, -0.8752, -0.2022, 0.9678],
-            "@fieldOfView": 1.0472,
-            "@centerOfRotation": [0, 3, 0]
-          }
-        },
-        {
           "ProximitySensor": {
             "@DEF": "PortalTrigger",
-            "@center": [-8.59, 1.2, 2.93],
-            "@size": [1.6, 2.4, 1.6]
+            "@center": [-5, 1.8, 5],
+            "@size": [1, 3, 1]
           }
         },
         {
           "Transform": {
-            "@translation": [-8.59, 1.6, 2.93],
-            "@rotation": [0, 1, 0, -0.7854],
+            "@scale": [1, 3, 1],
+	    "@translation": [-5, 1.8, 5],
+	    "@rotation": [0, 1, 0, -0.7854],
             "-children": [
               {
                 "Anchor": {
@@ -102,7 +90,6 @@
                     {
                       "Transform": {
                         "@DEF": "PortalDisc",
-                        "@rotation": [1, 0, 0, 1.5708],
                         "-children": [
                           {
                             "Shape": {
@@ -116,7 +103,13 @@
                                   }
                                 }
                               },
-                              "-geometry": { "Cylinder": { "@radius": 0.9, "@height": 0.05 } }
+                              "-geometry": {
+				 "Disk2D": {
+				      "@innerRadius": 0.7,
+				      "@outerRadius": 0.9,
+				      "@solid": true
+			        }
+			      }
                             }
                           }
                         ]
@@ -128,6 +121,55 @@
             ]
           }
         },
+	{
+          "ProximitySensor": {
+            "@DEF": "CamTracker",
+            "@size": [10000, 10000, 10000]
+          }
+	},
+	{
+	  "Transform": {
+	    "@DEF": "CameraSpace",
+	    "-children": [
+	      {
+		"Transform": {
+		  "@DEF": "ObjectOffset",
+		  "@translation": [0, -1.6, -2.0],
+		  "@scale": [0.5, 0.5, 0.5],
+		  "-children": [
+		    {
+		      "Inline": {
+			      "@DEF": "JinInline",
+			      "@url": ["../assets/Jin_LOA1_OneMesh_Walk.x3dj"]
+		      }
+		    },
+		    {
+		      "IMPORT": {
+			     "@inlineDEF":"JinInline",
+			     "@importedDEF":"JinSkin",
+			     "@AS":"JinSkin"
+			}
+		    }
+		  ]
+		}
+	    }
+	  ]
+	}
+      },
+      { "ROUTE": {
+        "@fromNode": "CamTracker",
+        "@fromField": "position_changed",
+        "@toNode": "CameraSpace",
+        "@toField": "set_translation"
+        }
+      },
+      { "ROUTE": {
+        "@fromNode": "CamTracker",
+        "@fromField": "orientation_changed",
+          "@toNode": "CameraSpace",
+        "@toField": "set_rotation"
+        }
+      },
         {
           "EnvironmentLight": {
             "@color": [0.251, 0.251, 0.251],
@@ -141,39 +183,10 @@
             "@direction": [0.4667, -1, -1]
           }
         },
-	{ 
-	  "Transform": {
-	    "@translation": [0, 6, 0],
-	    "-children": [
-	      {
-		"Shape": {
-		  "-geometry": {
-		    "Text": {
-		      "@DEF": "Features",
-		      "@string": ["X3D JSON", "Ammo.js", "Three.JS", "WebGPU"],
-		      "-fontStyle": { "FontStyle": { "@size": 0.8 } }
-		    }
-		  },
-		  "-appearance": {
-		    "Appearance": {
-		      "-material": {
-			"Material": {
-			  "@diffuseColor": [1, 1, 0],
-			  "@emissiveColor": [0.5, 0.5, 0]
-			}
-		      }
-		    }
-		  }
-		}
-	      }
-	    ]
-	  }
-	},
-	{
+        {
           "RigidBodyCollection": {
             "@gravity": [0, -9.8, 0],
             "-bodies": [
-              { "SoftBody": { "@DEF": "Features", "@mass": 1, "@position": [0, 6, 0], "-geometry": [ { "CollidableShape": { "-shape": { "Shape": { "@USE": "" } } } } ] } },
               { "RigidBody": { "@DEF": "Ground", "@mass": 0, "@position": [0, -0.5, 0], "-geometry": [ { "CollidableShape": { "-shape": { "Shape": { "-appearance": { "Appearance": { "-material": { "Material": { "@diffuseColor": [0.8, 0.8, 0.8] } } } }, "-geometry": { "Box": { "@size": [40, 1, 40] } } } } } } ] } },
               { "RigidBody": { "@DEF": "Base", "@mass": 0, "@position": [-3, 0.1, -5], "-geometry": [ { "CollidableShape": { "-shape": { "Shape": { "-appearance": { "Appearance": { "-material": { "Material": { "@diffuseColor": [0.37, 0.37, 0.37] } } } }, "-geometry": { "Box": { "@size": [1, 0.2, 1] } } } } } } ] } },
               { "RigidBody": { "@DEF": "Pylon", "@mass": 0, "@position": [-3, 3, -5], "-geometry": [ { "CollidableShape": { "-shape": { "Shape": { "-appearance": { "Appearance": { "-material": { "Material": { "@diffuseColor": [0.37, 0.37, 0.37] } } } }, "-geometry": { "Box": { "@size": [0.4, 6, 0.4] } } } } } } ] } },
@@ -223,6 +236,7 @@
 
               { "RigidBody": { "@DEF": "Brick_L8_1", "@mass": 0.5, "@position": [0, 4.5, 0.0], "-geometry": [ { "CollidableShape": { "-shape": { "Shape": { "-appearance": { "Appearance": { "-material": { "Material": { "@diffuseColor": [0.8, 0.3, 0.2] } } } }, "-geometry": { "Box": { "@size": [0.6, 0.6, 1.2] } } } } } } ] } },
               { "RigidBody": { "@DEF": "Cylinder", "@mass": 0.5, "@position": [0, 4.5, 0.0], "-geometry": [ { "CollidableShape": { "-shape": { "Shape": { "-appearance": { "Appearance": { "-material": { "Material": { "@diffuseColor": [0.8, 0.3, 0.2] } } } }, "-geometry": { "Cylinder": { "@height": 1.0, "@radius": 1.0 } } } } } } ] } } ,
+              { "RigidBody": { "@DEF": "RigidJin", "@mass": 100.0, "@position": [0, -1.6, -2.0], "-geometry": [ { "CollidableShape": { "-shape": { "Shape": { "@USE": "JinSkin" } } } } ] } } ,
 	      {
                 "SoftBody": {
                   "@DEF": "Cloth",

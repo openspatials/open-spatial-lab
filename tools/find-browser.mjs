@@ -41,7 +41,7 @@ function newestIn(cache, prefix) {
 export function findBrowser() {
   const fromEnv = process.env.PUPPETEER_EXECUTABLE_PATH;
   if (fromEnv) {
-    if (!fromEnv.endsWith("Google Chrome for Testing") || !existsSync(fromEnv)) {
+    if (!(fromEnv.endsWith("Google Chrome for Testing") || fromEnv.endsWith("chrome")) || !existsSync(fromEnv)) {
       throw new Error(`PUPPETEER_EXECUTABLE_PATH must name an existing Chrome for Testing binary, not ${fromEnv}`);
     }
     return fromEnv;
