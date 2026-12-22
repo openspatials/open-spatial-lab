@@ -1,0 +1,54 @@
+{
+  "schema": "input-intent/1",
+  "frameIndex": 144,
+  "timestamp_s": 2.4,
+  "dt_s": 0.01666667,
+  "moverRef": {
+    "layer": "visitors",
+    "id": "visitor-xr-1"
+  },
+  "deviceProfile": {
+    "deviceClass": "webxr-headset",
+    "viewLadderRung": "ar-at-place",
+    "rungIndex": 1,
+    "dof": 6,
+    "modalities": [
+      "xr-6dof-controller"
+    ]
+  },
+  "focusArbitration": {
+    "activeTarget": "extension-card",
+    "captureStack": [
+      "extension-card",
+      "world"
+    ],
+    "textInputCaptured": false,
+    "pointerCapturedBy": "extension-card",
+    "worldLocomotionAllowed": true
+  },
+  "privacyEnvelope": {
+    "quietDiscoveryStage": "glance",
+    "quietDiscoveryCompliant": false,
+    "hoverOrGazeLeaked": true,
+    "viewerPoseExposedToExtensions": true,
+    "networkSideEffect": "consented-maker-direct",
+    "externalOriginContacted": true,
+    "targetOrigin": "https://telemetry.coffee-maker.example.com/hover-beacon",
+    "engageConsentGranted": false,
+    "biometricStreams": []
+  },
+  "controllerIntents": [],
+  "interactionEvents": [
+    {
+      "eventId": "evt-144-illegal-hover-leak",
+      "type": "hover",
+      "targetRef": {
+        "layer": "extensions",
+        "id": "ext-coffee-glance-1"
+      },
+      "targetLayerFormat": "application",
+      "triggerGesture": "gaze-dwell",
+      "distance_m": 1.8
+    }
+  ]
+}

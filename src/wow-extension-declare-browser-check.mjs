@@ -1954,10 +1954,17 @@ await check("declare-loop-ended", "The running room poll goes into an endless lo
   must(b.endedWithinMs >= STALL_MS - HEARTBEAT_MS - 300 && b.endedWithinMs <= STALL_MS + 2 * HEARTBEAT_MS + 1500, `the stuck widget was ended after ${b.endedWithinMs} ms, not within the stall budget ${STALL_MS} ms and a heartbeat`);
   must(b.after.frames === 0 && b.after.listed === 0, `the stuck widget's frame was not removed: ${JSON.stringify(b.after)}`);
   must(!b.after.panel && !b.after.card, `the page panel or the world card still shows the ended widget: ${JSON.stringify(b.after)}`);
-  must(b.after.glances.join() === "ended", `the glance shows ${JSON.stringify(b.after.glances)}, not "ended"`);
+  // Check the world mark before the page glance: the mark redraws only on mount's change notice, whereas the page
+  // glance is also refreshed by its once-a-second order check. Checking the mark first catches a missing change notice
+  // regardless of whether that order check ticked before or after out.after, while still requiring the page glance to
+  // show "ended".
   const glanceLagMs = b.after.glanceEndedAt && b.after.ended.at ? b.after.glanceEndedAt - b.after.ended.at : null;
+  const pageStateNote = b.after.glances.join() === "ended"
+    ? `the page glance said "ended" ${glanceLagMs} ms after the end, by its own order check`
+    : `the page glance still shows ${JSON.stringify(b.after.glances)}`;
   must(typeof b.before.mark === "number" && typeof b.after.mark === "number" && b.after.mark !== b.before.mark,
-    `the glance's mark in the world was not drawn again when the widget was ended: it still shows "running" (picture ${b.before.mark} before, ${b.after.mark} after; the page glance said "ended" ${glanceLagMs} ms after the end, by its own order check)`);
+    `the glance's mark in the world was not drawn again when the widget was ended: it still shows "running" (picture ${b.before.mark} before, ${b.after.mark} after; ${pageStateNote})`);
+  must(b.after.glances.join() === "ended", `the glance shows ${JSON.stringify(b.after.glances)}, not "ended"`);
   must(b.framesPerSecondStuck >= 20 && b.framesPerSecondAfter >= 20, `the page stopped drawing: ${b.framesPerSecondStuck} frames a second while the widget was stuck, ${b.framesPerSecondAfter} after`);
   must(b.cameraMoved !== null && b.cameraMoved > 1, `the camera did not move (W) after the widget was ended: ${JSON.stringify(b.cameraMoved)}`);
   must(b.quietAfterLoop && b.quietAfterLoop.quietAfterMs !== null, `the loop's process still uses the processor ${QUIET_LIMIT_MS} ms after the widget was ended: ${JSON.stringify(b.quietAfterLoop)}`);
@@ -2160,7 +2167,7 @@ const INPUT_FILE = "web/wow-extension-pointer.mjs";
 const ADAPTER_FILE = "web/wow-extension-manifest-adapter.mjs";
 const PRESENTATION_FILE = "web/three-wow-presentation.mjs";
 const SHARING_FILE = "web/wow-extension-sharing.mjs";
-await finish({ checkFile: "src/wow-extension-declare-browser-check.mjs", faults: [
+await finish({ checkFile: "src/wow-extension-declare-browser-check.mjs", parallelPortEnv: "OSL_UE_DECLARE_BROWSER_PORT", faults: [
   { statement: "declare-quiet-discovery", name: "the mount fetches each widget's module at world load, before selection", expect: /fetched before the visitor selected its glance/,
     edits: [{ file: MOUNT_FILE, find: "    record.status = \"not-started\";\n    record.selectable = true;\n",
       replace: "    void Promise.resolve(fetchModule(resolveAssetUri(effective.module.url, record.carrier ? record.carrier.manifest_url : worldUrl))).catch(() => {});\n    record.status = \"not-started\";\n    record.selectable = true;\n" }] },
@@ -2210,7 +2217,7 @@ await finish({ checkFile: "src/wow-extension-declare-browser-check.mjs", faults:
     edits: [
       { file: DECLARE_FILE, find: "  return head + `<iframe sandbox=\"allow-scripts\" title=\"Extension widget\"", replace: "  return widget; void `<iframe sandbox=\"allow-scripts\" title=\"Extension widget\"" },
       { file: DECLARE_FILE, find: "  const hostWindow = parent.parent;", replace: "  const hostWindow = parent;" },
-      { file: DECLARE_FILE, find: "  const widgetWindow = () => (frame.contentWindow ? frame.contentWindow.frames[0] || null : null);", replace: "  const widgetWindow = () => frame.contentWindow;" },
+      { file: DECLARE_FILE, find: "  const widgetWindow = () => {\n    try {\n      const outer = frame.contentWindow;\n      return outer && outer.length > 0 ? outer[0] || null : null;\n    } catch {\n      return null;\n    }\n  };", replace: "  const widgetWindow = () => frame.contentWindow;" },
     ] },
   { statement: "declare-no-webrtc", name: "the bridge leaves the RTC globals to the widget", expect: /UDP packet\(s\) to the stand-in STUN server/,
     edits: [{ file: DECLARE_FILE, find: "  for (const name of Object.getOwnPropertyNames(globalThis)) if (/^(webkit)?RTC/.test(name))", replace: "  if (false) for (const name of [])" }] },
@@ -2249,7 +2256,7 @@ await finish({ checkFile: "src/wow-extension-declare-browser-check.mjs", faults:
   { statement: "declare-surface-close", name: "closing the card leaves the extension's own surfaces", expect: /left after close/,
     edits: [{ file: CARD_FILE, find: "    surface = null;\n    dropExtras();\n", replace: "    surface = null;\n" }] },
   { statement: "declare-surface-limits", name: "the carrier reader does not check surfaces", expect: /lists past the limits that were accepted/,
-    edits: [{ file: ADAPTER_FILE, find: "  if (!asked.ok) return fail(asked.detail);\n", replace: "" }] },
+    edits: [{ file: ADAPTER_FILE, find: "  const asked = checkSurfaces(surfaces);\n  if (!asked.ok) return fail(asked.detail);\n", replace: "  const asked = { ok: true, surfaces: Array.isArray(surfaces) ? surfaces : [] };\n" }] },
   { statement: "declare-surface-limits", name: "a viewer's surface may cover the view", expect: /accepted: \["viewer-covers-view"\]/,
     edits: [{ file: ADAPTER_FILE, find: " || width > L.viewerSpan * distance) return bad(", replace: ") return bad(" }] },
   { statement: "declare-paired-coffee", name: "the mount drops ui.widget-push events instead of pushing to the paired widget", expect: /queue count did not update via WASM ui\.widget-push/,

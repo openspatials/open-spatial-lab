@@ -59,6 +59,7 @@ The tested setup is macOS 13 or newer with:
 - Bash, `curl`, and `lsof`
 - A current Google Chrome, Chromium, Brave, or Microsoft Edge browser to use the demo
 - Chrome for Testing for the browser checks (`npm run verify`, `check:browser` and the browser checks in the proofs); they use no other browser
+- For the Declare widget kit check (`src/ue-declare-kit-check.mjs`), the `declarec` compiler: `tools/declarec.mjs` in declarelang v0.7.1 (MIT, github.com/davidtemkin/declarelang) at commit `66b451acaee5514426668e9f314f9ef4c2c42987`. In that checkout run `npm ci`, then `npx tsc -b`, and set `OSL_DECLAREC` to the path of `tools/declarec.mjs`
 
 Check the required command-line tools before cloning:
 

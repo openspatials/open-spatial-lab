@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { parseX3dDocument } from "../runtime/scene-core/public/x3d/json-document.mjs";
-import { createLayerRuntime } from "../runtime/scene-core/public/x3d/scene-runtime.mjs";
+import { parseX3dDocument } from "../runtime/scene-core/public/import/x3d/json-document.mjs";
+import { createLayerRuntime } from "../runtime/scene-core/public/scene/manager.mjs";
 import { createScene } from "../runtime/scene-core/public/scene/scene.mjs";
 import { documentToLayer } from "../runtime/scene-core/public/import/x3d/to-scene.mjs";
-import { SOFT_BODY_COMPATIBILITY } from "../runtime/scene-core/public/x3d/profile.mjs";
+import { SOFT_BODY_COMPATIBILITY } from "../runtime/scene-core/public/import/x3d/profile.mjs";
 
 const anchorText = await readFile(new URL("../web/x3d-worlds/anchor-portal-world.x3d.json", import.meta.url), "utf8");
 const softText = await readFile(new URL("../web/x3d-worlds/soft-body.x3d.json", import.meta.url), "utf8");

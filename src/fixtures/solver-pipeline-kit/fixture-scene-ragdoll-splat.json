@@ -1,0 +1,220 @@
+{
+  "schema": "scene/0",
+  "avatarContract": "scene-avatar/1",
+  "revision": 9,
+  "layers": [
+    {
+      "name": "visitors",
+      "kind": "content",
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "source": {
+        "format": "application"
+      },
+      "entities": [
+        {
+          "id": "visitor:splat-ragdoll-01",
+          "name": "Articulated Ragdoll Gaussian Avatar",
+          "parent": null,
+          "transform": {
+            "translation": [0, 0, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "splat": {
+              "representation": "articulated-splat",
+              "bodyKind": "ragdoll-splat-body",
+              "outerMeshSchemaRef": "avatar-outer-mesh/0",
+              "asset": "splat-avatar-humanoid",
+              "skeletonOrProxy": {
+                "kind": "proxy-set",
+                "proxyIds": [
+                  "proxy-hips",
+                  "proxy-torso",
+                  "proxy-head",
+                  "proxy-arm-l",
+                  "proxy-arm-r",
+                  "proxy-leg-l",
+                  "proxy-leg-r"
+                ]
+              },
+              "hiding": {
+                "outerMeshSchemaRef": "avatar-outer-mesh/0",
+                "hidingMode": "alpha-or-splat-cull",
+                "hiddenRegions": ["upper", "lower"],
+                "splatVisibilityMask": [0, 0, 1, 1, 1, 1, 1]
+              },
+              "pose": {
+                "schema": "completed-pose/1",
+                "rootMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2.5, 0.35, -1.2, 1],
+                "rootFrame": "world",
+                "frame": "avatar-holder",
+                "jointFrame": "nearest-mapped-parent-or-holder",
+                "units": "metres",
+                "matrixOrder": "column-major",
+                "jointIds": ["hips", "spine", "head", "leftUpperArm", "rightUpperArm", "leftUpperLeg", "rightUpperLeg"],
+                "parentJointIds": [null, "hips", "spine", "spine", "spine", "hips", "hips"],
+                "jointLocalMatrices": [
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.4, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.25, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.35, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.22, 0.18, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.22, 0.18, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.11, -0.06, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.11, -0.06, 0, 1]
+                ],
+                "attachments": [],
+                "proxyTransforms": {
+                  "proxy-hips": {
+                    "role": "hips",
+                    "position_m": [0, 0.4, 0],
+                    "rotation": [0, 0, 0, 1],
+                    "scale": [1, 1, 1],
+                    "localOrHolderMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.4, 0, 1]
+                  },
+                  "proxy-torso": {
+                    "role": "spine",
+                    "position_m": [0, 0.65, 0],
+                    "rotation": [0, 0, 0, 1],
+                    "scale": [1, 1, 1],
+                    "localOrHolderMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.65, 0, 1]
+                  },
+                  "proxy-head": {
+                    "role": "head",
+                    "position_m": [0, 1.0, 0],
+                    "rotation": [0, 0, 0, 1],
+                    "scale": [1, 1, 1],
+                    "localOrHolderMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.0, 0, 1]
+                  },
+                  "proxy-arm-l": {
+                    "role": "leftUpperArm",
+                    "position_m": [0.35, 0.72, 0.05],
+                    "rotation": [0, 0, -0.38268343, 0.92387953],
+                    "scale": [1, 1, 1],
+                    "localOrHolderMatrix": [0.70710678, -0.70710678, 0, 0, 0.70710678, 0.70710678, 0, 0, 0, 0, 1, 0, 0.35, 0.72, 0.05, 1]
+                  },
+                  "proxy-arm-r": {
+                    "role": "rightUpperArm",
+                    "position_m": [-0.35, 0.72, 0.05],
+                    "rotation": [0, 0, 0.38268343, 0.92387953],
+                    "scale": [1, 1, 1],
+                    "localOrHolderMatrix": [0.70710678, 0.70710678, 0, 0, -0.70710678, 0.70710678, 0, 0, 0, 0, 1, 0, -0.35, 0.72, 0.05, 1]
+                  },
+                  "proxy-leg-l": {
+                    "role": "leftUpperLeg",
+                    "position_m": [0.12, 0.15, 0.25],
+                    "rotation": [-0.38268343, 0, 0, 0.92387953],
+                    "scale": [1, 1, 1],
+                    "localOrHolderMatrix": [1, 0, 0, 0, 0, 0.70710678, -0.70710678, 0, 0, 0.70710678, 0.70710678, 0, 0.12, 0.15, 0.25, 1]
+                  },
+                  "proxy-leg-r": {
+                    "role": "rightUpperLeg",
+                    "position_m": [-0.12, 0.15, 0.25],
+                    "rotation": [-0.38268343, 0, 0, 0.92387953],
+                    "scale": [1, 1, 1],
+                    "localOrHolderMatrix": [1, 0, 0, 0, 0, 0.70710678, -0.70710678, 0, 0, 0.70710678, 0.70710678, 0, -0.12, 0.15, 0.25, 1]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "assets": {
+        "splats": {
+          "splat-avatar-humanoid": {
+            "type": "splat",
+            "kernel": "ellipse",
+            "colorSpace": "lin_rec709_display",
+            "scaleSpace": "linear",
+            "projection": "perspective",
+            "sortingMethod": "cameraDistance",
+            "count": 7,
+            "dynamic": false,
+            "splatRegions": ["lower", "upper", "head", "arm_l", "arm_r", "leg_l", "leg_r"],
+            "attributes": {
+              "POSITION": [
+                0.0, 0.94, 0.0,
+                0.0, 1.24, 0.0,
+                0.0, 1.62, 0.0,
+                0.32, 1.35, 0.0,
+                -0.32, 1.35, 0.0,
+                0.11, 0.52, 0.0,
+                -0.11, 0.52, 0.0
+              ],
+              "ROTATION": [
+                0, 0, 0, 1,
+                0, 0, 0, 1,
+                0, 0, 0, 1,
+                0, 0, 0, 1,
+                0, 0, 0, 1,
+                0, 0, 0, 1,
+                0, 0, 0, 1
+              ],
+              "SCALE": [
+                0.12, 0.10, 0.09,
+                0.15, 0.20, 0.10,
+                0.09, 0.11, 0.09,
+                0.14, 0.05, 0.05,
+                0.14, 0.05, 0.05,
+                0.07, 0.22, 0.07,
+                0.07, 0.22, 0.07
+              ],
+              "OPACITY": [0.98, 0.99, 0.97, 0.95, 0.95, 0.96, 0.96],
+              "SH_0": [
+                0.42, 0.35, 0.30,
+                0.45, 0.38, 0.32,
+                0.76, 0.57, 0.45,
+                0.76, 0.57, 0.45,
+                0.76, 0.57, 0.45,
+                0.74, 0.55, 0.44,
+                0.74, 0.55, 0.44
+              ]
+            },
+            "binding": {
+              "mode": "rigid-proxies",
+              "roleSet": "vrm-humanoid/1",
+              "proxyIds": [
+                "proxy-hips",
+                "proxy-torso",
+                "proxy-head",
+                "proxy-arm-l",
+                "proxy-arm-r",
+                "proxy-leg-l",
+                "proxy-leg-r"
+              ],
+              "proxyRoles": {
+                "proxy-hips": "hips",
+                "proxy-torso": "spine",
+                "proxy-head": "head",
+                "proxy-arm-l": "leftUpperArm",
+                "proxy-arm-r": "rightUpperArm",
+                "proxy-leg-l": "leftUpperLeg",
+                "proxy-leg-r": "rightUpperLeg"
+              },
+              "PROXY_INDEX": [0, 1, 2, 3, 4, 5, 6]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "mutations": [
+    {
+      "call": "writeSplatMask",
+      "changeKind": "splat-mask",
+      "inPlace": true,
+      "ref": {
+        "layer": "visitors",
+        "id": "visitor:splat-ragdoll-01"
+      },
+      "hiddenRegions": ["upper"],
+      "splatVisibilityMask": [1, 0, 1, 1, 1, 1, 1]
+    }
+  ]
+}

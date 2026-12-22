@@ -6,8 +6,8 @@ import * as THREE from "three";
 import { OwnX3dRenderAdapter } from "../runtime/scene-core/public/x3d/own-x3d-render-adapter.mjs";
 import { documentToLayer, x3dImporter } from "../runtime/scene-core/public/import/x3d/to-scene.mjs";
 import { createSceneHost } from "../runtime/scene-core/public/scene/manager.mjs";
-import { isX3dDocument, parseX3dDocument } from "../runtime/scene-core/public/x3d/json-document.mjs";
-import { SOFT_BODY_COMPATIBILITY } from "../runtime/scene-core/public/x3d/profile.mjs";
+import { isX3dDocument, parseX3dDocument } from "../runtime/scene-core/public/import/x3d/json-document.mjs";
+import { SOFT_BODY_COMPATIBILITY } from "../runtime/scene-core/public/import/x3d/profile.mjs";
 import { prepareWorld } from "../web/soft-body-world.mjs";
 
 const fixtureIndex = process.argv.indexOf("--fixture");
@@ -53,6 +53,20 @@ class RendererDouble {
 }
 const host = { clientWidth: 800, clientHeight: 400, appendChild(canvas) { canvas.parentNode = this; }, removeChild(canvas) { canvas.parentNode = null; } };
 const byDef = (state, def) => state.realization.objects.get(`DEF:${def}`)[0];
+function authoredWorldLights(scene, camera) {
+    assert.equal(scene.visible, true);
+    const worldLayers = scene.children.filter((o) => o.isGroup && o.name === "layer:world" && o.userData?.layer === "world");
+    assert.equal(worldLayers.length, 1);
+    const worldLayer = worldLayers[0];
+    assert.equal(worldLayer.visible, true);
+    const lights = worldLayer.children.filter((o) => o.isLight);
+    const allLights = [];
+    scene.traverse((o) => { if (o.isLight) allLights.push(o); });
+    assert.equal(allLights.length, lights.length);
+    assert.ok(allLights.every((o) => o.parent === worldLayer));
+    assert.ok(lights.every((o) => o.visible === true && o.layers.test(camera.layers)));
+    return { worldLayer, lights };
+}
 function observeDisposal(root) {
     const resources = new Map();
     const add = (resource) => {
@@ -89,8 +103,15 @@ try {
         label.geometry.computeBoundingBox(); near(label.geometry.boundingBox.getCenter(new THREE.Vector3()).toArray(), [0, 0, 0]);
         near([label.geometry.parameters.height], [(64 + 16) * 0.35 / 64]);
         assert.ok(canvases.some((c) => c.calls.some(([s]) => s === "Location B")));
-        const lights = state.realization.scene.children.filter((o) => o.isLight);
-        assert.deepEqual(lights.map((o) => o.intensity), [0.9, 0.5]); near(lights[0].target.position.toArray(), [-0.4, -1, -0.6]);
+        const { worldLayer, lights } = authoredWorldLights(state.realization.scene, state.camera);
+        assert.deepEqual(lights.map((o) => o.type), ["DirectionalLight", "AmbientLight"]);
+        assert.deepEqual(lights.map((o) => o.intensity), [0.9, 0.5]);
+        assert.equal(lights[0].target.parent, worldLayer);
+        state.realization.scene.updateMatrixWorld(true);
+        near(lights[0].color.toArray(), [1, 1, 1]);
+        near(lights[1].color.toArray(), [1, 1, 1]);
+        near(lights[0].target.position.toArray(), [-0.4, -1, -0.6]);
+        near(lights[0].target.getWorldPosition(new THREE.Vector3()).sub(lights[0].getWorldPosition(new THREE.Vector3())).toArray(), [-0.4, -1, -0.6]);
         const shader = { uniforms: {}, fragmentShader: "#include <lights_fragment_begin>" }; floor.material.onBeforeCompile(shader);
         assert.equal(shader.uniforms.x3dAmbientIntensity.value, 1); assert.ok(shader.fragmentShader.includes("getAmbientLightIrradiance( ambientLightColor ) * x3dAmbientIntensity"));
         const disposed = observeDisposal(state.realization.scene); adapter.dispose(); adapter.dispose(); disposed();

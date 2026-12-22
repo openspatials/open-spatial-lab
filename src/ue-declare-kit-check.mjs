@@ -11,6 +11,8 @@
 //
 // Run with OSL_DECLAREC pointing at declarec (or declarec on PATH):
 //   OSL_DECLAREC=<path-to-declarec> node src/ue-declare-kit-check.mjs
+// declarec is tools/declarec.mjs in declarelang v0.7.1 (MIT, github.com/davidtemkin/declarelang) at commit
+// 66b451acaee5514426668e9f314f9ef4c2c42987. Build it in that checkout with `npm ci`, then `npx tsc -b`.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { connect } from "node:net";

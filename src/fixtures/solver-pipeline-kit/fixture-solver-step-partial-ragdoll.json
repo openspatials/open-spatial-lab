@@ -1,0 +1,300 @@
+{
+  "schema": "animation-solver-step-exchange/1",
+  "pipelineSchemaRef": "animation-solver-pipeline/1",
+  "stepInput": {
+    "schema": "animation-solver-step-input/1",
+    "frameIndex": 120,
+    "dt_s": 0.01666667,
+    "moverState": {
+      "position_m": [1.5, 0.0, -3.0],
+      "yaw_rad": 0.0,
+      "speed_mps": 1.42,
+      "vy_mps": 0.0,
+      "turnRate_radps": 0.0,
+      "grounded": true,
+      "phase": "none",
+      "phaseTime_s": 2.0,
+      "timeToContact_s": 0.0,
+      "floorY_m": 0.0
+    },
+    "gaitState": {
+      "slot": "walk",
+      "rate": 1.0,
+      "strideSpeed_mps": 1.42,
+      "supportWeight": 1.0,
+      "toeFloorHeight_m": {
+        "l": 0.018,
+        "r": 0.018
+      }
+    },
+    "groundQuery": {
+      "rootFloorY_m": 0.0,
+      "leftFootFloorY_m": 0.0,
+      "rightFootFloorY_m": 0.0,
+      "normal": [0.0, 1.0, 0.0],
+      "friction": 0.8
+    },
+    "worldColliders": [
+      {
+        "id": "world-floor",
+        "frame": "world",
+        "shape": "plane",
+        "normal": [0.0, 1.0, 0.0],
+        "offset_m": 0.0
+      }
+    ],
+    "outerMesh": {
+      "schemaRef": "avatar-outer-mesh/0",
+      "outerMeshId": "mira-dressed-outer-0",
+      "bodyKind": "glb-body",
+      "hidingMode": "triangle-mask",
+      "colliderProxies": [
+        {
+          "id": "proxy-head-cap",
+          "role": "head",
+          "frame": "role-rest-aligned",
+          "shape": "capsule",
+          "a_m": [0.0, 0.04, 0.0],
+          "b_m": [0.0, 0.16, 0.0],
+          "radius_m": 0.105,
+          "margin_m": 0.015
+        },
+        {
+          "id": "proxy-torso-obb",
+          "role": "chest",
+          "frame": "role-rest-aligned",
+          "shape": "obb",
+          "min_m": [-0.17, -0.12, -0.11],
+          "max_m": [0.17, 0.22, 0.13],
+          "margin_m": 0.012
+        }
+      ]
+    },
+    "itemContacts": [
+      {
+        "itemId": "equip-lantern",
+        "mode": "held",
+        "anchorRole": "rightHand",
+        "weight": 1.0,
+        "contacts": {
+          "r": {
+            "point_m": [-0.32, 1.12, 0.28],
+            "gripAxis": [1.0, 0.0, 0.0],
+            "forwardAxis": [0.0, 0.0, 1.0]
+          }
+        }
+      }
+    ],
+    "ragdollBlendTargets": {
+      "hips": 0.0,
+      "spine": 0.0,
+      "leftShoulder": 0.5,
+      "leftUpperArm": 0.85,
+      "leftLowerArm": 1.0,
+      "leftHand": 1.0,
+      "rightUpperArm": 0.0,
+      "rightLowerArm": 0.0,
+      "rightHand": 0.0,
+      "leftUpperLeg": 0.0,
+      "leftLowerLeg": 0.0,
+      "leftFoot": 0.0,
+      "rightUpperLeg": 0.0,
+      "rightLowerLeg": 0.0,
+      "rightFoot": 0.0
+    },
+    "externalImpulses": [
+      {
+        "role": "leftLowerArm",
+        "impulse_Ns": [0.4, -1.2, -0.8],
+        "pointOffset_m": [0.12, 0.0, 0.0]
+      }
+    ],
+    "authorityMask": {
+      "roleSet": "vrm-humanoid/1",
+      "rootAuthority": "vertical-dip-only",
+      "defaultMode": "slerp-blend",
+      "roles": {
+        "hips": { "mode": "slerp-blend", "weight": 1.0, "ownerSolverId": "driver.humanoid-clips" },
+        "spine": { "mode": "slerp-blend", "weight": 1.0, "ownerSolverId": "driver.humanoid-clips" },
+        "head": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.look-at" },
+        "leftShoulder": { "mode": "slerp-blend", "weight": 1.0, "ownerSolverId": "driver.humanoid-clips" },
+        "leftUpperArm": { "mode": "yield-if-claimed", "weight": 1.0, "ownerSolverId": "ik.avoid-arms" },
+        "leftLowerArm": { "mode": "yield-if-claimed", "weight": 1.0, "ownerSolverId": "ik.avoid-arms" },
+        "leftHand": { "mode": "yield-if-claimed", "weight": 1.0, "ownerSolverId": "ik.avoid-arms" },
+        "rightUpperArm": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.reach-hands" },
+        "rightLowerArm": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.reach-hands" },
+        "rightHand": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.reach-hands" },
+        "leftUpperLeg": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.plant-feet" },
+        "leftLowerLeg": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.plant-feet" },
+        "leftFoot": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.plant-feet" },
+        "rightUpperLeg": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.plant-feet" },
+        "rightLowerLeg": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.plant-feet" },
+        "rightFoot": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.plant-feet" }
+      }
+    },
+    "inputPose": {
+      "rootMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1.5, -0.008, -3.0, 1],
+      "jointLocalRotations": {
+        "hips": [0, 0, 0, 1],
+        "spine": [0.02, 0, 0, 0.9998],
+        "head": [0, 0.05, 0, 0.99875],
+        "leftShoulder": [0, 0, 0, 1],
+        "leftUpperArm": [0, 0, -0.258819, 0.9659258],
+        "leftLowerArm": [0, 0.1736482, 0, 0.9848078],
+        "leftHand": [0, 0, 0, 1],
+        "rightUpperArm": [-0.258819, 0, 0.1305262, 0.9570984],
+        "rightLowerArm": [-0.3826834, 0, 0, 0.9238795],
+        "rightHand": [0, 0, 0, 1],
+        "leftUpperLeg": [0.1305262, 0, 0, 0.9914449],
+        "leftLowerLeg": [-0.1736482, 0, 0, 0.9848078],
+        "leftFoot": [0.0436194, 0, 0, 0.9990482],
+        "rightUpperLeg": [-0.1305262, 0, 0, 0.9914449],
+        "rightLowerLeg": [-0.0871557, 0, 0, 0.9961947],
+        "rightFoot": [0.2164396, 0, 0, 0.976296]
+      }
+    }
+  },
+  "stepOutput": {
+    "schema": "animation-solver-step-output/1",
+    "solverId": "physics.articulated-ragdoll",
+    "stage": "physics-ragdoll",
+    "refused": null,
+    "authorityMask": {
+      "roleSet": "vrm-humanoid/1",
+      "rootAuthority": "none",
+      "defaultMode": "slerp-blend",
+      "roles": {
+        "hips": { "mode": "slerp-blend", "weight": 1.0, "ownerSolverId": "driver.humanoid-clips" },
+        "spine": { "mode": "slerp-blend", "weight": 1.0, "ownerSolverId": "driver.humanoid-clips" },
+        "head": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.look-at" },
+        "leftShoulder": { "mode": "pd-motor", "weight": 0.5, "ownerSolverId": "physics.articulated-ragdoll" },
+        "leftUpperArm": { "mode": "pd-motor", "weight": 0.85, "ownerSolverId": "physics.articulated-ragdoll" },
+        "leftLowerArm": { "mode": "pd-motor", "weight": 1.0, "ownerSolverId": "physics.articulated-ragdoll" },
+        "leftHand": { "mode": "pd-motor", "weight": 1.0, "ownerSolverId": "physics.articulated-ragdoll" },
+        "rightUpperArm": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.reach-hands" },
+        "rightLowerArm": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.reach-hands" },
+        "rightHand": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.reach-hands" },
+        "leftUpperLeg": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.plant-feet" },
+        "leftLowerLeg": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.plant-feet" },
+        "leftFoot": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.plant-feet" },
+        "rightUpperLeg": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.plant-feet" },
+        "rightLowerLeg": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.plant-feet" },
+        "rightFoot": { "mode": "exclusive", "weight": 1.0, "ownerSolverId": "ik.plant-feet" }
+      }
+    },
+    "jointLocalRotations": {
+      "hips": [0, 0, 0, 1],
+      "spine": [0.02, 0, 0, 0.9998],
+      "head": [0, 0.05, 0, 0.99875],
+      "leftShoulder": [0.03, 0.0, -0.06, 0.9977475],
+      "leftUpperArm": [0.12, 0.04, -0.58, 0.804736],
+      "leftLowerArm": [0.22, 0.08, -0.15, 0.9605727],
+      "leftHand": [0.08, 0.0, -0.10, 0.9917661],
+      "rightUpperArm": [-0.258819, 0, 0.1305262, 0.9570984],
+      "rightLowerArm": [-0.3826834, 0, 0, 0.9238795],
+      "rightHand": [0, 0, 0, 1],
+      "leftUpperLeg": [0.1305262, 0, 0, 0.9914449],
+      "leftLowerLeg": [-0.1736482, 0, 0, 0.9848078],
+      "leftFoot": [0.0436194, 0, 0, 0.9990482],
+      "rightUpperLeg": [-0.1305262, 0, 0, 0.9914449],
+      "rightLowerLeg": [-0.0871557, 0, 0, 0.9961947],
+      "rightFoot": [0.2164396, 0, 0, 0.976296]
+    },
+    "rootDelta": {
+      "mode": "none",
+      "deltaTranslation_m": [0.0, 0.0, 0.0],
+      "deltaRotation": [0.0, 0.0, 0.0, 1.0]
+    },
+    "proxyTransforms": {
+      "proxy-arm-l": {
+        "role": "leftUpperArm",
+        "position_m": [0.21, 1.29, -0.03],
+        "rotation": [0.12, 0.04, -0.58, 0.804736],
+        "scale": [1.0, 1.0, 1.0],
+        "localOrHolderMatrix": [0.3239999, -0.924829, 0.1993372, 0, 0.9389903, 0.3401199, 0.0511428, 0, -0.1149844, 0.1707827, 0.9785765, 0, 0.21, 1.29, -0.03, 1]
+      }
+    },
+    "report": {
+      "solverId": "physics.articulated-ragdoll",
+      "stage": "physics-ragdoll",
+      "changedRoles": ["leftShoulder", "leftUpperArm", "leftLowerArm", "leftHand"],
+      "maxPenetration_m": 0.0,
+      "activeRagdollBlend": {
+        "leftShoulder": 0.5,
+        "leftUpperArm": 0.85,
+        "leftLowerArm": 1.0,
+        "leftHand": 1.0
+      },
+      "substeps": 2
+    }
+  },
+  "completedPose": {
+    "schema": "completed-pose/1",
+    "rootMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1.5, -0.008, -3.0, 1],
+    "rootFrame": "world",
+    "frame": "avatar-holder",
+    "jointFrame": "nearest-mapped-parent-or-holder",
+    "units": "metres",
+    "matrixOrder": "column-major",
+    "jointIds": [
+      "hips", "spine", "head",
+      "leftShoulder", "leftUpperArm", "leftLowerArm", "leftHand",
+      "rightUpperArm", "rightLowerArm", "rightHand",
+      "leftUpperLeg", "leftLowerLeg", "leftFoot",
+      "rightUpperLeg", "rightLowerLeg", "rightFoot"
+    ],
+    "parentJointIds": [
+      null, "hips", "spine",
+      "spine", "leftShoulder", "leftUpperArm", "leftLowerArm",
+      "spine", "rightUpperArm", "rightLowerArm",
+      "hips", "leftUpperLeg", "leftLowerLeg",
+      "hips", "rightUpperLeg", "rightLowerLeg"
+    ],
+    "jointLocalMatrices": [
+      [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.94, 0, 1],
+      [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.24, 0, 1],
+      [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.36, 0, 1],
+      [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.06, 0.18, 0, 1],
+      [0.324, -0.9248, 0.1993, 0, 0.939, 0.3401, 0.0511, 0, -0.115, 0.1708, 0.9786, 0, 0.12, 0, 0, 1],
+      [0.942, -0.253, 0.220, 0, 0.322, 0.875, -0.362, 0, -0.101, 0.413, 0.905, 0, 0.27, 0, 0, 1],
+      [0.980, -0.198, 0.0, 0, 0.198, 0.980, 0.0, 0, 0.0, 0.0, 1.0, 0, 0.25, 0, 0, 1],
+      [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.18, 0.18, 0, 1],
+      [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.27, 0, 0, 1],
+      [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.25, 0, 0, 1],
+      [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, -0.06, 0, 1],
+      [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.42, 0, 1],
+      [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.41, 0, 1],
+      [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, -0.06, 0, 1],
+      [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.42, 0, 1],
+      [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.41, 0, 1]
+    ],
+    "attachments": [],
+    "proxyTransforms": {
+      "proxy-arm-l": {
+        "role": "leftUpperArm",
+        "position_m": [0.21, 1.29, -0.03],
+        "rotation": [0.12, 0.04, -0.58, 0.804736],
+        "scale": [1.0, 1.0, 1.0],
+        "localOrHolderMatrix": [0.3239999, -0.924829, 0.1993372, 0, 0.9389903, 0.3401199, 0.0511428, 0, -0.1149844, 0.1707827, 0.9785765, 0, 0.21, 1.29, -0.03, 1]
+      }
+    },
+    "authoritySummary": {
+      "hips": "driver.humanoid-clips",
+      "spine": "driver.humanoid-clips",
+      "head": "ik.look-at",
+      "leftShoulder": "physics.articulated-ragdoll",
+      "leftUpperArm": "physics.articulated-ragdoll",
+      "leftLowerArm": "physics.articulated-ragdoll",
+      "leftHand": "physics.articulated-ragdoll",
+      "rightUpperArm": "ik.reach-hands",
+      "rightLowerArm": "ik.reach-hands",
+      "rightHand": "ik.reach-hands",
+      "leftUpperLeg": "ik.plant-feet",
+      "leftLowerLeg": "ik.plant-feet",
+      "leftFoot": "ik.plant-feet",
+      "rightUpperLeg": "ik.plant-feet",
+      "rightLowerLeg": "ik.plant-feet",
+      "rightFoot": "ik.plant-feet"
+    }
+  }
+}

@@ -1527,111 +1527,120 @@ const launchBrowser = async () => {
   analysisPage = await started.newPage();
   return started;
 };
-let browser = await launchBrowser();
-// A check that finds the browser gone gets a new one, so one lost browser costs one attempt and not the rest of the run.
-const ensureBrowser = async () => {
-  if (browser.connected) return;
-  console.log("BROWSER GONE  starting a new one");
+// The browser closes in the finally below on every path: a pass, a failed check, or a throw.
+let browser = null;
+let exitCode = 1;
+try {
   browser = await launchBrowser();
-};
-const results = [];
-if (!FAULT_MODE && !ONLY) for (const series of ["three", "x3dom", "x_ite", "soft-body"]) rmSync(join(PROOF, series), { recursive: true, force: true });
-const wanted = (name) => !ONLY || ONLY.split("|").some((part) => name.toLowerCase().includes(part.toLowerCase()));
-const closeExtras = async () => {
-  if (!browser.connected) return;
-  for (const page of await browser.pages()) if (page !== analysisPage) await page.close().catch(() => {});
-};
+  // A check that finds the browser gone gets a new one, so one lost browser costs one attempt and not the rest of the run.
+  const ensureBrowser = async () => {
+    if (browser.connected) return;
+    console.log("BROWSER GONE  starting a new one");
+    browser = await launchBrowser();
+  };
+  const results = [];
+  if (!FAULT_MODE && !ONLY) for (const series of ["three", "x3dom", "x_ite", "soft-body"]) rmSync(join(PROOF, series), { recursive: true, force: true });
+  const wanted = (name) => !ONLY || ONLY.split("|").some((part) => name.toLowerCase().includes(part.toLowerCase()));
+  const closeExtras = async () => {
+    if (!browser.connected) return;
+    for (const page of await browser.pages()) if (page !== analysisPage) await page.close().catch(() => {});
+  };
 
-if (FAULT_MODE) {
-  for (const check of CHECKS) {
-    for (const fault of check.faults) {
-      const label = `${check.name} / ${fault.name}`;
-      if (!wanted(label)) continue;
-      const started = Date.now();
-      await ensureBrowser();
-      const ctx = { browser, planted: true, rules: fault.rules || [], patience: fault.patience, settle: 500, ...(fault.ctx ? fault.ctx() : {}) };
-      let outcome;
-      try {
-        await check.body(ctx);
-        outcome = { ok: false, why: "stayed green" };
-      } catch (error) {
-        const message = String(error && error.message || error);
-        outcome = fault.expect.test(message)
-          ? { ok: true, why: message.split("\n")[0].slice(0, 200) }
-          : { ok: false, why: `red for another reason: ${message.split("\n")[0].slice(0, 300)}` };
-      }
-      await closeExtras();
-      results.push({ name: label, ok: outcome.ok });
-      console.log(`${outcome.ok ? "RED, AS PLANTED" : "FAULT NOT CAUGHT"}  ${label}  (${((Date.now() - started) / 1000).toFixed(0)} s)\n      ${outcome.why}`);
-    }
-  }
-} else {
-  for (const check of CHECKS) {
-    if (!wanted(check.name)) continue;
-    const started = Date.now();
-    let attempt = 0;
-    for (;;) {
-      attempt += 1;
-      await ensureBrowser();
-      const saved = { three: [...steps.three], x3dom: [...steps.x3dom], x_ite: [...steps.x_ite], "soft-body": [...steps["soft-body"]], count: { ...shotCount } };
-      // A failed attempt's pictures do not stay in the series: pictures and steps.md describe one run.
-      const dropAttempt = () => {
-        for (const series of ["three", "x3dom", "x_ite", "soft-body"]) for (const step of steps[series].slice(saved[series].length)) rmSync(join(PROOF, series, step.file), { force: true });
-        steps.three = saved.three; steps.x3dom = saved.x3dom; steps.x_ite = saved.x_ite; steps["soft-body"] = saved["soft-body"]; Object.assign(shotCount, saved.count);
-      };
-      try {
-        const detail = await check.body({ browser });
-        results.push({ name: check.name, ok: true, attempt });
-        console.log(`PASS  ${check.name}  (${((Date.now() - started) / 1000).toFixed(0)} s${attempt > 1 ? ", second attempt" : ""})  ${detail || ""}`);
-        break;
-      } catch (error) {
-        const message = String(error && error.stack || error).split("\n").slice(0, 5).join("\n      ");
-        await closeExtras();
-        if (check.browser && attempt === 1) {
-          console.log(`RE-RUN  ${check.name}: first attempt failed, once more because load can cause this:\n      ${message}`);
-          dropAttempt();
-          continue;
+  if (FAULT_MODE) {
+    for (const check of CHECKS) {
+      for (const fault of check.faults) {
+        const label = `${check.name} / ${fault.name}`;
+        if (!wanted(label)) continue;
+        const started = Date.now();
+        await ensureBrowser();
+        const ctx = { browser, planted: true, rules: fault.rules || [], patience: fault.patience, settle: 500, ...(fault.ctx ? fault.ctx() : {}) };
+        let outcome;
+        try {
+          await check.body(ctx);
+          outcome = { ok: false, why: "stayed green" };
+        } catch (error) {
+          const message = String(error && error.message || error);
+          outcome = fault.expect.test(message)
+            ? { ok: true, why: message.split("\n")[0].slice(0, 200) }
+            : { ok: false, why: `red for another reason: ${message.split("\n")[0].slice(0, 300)}` };
         }
-        // A failed check's pictures do not count: no line in steps.md may describe them as done.
-        dropAttempt();
-        results.push({ name: check.name, ok: false, attempt });
-        console.log(`FAIL  ${check.name}\n      ${message}`);
-        break;
+        await closeExtras();
+        results.push({ name: label, ok: outcome.ok });
+        console.log(`${outcome.ok ? "RED, AS PLANTED" : "FAULT NOT CAUGHT"}  ${label}  (${((Date.now() - started) / 1000).toFixed(0)} s)\n      ${outcome.why}`);
       }
     }
-  }
-  if (!ONLY) {
-    const out = ["# The opt-in renderers: what was done and seen", "", "Written by tools/renderer/proof.mjs from one run. Each line names a screenshot, what the proof did, and what it measured in that picture: colour groups (how many groups of colour are in the scene), floor (the colour of the floor at the corners of the scene; in the airport's concourse, on the floor beside the runner), and, in the X3D lobby pictures, avatar (of the pixels sampled in the middle of the view, where the avatar stands, how many change when the avatar alone is hidden for one picture and change back when it is shown again; this proves the avatar whatever its colour). A check that failed has no lines here.", ""];
-    const notPassed = results.filter((result) => !result.ok).map((result) => result.name);
-    out.push(notPassed.length ? `Checks that failed in this run: ${notPassed.join("; ")}.` : `Every check passed in this run (${results.length}).`, "");
-    const titles = { three: "three.js (the default)", x3dom: "X3DOM", x_ite: "X_ITE", "soft-body": "John Carlson's soft-body world" };
-    for (const series of ["three", "x3dom", "x_ite", "soft-body"]) {
-      out.push(`## ${titles[series]}`, "", `Pictures in ${series}/.`, "");
-      for (const step of steps[series]) {
-        out.push(`- ${step.file}: ${step.detail} Colour groups ${step.seen.distinct}, largest ${step.seen.dominant}, floor rgb(${step.seen.tone.join(",")})${step.seen.avatar === undefined ? "" : `, avatar ${step.seen.avatar}`}.`);
+  } else {
+    for (const check of CHECKS) {
+      if (!wanted(check.name)) continue;
+      const started = Date.now();
+      let attempt = 0;
+      for (;;) {
+        attempt += 1;
+        await ensureBrowser();
+        const saved = { three: [...steps.three], x3dom: [...steps.x3dom], x_ite: [...steps.x_ite], "soft-body": [...steps["soft-body"]], count: { ...shotCount } };
+        // A failed attempt's pictures do not stay in the series: pictures and steps.md describe one run.
+        const dropAttempt = () => {
+          for (const series of ["three", "x3dom", "x_ite", "soft-body"]) for (const step of steps[series].slice(saved[series].length)) rmSync(join(PROOF, series, step.file), { force: true });
+          steps.three = saved.three; steps.x3dom = saved.x3dom; steps.x_ite = saved.x_ite; steps["soft-body"] = saved["soft-body"]; Object.assign(shotCount, saved.count);
+        };
+        try {
+          const detail = await check.body({ browser });
+          results.push({ name: check.name, ok: true, attempt });
+          console.log(`PASS  ${check.name}  (${((Date.now() - started) / 1000).toFixed(0)} s${attempt > 1 ? ", second attempt" : ""})  ${detail || ""}`);
+          break;
+        } catch (error) {
+          const message = String(error && error.stack || error).split("\n").slice(0, 5).join("\n      ");
+          await closeExtras();
+          if (check.browser && attempt === 1) {
+            console.log(`RE-RUN  ${check.name}: first attempt failed, once more because load can cause this:\n      ${message}`);
+            dropAttempt();
+            continue;
+          }
+          // A failed check's pictures do not count: no line in steps.md may describe them as done.
+          dropAttempt();
+          results.push({ name: check.name, ok: false, attempt });
+          console.log(`FAIL  ${check.name}\n      ${message}`);
+          break;
+        }
       }
-      out.push("");
     }
-    writeFileSync(join(PROOF, "steps.md"), out.join("\n"));
+    if (!ONLY) {
+      const out = ["# The opt-in renderers: what was done and seen", "", "Written by tools/renderer/proof.mjs from one run. Each line names a screenshot, what the proof did, and what it measured in that picture: colour groups (how many groups of colour are in the scene), floor (the colour of the floor at the corners of the scene; in the airport's concourse, on the floor beside the runner), and, in the X3D lobby pictures, avatar (of the pixels sampled in the middle of the view, where the avatar stands, how many change when the avatar alone is hidden for one picture and change back when it is shown again; this proves the avatar whatever its colour). A check that failed has no lines here.", ""];
+      const notPassed = results.filter((result) => !result.ok).map((result) => result.name);
+      out.push(notPassed.length ? `Checks that failed in this run: ${notPassed.join("; ")}.` : `Every check passed in this run (${results.length}).`, "");
+      const titles = { three: "three.js (the default)", x3dom: "X3DOM", x_ite: "X_ITE", "soft-body": "John Carlson's soft-body world" };
+      for (const series of ["three", "x3dom", "x_ite", "soft-body"]) {
+        out.push(`## ${titles[series]}`, "", `Pictures in ${series}/.`, "");
+        for (const step of steps[series]) {
+          out.push(`- ${step.file}: ${step.detail} Colour groups ${step.seen.distinct}, largest ${step.seen.dominant}, floor rgb(${step.seen.tone.join(",")})${step.seen.avatar === undefined ? "" : `, avatar ${step.seen.avatar}`}.`);
+        }
+        out.push("");
+      }
+      writeFileSync(join(PROOF, "steps.md"), out.join("\n"));
+    }
   }
-}
-// One statement for each engine and for John Carlson's world: what passed in this run, no more.
-const statements = [
-  ["three.js", /^three\.js/],
-  ["X3DOM", /X3DOM/],
-  ["X_ITE", /X_ITE/],
-  ["John Carlson's world", /soft-body|John Carlson/],
-];
-if (!FAULT_MODE) {
-  console.log("");
-  for (const [who, pattern] of statements) {
-    const mine = results.filter((result) => pattern.test(result.name));
-    const failed = mine.filter((result) => !result.ok);
-    console.log(`${who}: ${mine.length - failed.length} of ${mine.length} checks pass in this run${failed.length ? `; failed: ${failed.map((result) => result.name).join("; ")}` : ""}.`);
+  // One statement for each engine and for John Carlson's world: what passed in this run, no more.
+  const statements = [
+    ["three.js", /^three\.js/],
+    ["X3DOM", /X3DOM/],
+    ["X_ITE", /X_ITE/],
+    ["John Carlson's world", /soft-body|John Carlson/],
+  ];
+  if (!FAULT_MODE) {
+    console.log("");
+    for (const [who, pattern] of statements) {
+      const mine = results.filter((result) => pattern.test(result.name));
+      const failed = mine.filter((result) => !result.ok);
+      console.log(`${who}: ${mine.length - failed.length} of ${mine.length} checks pass in this run${failed.length ? `; failed: ${failed.map((result) => result.name).join("; ")}` : ""}.`);
+    }
   }
+  await browser.close();
+  browser = null;
+  const failed = results.filter((result) => !result.ok);
+  console.log(`\n${results.length - failed.length}/${results.length} ${FAULT_MODE ? "planted faults caught for their named reason" : "checks pass"}`);
+  exitCode = failed.length ? 1 : 0;
+} finally {
+  await browser?.close().catch(() => {});
+  stop();
 }
-await browser.close();
-stop();
-const failed = results.filter((result) => !result.ok);
-console.log(`\n${results.length - failed.length}/${results.length} ${FAULT_MODE ? "planted faults caught for their named reason" : "checks pass"}`);
-process.exit(failed.length ? 1 : 0);
+process.exit(exitCode);

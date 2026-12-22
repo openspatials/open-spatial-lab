@@ -74,7 +74,7 @@ function rendererFixture() {
       body: {
         available: true,
         bytes: 3330948,
-        sha256: "481d25771881e69d1f7ad1f0f817afcf2682ea6af3ed810e52e11fcfb2d5a971",
+        sha256: "0ec0d9f100afcc9b78c02a330c954fbcd7e0af0e891943e13381b306ad196ca7",
       },
     },
   ];

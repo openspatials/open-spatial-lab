@@ -492,6 +492,9 @@ export function createWowScenePresentation({
     const description = sceneDescription(resolved.graph);
     built = drawLayer({ THREE, scene: loaded.state.scene, viewRoot: sceneRenderer.sceneRoot, width, height, source: resolved.source,
       lights: description?.lighting?.lights ?? [], ownsModel: (entity) => {
+        // A world read from its own Spatial URL: every include the Scene did not draw is the inclusion mount's to place
+        // (an included graph, a relayed part, a model or a placeholder), as it was before the viewer drew from the Scene.
+        if (inclusionHost) return true;
         try { return loaded.actors.has(new URL(entity.components.include.uri, baseUrl).href); } catch { return false; }
       }, claims: (entity) => {
         try { return loaded.claimed.has(new URL(entity.components.include.uri, baseUrl).href); } catch { return false; }

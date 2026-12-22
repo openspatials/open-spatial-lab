@@ -236,7 +236,11 @@ function resolveDeclarec(flagPath, projectDir) {
       if (isFile(candidate)) return candidate;
     }
   }
-  fail("declarec compiler not found: pass --declarec <path>, set OSL_DECLAREC, or place declarec on PATH");
+  fail(
+    "declarec compiler not found: pass --declarec <path>, set OSL_DECLAREC, or place declarec on PATH. " +
+      "declarec is tools/declarec.mjs in declarelang v0.7.1 (MIT, github.com/davidtemkin/declarelang) at commit " +
+      "66b451acaee5514426668e9f314f9ef4c2c42987; in that checkout run `npm ci`, then `npx tsc -b`.",
+  );
 }
 
 function runDeclarec(declarecPath, sourceFile, rawDir) {

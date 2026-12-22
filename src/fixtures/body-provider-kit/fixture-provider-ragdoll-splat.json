@@ -1,0 +1,123 @@
+{
+  "schema": "avatar-body-provider/0",
+  "capabilities": {
+    "contract": "avatar-body-provider/0",
+    "providerId": "osl-ragdoll-splat-provider/0",
+    "bodyKind": "ragdoll-splat-body",
+    "sceneRepresentation": "articulated-splat",
+    "structures": {
+      "actionforge": "unavailable",
+      "mixamo": "unavailable",
+      "unreal": "unavailable",
+      "vrm": "supported",
+      "procedural": "limited",
+      "custom-mapped": "supported"
+    },
+    "roleSets": {
+      "vrm-humanoid/1": "supported"
+    },
+    "hidingModes": {
+      "triangle-mask": "unavailable",
+      "alpha-or-splat-cull": "supported",
+      "unhideable-shell": "supported"
+    },
+    "deterministicSeeded": "supported",
+    "rigidSkinPolicy": "supported",
+    "reasons": {
+      "structures.actionforge": "Rag-doll splat rigs map rigid bodies directly to vrm-humanoid/1 or custom-mapped segments.",
+      "structures.mixamo": "Mixamo joint naming is not used by rigid-body splat captures.",
+      "structures.unreal": "Unreal mannequin bone naming is not used by rigid-body splat captures.",
+      "structures.procedural": "Supported only when paired with a synthesized proxy cage matching the splat capture bounds.",
+      "hidingModes.triangle-mask": "Visual body is a 3D Gaussian splat cloud rather than a rendered triangle mesh; use alpha-or-splat-cull."
+    }
+  },
+  "request": {
+    "input": {
+      "avatarId": "splat-acorn-01",
+      "bodyKind": "ragdoll-splat-body",
+      "roleSet": "vrm-humanoid/1",
+      "ragdollSplatSource": {
+        "splatAssetRef": {
+          "uri": "https://pod.example.org/avatars/splat-acorn-01.spz",
+          "digestSRI": "sha384-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+          "mediaType": "application/vnd.openspatial.splat+spz",
+          "bytes": 4820000
+        },
+        "splatFormat": "spz",
+        "ragdollRigRef": {
+          "uri": "https://pod.example.org/avatars/splat-acorn-01.ragdoll.json",
+          "digestSRI": "sha384-HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH",
+          "mediaType": "application/json",
+          "bytes": 9200
+        },
+        "proxyCageRef": {
+          "uri": "https://pod.example.org/avatars/splat-acorn-01.cage.glb",
+          "digestSRI": "sha384-GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+          "mediaType": "model/gltf-binary",
+          "bytes": 62400
+        },
+        "bindingKind": "cage-deformed-gaussians",
+        "totalMass_kg": 71.5
+      }
+    },
+    "settings": {
+      "seed": 90210,
+      "preferredHidingMode": "alpha-or-splat-cull"
+    }
+  },
+  "response": {
+    "status": "ok",
+    "sceneRepresentation": "articulated-splat",
+    "bodyRecord": {
+      "schema": "osl-fitting-body/1",
+      "id": "splat-acorn-01",
+      "roleSet": "vrm-humanoid/1",
+      "structure": "custom-mapped",
+      "height_m": 1.74,
+      "fileRef": {
+        "uri": "https://pod.example.org/avatars/splat-acorn-01.body.json",
+        "digestSRI": "sha384-IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII",
+        "mediaType": "application/json",
+        "bytes": 16800
+      }
+    },
+    "outerMesh": {
+      "outerMeshId": "splat-acorn-01-cage-0",
+      "bodyKind": "ragdoll-splat-body",
+      "fileRef": {
+        "uri": "https://pod.example.org/avatars/splat-acorn-01.outer-mesh.json",
+        "digestSRI": "sha384-JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJ",
+        "mediaType": "application/vnd.openspatial.avatar-outer-mesh+json",
+        "bytes": 54200
+      }
+    },
+    "assets": {
+      "representation": "articulated-splat",
+      "splatAssetRef": {
+        "uri": "https://pod.example.org/avatars/splat-acorn-01.spz",
+        "digestSRI": "sha384-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+        "mediaType": "application/vnd.openspatial.splat+spz",
+        "bytes": 4820000
+      },
+      "splatCount": 84500,
+      "bindingKind": "cage-deformed-gaussians",
+      "ragdollBodiesCount": 15,
+      "ragdollJointsCount": 14,
+      "proxyCageMeshKey": "splat/splat-acorn-01/proxy-cage-0"
+    },
+    "report": {
+      "contract": "avatar-body-provider/0",
+      "providerId": "osl-ragdoll-splat-provider/0",
+      "bodyKind": "ragdoll-splat-body",
+      "sceneRepresentation": "articulated-splat",
+      "seed": 90210,
+      "naturalHeight_m": 1.74,
+      "outputHeight_m": 1.74,
+      "settledToBindPose": true,
+      "maxSettle_deg": 0.0,
+      "maxSettle_m": 0.0,
+      "outputDigestSRI": "sha384-JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJ",
+      "warnings": []
+    }
+  }
+}

@@ -283,10 +283,11 @@ application's `prepareWorld` to the importer; `web/own-x3d-ammo.mjs` stays in
 "Source: X3D. Importer: X3D. Renderer: Three.js.", read from the layers of the
 adapter's attached Scene.
 
-The old paths `x3d/profile.mjs`, `x3d/json-document.mjs`,
-`x3d/scene-runtime.mjs`, `x3d/scene-renderer.mjs`, `x3d/soft-body.mjs` and
-`x3d/rgbe-decoder.mjs` are one-line forwards. `x3d/scene-runtime.mjs` now
-forwards `createLayerRuntime`.
+The old paths `x3d/soft-body.mjs` and `x3d/rgbe-decoder.mjs` are one-line
+forwards. The forwards `x3d/profile.mjs`, `x3d/json-document.mjs`,
+`x3d/scene-runtime.mjs` and `x3d/scene-renderer.mjs` are deleted, because no
+application code called them: the checks import `import/x3d/profile.mjs`,
+`import/x3d/json-document.mjs` and `scene/manager.mjs` directly.
 
 ## The glTF importer and a document route that takes any importer (engine milestone M2)
 

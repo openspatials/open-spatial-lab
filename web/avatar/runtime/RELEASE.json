@@ -54,7 +54,7 @@
     },
     {
       "path": "equipment.mjs",
-      "sha256": "b040798ee9f30f149df9754589436a76837ed287dfaaea0340bd3744b6e66c6c",
+      "sha256": "4dc5b1701483a004898ab6ec52413a0f98f30df7708e4907d6c9fa83bb769981",
       "vendor_source": "web/vendor/avatar-evaluator-v1/mannequin/web/avatar/equipment.mjs",
       "vendor_sha256": "b60a6e338455614a64fe341daba6caf5c21e7141f2b4a28c932b79af5216ae03",
       "change": "item placement moved to runtime/scene-core/public/process/items/placement.mjs and re-exported; face and back slots (Equipment.face, Equipment.back, wearing, resolveItem, faceFit, SLOTS, slotOf); loading, overlays and the Equipment class stay here"

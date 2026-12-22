@@ -1,0 +1,143 @@
+{
+  "schema": "animation-solver-pipeline/1",
+  "pipelineId": "bad-pipeline-authority-conflict",
+  "moverKind": "humanoid",
+  "roleSet": "vrm-humanoid/1",
+  "frameStep": 6,
+  "stages": [
+    {
+      "stageIndex": 0,
+      "stage": "restore",
+      "orderInStage": 0,
+      "solverId": "core.restore-baseline",
+      "moduleContract": "animation-solver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "none",
+        "roles": {}
+      },
+      "capabilities": {
+        "contract": "animation-solver/1",
+        "id": "core.restore-baseline",
+        "stage": "restore",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "baselineRestore": { "status": "supported" }
+        }
+      }
+    },
+    {
+      "stageIndex": 1,
+      "stage": "base-motion",
+      "orderInStage": 0,
+      "solverId": "driver.humanoid-clips",
+      "moduleContract": "mover-driver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "none",
+        "roles": {
+          "hips": { "mode": "slerp-blend", "weight": 1.0 }
+        }
+      },
+      "capabilities": {
+        "contract": "mover-driver/1",
+        "id": "driver.humanoid-clips",
+        "stage": "base-motion",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "locomotionClipBlend": { "status": "supported" }
+        }
+      }
+    },
+    {
+      "stageIndex": 2,
+      "stage": "kinematic-ik",
+      "orderInStage": 10,
+      "solverId": "ik.reach-hands",
+      "moduleContract": "animation-solver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "none",
+        "roles": {
+          "leftUpperArm": { "mode": "exclusive", "weight": 1.0 },
+          "leftLowerArm": { "mode": "exclusive", "weight": 1.0 }
+        }
+      },
+      "capabilities": {
+        "contract": "animation-solver/1",
+        "id": "ik.reach-hands",
+        "stage": "kinematic-ik",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "twoBoneArmIk": { "status": "supported" }
+        }
+      }
+    },
+    {
+      "stageIndex": 2,
+      "stage": "kinematic-ik",
+      "orderInStage": 20,
+      "solverId": "ik.rogue-arm-override",
+      "moduleContract": "animation-solver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "none",
+        "roles": {
+          "leftUpperArm": { "mode": "exclusive", "weight": 1.0 },
+          "leftLowerArm": { "mode": "exclusive", "weight": 1.0 },
+          "leftTentacleTip": { "mode": "exclusive", "weight": 1.0 }
+        }
+      },
+      "capabilities": {
+        "contract": "animation-solver/1",
+        "id": "ik.rogue-arm-override",
+        "stage": "kinematic-ik",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "rogueArm": { "status": "supported" }
+        }
+      }
+    },
+    {
+      "stageIndex": 5,
+      "stage": "pose-output",
+      "orderInStage": 0,
+      "solverId": "core.pose-assembler",
+      "moduleContract": "animation-solver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "none",
+        "roles": {}
+      },
+      "capabilities": {
+        "contract": "animation-solver/1",
+        "id": "core.pose-assembler",
+        "stage": "pose-output",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "completedPoseV1": { "status": "supported" }
+        }
+      }
+    }
+  ]
+}

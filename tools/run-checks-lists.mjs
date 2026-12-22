@@ -172,7 +172,10 @@ export const STEPS = [
   { file: "src/extension-host-panel-browser-check.mjs", groups: ["browser"], browser: true, ports: one("OSL_EXTENSION_HOST_PANEL_BROWSER_PORT"), timeoutS: 900, faultsFlag: WITH_FAULTS.has("src/extension-host-panel-browser-check.mjs") },
   { file: "src/wow-extension-mount-browser-check.mjs", groups: ["browser"], browser: true, ports: one("OSL_UE_MOUNT_BROWSER_PORT"), timeoutS: 2700, faultsFlag: WITH_FAULTS.has("src/wow-extension-mount-browser-check.mjs") },
   { file: "src/wow-extension-page-browser-check.mjs", groups: ["browser"], browser: true, ports: one("OSL_UE_PAGE_BROWSER_PORT"), timeoutS: 1200, faultsFlag: WITH_FAULTS.has("src/wow-extension-page-browser-check.mjs") },
-  { file: "src/wow-extension-declare-browser-check.mjs", groups: ["browser"], browser: true, ports: one("OSL_UE_DECLARE_BROWSER_PORT"), timeoutS: 1200, faultsFlag: WITH_FAULTS.has("src/wow-extension-declare-browser-check.mjs") },
+  // The Declare browser check in two steps: its 34 checks (about 2 minutes), then the same checks with their 52 planted
+  // faults, two copies at a time on their own ports (each copy runs the whole check, about 2 minutes).
+  { file: "src/wow-extension-declare-browser-check.mjs", args: ["--checks-only"], groups: ["browser"], browser: true, ports: one("OSL_UE_DECLARE_BROWSER_PORT"), timeoutS: 1200 },
+  { file: "src/wow-extension-declare-browser-check.mjs", groups: ["browser"], browser: true, ports: (p) => ({ OSL_UE_DECLARE_BROWSER_PORT: p(0), OSL_PLANTED_PORTS: `${p(1)},${p(2)}` }), timeoutS: 5400, faultsFlag: WITH_FAULTS.has("src/wow-extension-declare-browser-check.mjs") },
   { file: "src/wow-extension-rubber-canvas-browser-check.mjs", groups: ["browser"], browser: true, ports: one("OSL_UE_RC_BROWSER_PORT"), timeoutS: 600, faultsFlag: WITH_FAULTS.has("src/wow-extension-rubber-canvas-browser-check.mjs") },
   { file: "src/ue-declare-kit-check.mjs", groups: ["browser"], browser: true, ports: one("OSL_UE_DECLARE_KIT_PORT"), timeoutS: 600, faultsFlag: WITH_FAULTS.has("src/ue-declare-kit-check.mjs") },
   { file: "src/wow-extension-dw12-widgets-browser-check.mjs", groups: ["browser"], browser: true, ports: one("OSL_UE_DW12_BROWSER_PORT"), timeoutS: 600, faultsFlag: WITH_FAULTS.has("src/wow-extension-dw12-widgets-browser-check.mjs") },

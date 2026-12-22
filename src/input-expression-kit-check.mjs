@@ -9,11 +9,12 @@
 // 0 world rebuilds and 1x GPU disposal, published fixture parity, and source isolation.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nodeChecks } from "../tools/behavior/node-checks.mjs";
+import { kitFixtureDir } from "../tools/engine-fixture-copies.mjs";
 
 register("../tools/renderer/node-fixture-loader.mjs", import.meta.url);
 const THREE = await import("three");
@@ -53,20 +54,10 @@ const {
   createRagdollSplatBodyProvider,
 } = await import("../runtime/scene-core/public/process/bodies/index.mjs");
 
-function locateInputExpressionDocsDir() {
-  const candidates = [
-    process.env.OSL_INPUT_EXPR_DOCS_DIR,
-    resolve(CODE, "docs", "engine", "input-and-expressions"),
-    resolve(CODE, "..", "..", "..", "docs", "engine", "input-and-expressions"),
-  ].filter(Boolean);
-  const nm = join(CODE, "node_modules");
-  if (existsSync(nm)) {
-    candidates.push(resolve(realpathSync(nm), "..", "..", "..", "..", "docs", "engine", "input-and-expressions"));
-  }
-  return candidates.find((dir) => existsSync(join(dir, "input-intent-1.schema.json"))) ?? null;
-}
-
-const DOCS_DIR = locateInputExpressionDocsDir();
+// The published input-intent/1 and avatar-expression/1 fixtures: this repository's copy in
+// src/fixtures/input-expression-kit/, checked against docs/engine/input-and-expressions/ when that is reachable
+// (tools/engine-fixture-copies.mjs).
+const DOCS_DIR = kitFixtureDir(CODE, "input-expression-kit");
 
 const IDENTITY_TRANSFORM = Object.freeze({
   translation: [0, 0, 0],

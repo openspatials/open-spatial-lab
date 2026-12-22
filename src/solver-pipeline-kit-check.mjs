@@ -6,12 +6,13 @@
 // and strict renderer neutrality + Stage 4 secondary-deformation geometryUpdates under animation/solvers/.
 
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { nodeChecks } from '../tools/behavior/node-checks.mjs';
+import { kitFixtureDir } from '../tools/engine-fixture-copies.mjs';
 import { composeTRS, decomposeTRS } from '../runtime/scene-core/public/core/math.mjs';
 import { segSegClosest } from '../runtime/scene-core/public/animation/drivers/humanoid/vendor/avatar-ik.mjs';
 import {
@@ -50,20 +51,10 @@ import { readEvaluatedAvatarPose } from '../web/evaluated-avatar-pose.mjs';
 const CODE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SOLVERS_DIR = join(CODE, 'runtime', 'scene-core', 'public', 'animation', 'solvers');
 
-function locateAvatarMethodsDir() {
-  const candidates = [
-    process.env.OSL_AVATAR_METHODS_DIR,
-    resolve(CODE, 'docs', 'engine', 'avatar-methods'),
-    resolve(CODE, '..', '..', '..', 'docs', 'engine', 'avatar-methods'),
-  ].filter(Boolean);
-  const nm = join(CODE, 'node_modules');
-  if (existsSync(nm)) {
-    candidates.push(resolve(realpathSync(nm), '..', '..', '..', '..', 'docs', 'engine', 'avatar-methods'));
-  }
-  return candidates.find((dir) => existsSync(join(dir, 'mover-solvers-1.schema.json'))) ?? null;
-}
-
-const AVATAR_METHODS_DIR = locateAvatarMethodsDir();
+// The published mover-solvers/1 fixtures: this repository's copy in src/fixtures/solver-pipeline-kit/, checked
+// against docs/engine/avatar-methods/ when that is reachable (tools/engine-fixture-copies.mjs). It is always
+// found, so the fixture parts of the checks below always run.
+const AVATAR_METHODS_DIR = kitFixtureDir(CODE, 'solver-pipeline-kit');
 
 // Node stub for WebP avatar textures during headless rig evaluation.
 const blankTexture = () => {

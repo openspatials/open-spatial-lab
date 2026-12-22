@@ -1,0 +1,1281 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "animation-solver-pipeline/1",
+  "title": "Composable Animation & Physics Solver Pipeline v1 (mover-driver/1, animation-solver-pipeline/1, animation-solver/1)",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/pipelineDocument"
+    },
+    {
+      "$ref": "#/$defs/stepExchangeDocument"
+    }
+  ],
+  "$defs": {
+    "vec3": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "quat": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "mat4": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 16,
+      "maxItems": 16
+    },
+    "unitInterval": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "vrmHumanoidRole": {
+      "enum": [
+        "root",
+        "hips",
+        "spine",
+        "chest",
+        "upperChest",
+        "neck",
+        "head",
+        "headTip",
+        "leftShoulder",
+        "leftUpperArm",
+        "leftLowerArm",
+        "leftHand",
+        "leftThumbMetacarpal",
+        "leftThumbProximal",
+        "leftThumbDistal",
+        "leftThumbTip",
+        "leftIndexProximal",
+        "leftIndexIntermediate",
+        "leftIndexDistal",
+        "leftIndexTip",
+        "leftMiddleProximal",
+        "leftMiddleIntermediate",
+        "leftMiddleDistal",
+        "leftMiddleTip",
+        "leftRingProximal",
+        "leftRingIntermediate",
+        "leftRingDistal",
+        "leftRingTip",
+        "leftLittleProximal",
+        "leftLittleIntermediate",
+        "leftLittleDistal",
+        "leftLittleTip",
+        "rightShoulder",
+        "rightUpperArm",
+        "rightLowerArm",
+        "rightHand",
+        "rightThumbMetacarpal",
+        "rightThumbProximal",
+        "rightThumbDistal",
+        "rightThumbTip",
+        "rightIndexProximal",
+        "rightIndexIntermediate",
+        "rightIndexDistal",
+        "rightIndexTip",
+        "rightMiddleProximal",
+        "rightMiddleIntermediate",
+        "rightMiddleDistal",
+        "rightMiddleTip",
+        "rightRingProximal",
+        "rightRingIntermediate",
+        "rightRingDistal",
+        "rightRingTip",
+        "rightLittleProximal",
+        "rightLittleIntermediate",
+        "rightLittleDistal",
+        "rightLittleTip",
+        "leftUpperLeg",
+        "leftLowerLeg",
+        "leftFoot",
+        "leftToes",
+        "leftToeTip",
+        "rightUpperLeg",
+        "rightLowerLeg",
+        "rightFoot",
+        "rightToes",
+        "rightToeTip"
+      ]
+    },
+    "stageName": {
+      "enum": [
+        "restore",
+        "base-motion",
+        "kinematic-ik",
+        "physics-ragdoll",
+        "secondary-deformation",
+        "pose-output"
+      ]
+    },
+    "bodyKind": {
+      "enum": [
+        "glb-body",
+        "procedural-body",
+        "ragdoll-splat-body"
+      ]
+    },
+    "hidingMode": {
+      "enum": [
+        "triangle-mask",
+        "alpha-or-splat-cull",
+        "unhideable-shell"
+      ]
+    },
+    "noEngineObjectGuard": {
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "isObject3D"
+            ]
+          },
+          {
+            "required": [
+              "isBone"
+            ]
+          },
+          {
+            "required": [
+              "isSkinnedMesh"
+            ]
+          },
+          {
+            "required": [
+              "matrixWorld"
+            ]
+          }
+        ]
+      }
+    },
+    "capabilityStatus": {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "supported",
+            "limited",
+            "unavailable",
+            "untested"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "limited",
+              "unavailable",
+              "untested"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "status",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "solverCapabilities": {
+      "type": "object",
+      "required": [
+        "contract",
+        "id",
+        "stage",
+        "roleSets",
+        "supportedBodyKinds",
+        "deterministic",
+        "zeroRendererHandles",
+        "features"
+      ],
+      "properties": {
+        "contract": {
+          "enum": [
+            "animation-solver/1",
+            "mover-driver/1",
+            "clothing-solver/0"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stage": {
+          "$ref": "#/$defs/stageName"
+        },
+        "roleSets": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "supportedBodyKinds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/bodyKind"
+          }
+        },
+        "deterministic": {
+          "const": true
+        },
+        "zeroRendererHandles": {
+          "const": true
+        },
+        "features": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/capabilityStatus"
+          }
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "gaits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "speedRange_mps": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "roleAuthorityClaim": {
+      "type": "object",
+      "required": [
+        "mode",
+        "weight"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "exclusive",
+            "slerp-blend",
+            "pd-motor",
+            "additive",
+            "yield-if-claimed",
+            "read-only"
+          ]
+        },
+        "weight": {
+          "$ref": "#/$defs/unitInterval"
+        },
+        "ownerSolverId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "jointAuthorityMask": {
+      "type": "object",
+      "required": [
+        "roleSet",
+        "rootAuthority",
+        "roles"
+      ],
+      "properties": {
+        "roleSet": {
+          "const": "vrm-humanoid/1"
+        },
+        "rootAuthority": {
+          "enum": [
+            "none",
+            "vertical-dip-only",
+            "ragdoll-3d"
+          ]
+        },
+        "defaultMode": {
+          "enum": [
+            "pass-through",
+            "exclusive",
+            "slerp-blend",
+            "pd-motor"
+          ]
+        },
+        "roles": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/vrmHumanoidRole"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/roleAuthorityClaim"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "solverStageDescriptor": {
+      "type": "object",
+      "required": [
+        "stageIndex",
+        "stage",
+        "orderInStage",
+        "solverId",
+        "moduleContract",
+        "enabled",
+        "authorityClaim",
+        "capabilities"
+      ],
+      "properties": {
+        "stageIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "stage": {
+          "$ref": "#/$defs/stageName"
+        },
+        "orderInStage": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "solverId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "moduleContract": {
+          "enum": [
+            "animation-solver/1",
+            "mover-driver/1",
+            "clothing-solver/0"
+          ]
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "authorityClaim": {
+          "$ref": "#/$defs/jointAuthorityMask"
+        },
+        "capabilities": {
+          "$ref": "#/$defs/solverCapabilities"
+        },
+        "options": {
+          "allOf": [
+            {
+              "type": "object"
+            },
+            {
+              "$ref": "#/$defs/noEngineObjectGuard"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "colliderProxyRef": {
+      "type": "object",
+      "required": [
+        "id",
+        "role",
+        "frame",
+        "shape"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "$ref": "#/$defs/vrmHumanoidRole"
+        },
+        "frame": {
+          "const": "role-rest-aligned"
+        },
+        "shape": {
+          "enum": [
+            "capsule",
+            "sphere",
+            "obb",
+            "sdf-grid"
+          ]
+        },
+        "a_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "b_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "radius_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "center_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "min_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "max_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "margin_m": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "outerMeshView": {
+      "type": "object",
+      "required": [
+        "schemaRef",
+        "outerMeshId",
+        "bodyKind",
+        "hidingMode",
+        "colliderProxies"
+      ],
+      "properties": {
+        "schemaRef": {
+          "const": "avatar-outer-mesh/0"
+        },
+        "outerMeshId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bodyKind": {
+          "$ref": "#/$defs/bodyKind"
+        },
+        "hidingMode": {
+          "$ref": "#/$defs/hidingMode"
+        },
+        "colliderProxies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/colliderProxyRef"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "worldCollider": {
+      "type": "object",
+      "required": [
+        "id",
+        "frame",
+        "shape"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "frame": {
+          "enum": [
+            "world",
+            "avatar-holder"
+          ]
+        },
+        "shape": {
+          "enum": [
+            "plane",
+            "sphere",
+            "capsule",
+            "obb"
+          ]
+        },
+        "normal": {
+          "$ref": "#/$defs/vec3"
+        },
+        "offset_m": {
+          "type": "number"
+        },
+        "center_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "halfExtents_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "rotation": {
+          "$ref": "#/$defs/quat"
+        },
+        "radius_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "a_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "b_m": {
+          "$ref": "#/$defs/vec3"
+        }
+      },
+      "additionalProperties": false
+    },
+    "itemContactEntry": {
+      "type": "object",
+      "required": [
+        "itemId",
+        "mode",
+        "anchorRole",
+        "weight",
+        "contacts"
+      ],
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "enum": [
+            "held",
+            "carried"
+          ]
+        },
+        "anchorRole": {
+          "$ref": "#/$defs/vrmHumanoidRole"
+        },
+        "weight": {
+          "$ref": "#/$defs/unitInterval"
+        },
+        "contacts": {
+          "type": "object",
+          "properties": {
+            "l": {
+              "type": "object",
+              "required": [
+                "point_m",
+                "gripAxis",
+                "forwardAxis"
+              ],
+              "properties": {
+                "point_m": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "gripAxis": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "forwardAxis": {
+                  "$ref": "#/$defs/vec3"
+                }
+              },
+              "additionalProperties": false
+            },
+            "r": {
+              "type": "object",
+              "required": [
+                "point_m",
+                "gripAxis",
+                "forwardAxis"
+              ],
+              "properties": {
+                "point_m": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "gripAxis": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "forwardAxis": {
+                  "$ref": "#/$defs/vec3"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "solverStepInput": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/noEngineObjectGuard"
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "frameIndex",
+            "dt_s",
+            "moverState",
+            "gaitState",
+            "groundQuery",
+            "worldColliders",
+            "outerMesh",
+            "itemContacts",
+            "authorityMask",
+            "inputPose"
+          ],
+          "properties": {
+            "schema": {
+              "const": "animation-solver-step-input/1"
+            },
+            "frameIndex": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "dt_s": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 0.25
+            },
+            "moverState": {
+              "type": "object",
+              "required": [
+                "position_m",
+                "yaw_rad",
+                "speed_mps",
+                "vy_mps",
+                "turnRate_radps",
+                "grounded",
+                "phase",
+                "phaseTime_s",
+                "timeToContact_s",
+                "floorY_m"
+              ],
+              "properties": {
+                "position_m": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "yaw_rad": {
+                  "type": "number"
+                },
+                "speed_mps": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "vy_mps": {
+                  "type": "number"
+                },
+                "turnRate_radps": {
+                  "type": "number"
+                },
+                "grounded": {
+                  "type": "boolean"
+                },
+                "phase": {
+                  "enum": [
+                    "none",
+                    "crouch",
+                    "push",
+                    "air",
+                    "land"
+                  ]
+                },
+                "phaseTime_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "timeToContact_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "floorY_m": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            },
+            "gaitState": {
+              "type": "object",
+              "required": [
+                "slot",
+                "rate",
+                "strideSpeed_mps",
+                "supportWeight"
+              ],
+              "properties": {
+                "slot": {
+                  "enum": [
+                    "idle",
+                    "walk",
+                    "jog",
+                    "run",
+                    "jump",
+                    "none"
+                  ]
+                },
+                "rate": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "strideSpeed_mps": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "supportWeight": {
+                  "$ref": "#/$defs/unitInterval"
+                },
+                "toeFloorHeight_m": {
+                  "type": "object",
+                  "required": [
+                    "l",
+                    "r"
+                  ],
+                  "properties": {
+                    "l": {
+                      "type": "number"
+                    },
+                    "r": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "groundQuery": {
+              "type": "object",
+              "required": [
+                "rootFloorY_m",
+                "leftFootFloorY_m",
+                "rightFootFloorY_m",
+                "normal"
+              ],
+              "properties": {
+                "rootFloorY_m": {
+                  "type": "number"
+                },
+                "leftFootFloorY_m": {
+                  "type": "number"
+                },
+                "rightFootFloorY_m": {
+                  "type": "number"
+                },
+                "normal": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "friction": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
+            },
+            "worldColliders": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/worldCollider"
+              }
+            },
+            "outerMesh": {
+              "$ref": "#/$defs/outerMeshView"
+            },
+            "itemContacts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/itemContactEntry"
+              }
+            },
+            "ragdollBlendTargets": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/vrmHumanoidRole"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/unitInterval"
+              }
+            },
+            "externalImpulses": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "role",
+                  "impulse_Ns",
+                  "pointOffset_m"
+                ],
+                "properties": {
+                  "role": {
+                    "$ref": "#/$defs/vrmHumanoidRole"
+                  },
+                  "impulse_Ns": {
+                    "$ref": "#/$defs/vec3"
+                  },
+                  "pointOffset_m": {
+                    "$ref": "#/$defs/vec3"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "authorityMask": {
+              "$ref": "#/$defs/jointAuthorityMask"
+            },
+            "inputPose": {
+              "type": "object",
+              "required": [
+                "rootMatrix",
+                "jointLocalRotations"
+              ],
+              "properties": {
+                "rootMatrix": {
+                  "$ref": "#/$defs/mat4"
+                },
+                "jointLocalRotations": {
+                  "type": "object",
+                  "propertyNames": {
+                    "$ref": "#/$defs/vrmHumanoidRole"
+                  },
+                  "additionalProperties": {
+                    "$ref": "#/$defs/quat"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "proxyTransformOutput": {
+      "type": "object",
+      "required": [
+        "role",
+        "position_m",
+        "rotation",
+        "scale",
+        "localOrHolderMatrix"
+      ],
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/vrmHumanoidRole"
+        },
+        "position_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "rotation": {
+          "$ref": "#/$defs/quat"
+        },
+        "scale": {
+          "$ref": "#/$defs/vec3"
+        },
+        "localOrHolderMatrix": {
+          "$ref": "#/$defs/mat4"
+        }
+      },
+      "additionalProperties": false
+    },
+    "solverStepOutput": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/noEngineObjectGuard"
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "solverId",
+            "stage",
+            "refused",
+            "authorityMask",
+            "jointLocalRotations",
+            "rootDelta",
+            "report"
+          ],
+          "properties": {
+            "schema": {
+              "const": "animation-solver-step-output/1"
+            },
+            "solverId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "stage": {
+              "$ref": "#/$defs/stageName"
+            },
+            "refused": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "authorityMask": {
+              "$ref": "#/$defs/jointAuthorityMask"
+            },
+            "jointLocalRotations": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/vrmHumanoidRole"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/quat"
+              }
+            },
+            "jointLocalMatrices": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/mat4"
+              }
+            },
+            "rootDelta": {
+              "type": "object",
+              "required": [
+                "mode",
+                "deltaTranslation_m",
+                "deltaRotation"
+              ],
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "none",
+                    "vertical-dip-only",
+                    "ragdoll-3d"
+                  ]
+                },
+                "deltaTranslation_m": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "deltaRotation": {
+                  "$ref": "#/$defs/quat"
+                }
+              },
+              "additionalProperties": false
+            },
+            "proxyTransforms": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/proxyTransformOutput"
+              }
+            },
+            "geometryUpdates": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "geometryKey",
+                  "attribute",
+                  "values"
+                ],
+                "properties": {
+                  "geometryKey": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "attribute": {
+                    "enum": [
+                      "POSITION",
+                      "NORMAL",
+                      "MORPH_WEIGHTS"
+                    ]
+                  },
+                  "values": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "poseSnapshot": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "snapshotId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "capturedAt_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "jointLocalRotations": {
+                  "type": "object",
+                  "propertyNames": {
+                    "$ref": "#/$defs/vrmHumanoidRole"
+                  },
+                  "additionalProperties": {
+                    "$ref": "#/$defs/quat"
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "report": {
+              "type": "object",
+              "required": [
+                "solverId",
+                "stage",
+                "changedRoles"
+              ],
+              "properties": {
+                "solverId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "stage": {
+                  "$ref": "#/$defs/stageName"
+                },
+                "changedRoles": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "$ref": "#/$defs/vrmHumanoidRole"
+                  }
+                },
+                "shortfall_m": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "push_m": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "residual_m": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "dip_m": {
+                  "type": "number"
+                },
+                "maxPenetration_m": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "activeRagdollBlend": {
+                  "type": "object",
+                  "propertyNames": {
+                    "$ref": "#/$defs/vrmHumanoidRole"
+                  },
+                  "additionalProperties": {
+                    "$ref": "#/$defs/unitInterval"
+                  }
+                },
+                "substeps": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "completedPoseV1": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/noEngineObjectGuard"
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "rootMatrix",
+            "rootFrame",
+            "frame",
+            "jointFrame",
+            "units",
+            "matrixOrder",
+            "jointIds",
+            "parentJointIds",
+            "jointLocalMatrices",
+            "attachments"
+          ],
+          "properties": {
+            "schema": {
+              "const": "completed-pose/1"
+            },
+            "rootMatrix": {
+              "$ref": "#/$defs/mat4"
+            },
+            "rootFrame": {
+              "const": "world"
+            },
+            "frame": {
+              "const": "avatar-holder"
+            },
+            "jointFrame": {
+              "const": "nearest-mapped-parent-or-holder"
+            },
+            "units": {
+              "const": "metres"
+            },
+            "matrixOrder": {
+              "const": "column-major"
+            },
+            "jointIds": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "parentJointIds": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "jointLocalMatrices": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/mat4"
+              }
+            },
+            "attachments": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "proxyTransforms": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/proxyTransformOutput"
+              }
+            },
+            "authoritySummary": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/vrmHumanoidRole"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "pipelineDocument": {
+      "type": "object",
+      "required": [
+        "schema",
+        "pipelineId",
+        "moverKind",
+        "roleSet",
+        "frameStep",
+        "stages"
+      ],
+      "properties": {
+        "schema": {
+          "const": "animation-solver-pipeline/1"
+        },
+        "pipelineId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "moverKind": {
+          "enum": [
+            "humanoid",
+            "four-legged",
+            "vehicle"
+          ]
+        },
+        "roleSet": {
+          "const": "vrm-humanoid/1"
+        },
+        "frameStep": {
+          "const": 6
+        },
+        "externalContracts": {
+          "type": "object",
+          "properties": {
+            "bodyProvider": {
+              "const": "avatar-body-provider/0"
+            },
+            "outerMesh": {
+              "const": "avatar-outer-mesh/0"
+            },
+            "clothingSolver": {
+              "const": "clothing-solver/0"
+            }
+          },
+          "additionalProperties": false
+        },
+        "stages": {
+          "type": "array",
+          "minItems": 4,
+          "items": {
+            "$ref": "#/$defs/solverStageDescriptor"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "stepExchangeDocument": {
+      "type": "object",
+      "required": [
+        "schema",
+        "pipelineSchemaRef",
+        "stepInput",
+        "stepOutput",
+        "completedPose"
+      ],
+      "properties": {
+        "schema": {
+          "const": "animation-solver-step-exchange/1"
+        },
+        "pipelineSchemaRef": {
+          "const": "animation-solver-pipeline/1"
+        },
+        "stepInput": {
+          "$ref": "#/$defs/solverStepInput"
+        },
+        "stepOutput": {
+          "$ref": "#/$defs/solverStepOutput"
+        },
+        "completedPose": {
+          "$ref": "#/$defs/completedPoseV1"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

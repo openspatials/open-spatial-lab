@@ -17,8 +17,9 @@ const TOKEN = 'fixture-observer-token-7f3a';
 const ALLOWED = 'http://allowed.example';
 
 async function authChecks(ports) {
-  const noTokenCheck = { serverEdits: { server: [['            if (EVENT_AUTH)\n            {\n                const timer', '            if (false)\n            {\n                const timer']] } };
-  const noOriginCheck = { serverEdits: { server: [["        if (wsPath === '/events' && !originAllowed(req.headers.origin))", "        if (false && wsPath === '/events' && !originAllowed(req.headers.origin))"]] } };
+  // The /presence stream has its own copy of the token wait; this fault turns off the /events one only.
+  const noTokenCheck = { serverEdits: { server: [['            startStream = begin;\n            if (EVENT_AUTH)\n            {\n                const timer', '            startStream = begin;\n            if (false)\n            {\n                const timer']] } };
+  const noOriginCheck = { serverEdits: { server: [["        if ((wsPath === '/events' || wsPath === '/presence') && !originAllowed(req.headers.origin))", "        if (false && (wsPath === '/events' || wsPath === '/presence') && !originAllowed(req.headers.origin))"]] } };
   const tokenInUrl = { observeEdits: [['    if (state.revision !== null) url += (url.includes("?") ? "&" : "?") + "since=" + state.revision;', '    if (state.revision !== null) url += (url.includes("?") ? "&" : "?") + "since=" + state.revision;\n    if (opts.token) url += (url.includes("?") ? "&" : "?") + "access_token=" + encodeURIComponent(opts.token);']] };
   await run('O11', 'B requires a token and allows one origin: a stream with no token, or a wrong one, is closed within 5 s; a stream from another origin is refused; an observer that sends the token as its first message follows B, and no URL it requests carries the token', async (impl) => {
     const B = await w.world('b', ports.next(), { base: '/w/b', edits: impl.serverEdits, config: { event_auth: { tokens: [TOKEN] }, cors_allowed_origins: [ALLOWED] } });

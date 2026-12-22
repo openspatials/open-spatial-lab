@@ -1,0 +1,93 @@
+{
+  "schema": "scene/0",
+  "avatarContract": "scene-avatar/1",
+  "revision": 2,
+  "layers": [
+    {
+      "name": "visitors",
+      "kind": "content",
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "source": {
+        "format": "application"
+      },
+      "entities": [
+        {
+          "id": "visitor:bad-splat-binding",
+          "parent": null,
+          "transform": {
+            "translation": [0, 0, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "splat": {
+              "representation": "articulated-splat",
+              "bodyKind": "ragdoll-splat-body",
+              "outerMeshSchemaRef": "avatar-outer-mesh/0",
+              "asset": "splat-broken",
+              "skeletonOrProxy": {
+                "kind": "proxy-set",
+                "proxyIds": ["proxy-hips", "proxy-ghost-wing"]
+              },
+              "pose": {
+                "schema": "completed-pose/1",
+                "rootMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+                "rootFrame": "world",
+                "frame": "avatar-holder",
+                "jointFrame": "nearest-mapped-parent-or-holder",
+                "units": "metres",
+                "matrixOrder": "column-major",
+                "jointIds": ["hips"],
+                "parentJointIds": [null],
+                "jointLocalMatrices": [[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.94, 0, 1]],
+                "attachments": [],
+                "proxyTransforms": {
+                  "proxy-hips": {
+                    "role": "hips",
+                    "position_m": [0, 0.94, 0],
+                    "rotation": [0, 0, 0, 1],
+                    "scale": [1, 1, 1],
+                    "localOrHolderMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.94, 0, 1]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "assets": {
+        "splats": {
+          "splat-broken": {
+            "type": "splat",
+            "kernel": "ellipse",
+            "colorSpace": "lin_rec709_display",
+            "scaleSpace": "linear",
+            "count": 2,
+            "attributes": {
+              "POSITION": [0, 0.94, 0, 0.5, 1.5, 0],
+              "ROTATION": [0, 0, 0, 1, 0, 0, 0, 1],
+              "SCALE": [0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
+              "OPACITY": [0.95, 0.95],
+              "SH_0": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+            },
+            "binding": {
+              "mode": "rigid-proxies",
+              "roleSet": "vrm-humanoid/1",
+              "proxyIds": ["proxy-hips"],
+              "proxyRoles": {
+                "proxy-hips": "hips",
+                "proxy-ghost-wing": "nonexistentWingRole"
+              },
+              "PROXY_INDEX": [0, 4]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

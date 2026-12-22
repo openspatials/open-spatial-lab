@@ -60,6 +60,10 @@
 // Geospatial & World Model Layers offline uri-resolver/1, float64 earth-crs/1 and read-only world-model-layer/1 (59-61);
 // Multi-Visitor Live Presence ENGINE/net/ purity, BroadcastChannel local-preview quarantine, visitors-only writes and
 // zero presence/pose export to extensions (62-65).
+// Two earlier milestones get their rules here: the glasses fit (rule 70: faceFit scales the arms by the item
+// file's face.arm.inner_half_m and solves them against the face's own mesh only, with no every-mesh first pass) and WebP
+// textures (rule 71: no importer decodes an image, and each scene view decodes an image from its own mimeType, so a WebP
+// image the glTF importer kept as bytes reaches the decoder as image/webp).
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -141,7 +145,7 @@ const IMPORTERS = ["import/x3d", "import/gltf"];
 // The Web of Worlds importer: rule 5 only, since its declaration checks keep a message that names the fabric backends.
 const WOW_IMPORTER = "import/wow";
 const INCLUDES = "scene/includes.mjs";
-const RENDERER = { dirs: ["render", "render-adapter"], files: ["x3d/own-x3d-render-adapter.mjs", "x3d/scene-renderer.mjs"] };
+const RENDERER = { dirs: ["render", "render-adapter"], files: ["x3d/own-x3d-render-adapter.mjs"] };
 const rendererFiles = () => [...RENDERER.dirs.flatMap(filesIn), ...RENDERER.files.filter((f) => existsSync(join(ENGINE, f)))];
 const READER_FORWARDS = /^x3d\/(json-document|profile|scene-runtime)\.mjs$/;
 const DOCUMENT_METHODS = /loadDocument|cancelDocument|stepDocument|activateAnchor|pickRay|documentState|isX3dDocument|parseX3dDocument/;
@@ -172,6 +176,8 @@ const CLIPS = "process/clips";
 // files (fitting/holds.mjs and mannequin/web/avatar/equipment.mjs); it is allowed by name only, as in rule 11.
 const ITEMS = "process/items";
 const ITEM_FILES = ["process/items/holds.mjs", "process/items/placement.mjs"];
+const FACE_FIT_FILE = "process/items/placement.mjs";
+const IMAGE_DECODING_VIEWS = ["render/three/scene-view.mjs", "render/filament/scene-view.mjs"];
 const ITEM_NAMES = ["fitHold", "fitWorn", "fitFace", "fitBack", "fitChest", "heldPlacement", "itemRecord"];
 const ITEM_FROZEN = ["web/vendor/avatar-evaluator-v1/fitting/holds.mjs", "web/vendor/avatar-evaluator-v1/mannequin/web/avatar/equipment.mjs"];
 // A definition: a function declaration, or a const/let/var bound to that one name (not a destructured forward or re-export).
@@ -1075,6 +1081,30 @@ const RULES = {
             .filter(({ line }) => /\bcreateObjectURL\s*\(|\bBlob\s*\(/.test(line))
             .map(({ n, line }) => `${EXT_WORLD_PANEL}:${n}: ${line.trim().slice(0, 100)}`);
     },
+    "70 the glasses fit takes the arm width from the item file and solves the arms against the face's own mesh only: process/items/placement.mjs's faceFit scales by face.arm.inner_half_m and calls solve only on the own mesh's triangles": (read) => {
+        const text = read(FACE_FIT_FILE), start = text.indexOf("export function faceFit(");
+        if (start < 0) return [`${FACE_FIT_FILE}: no faceFit`];
+        const end = text.indexOf("\n}\n", start);
+        const body = lines(text.slice(start, end < 0 ? undefined : end)).filter(({ line }) => !line.trim().startsWith("//"));
+        const at = (n) => `${FACE_FIT_FILE}:${lines(text.slice(0, start)).length + n - 1}`;
+        const crossings = [];
+        if (!body.some(({ line }) => /\/\s*face\.arm\.inner_half_m\b/.test(line))) crossings.push(`${FACE_FIT_FILE}: faceFit does not divide by the item file's face.arm.inner_half_m`);
+        for (const { n, line } of body) {
+            for (const call of line.matchAll(/\bsolve\s*\(([^;]*)/g)) if (!/\bown\b/.test(call[1])) crossings.push(`${at(n)}: solve on triangles that are not the own mesh's: ${line.trim().slice(0, 100)}`);
+            if (/max_scale_x\b[^;]*[<>]|[<>][^;]*max_scale_x\b/.test(line)) crossings.push(`${at(n)}: a max_scale_x fallback: ${line.trim().slice(0, 100)}`);
+        }
+        return crossings;
+    },
+    "71 a WebP texture stays bytes until the renderer: no file under import/ decodes an image, and the Three.js and Filament scene views decode an image only from its own mimeType": (read) => {
+        const code = (f) => lines(read(f)).filter(({ line }) => line.trim() && !line.trim().startsWith("//") && !line.trim().startsWith("*"));
+        const decoders = filesIn("import").flatMap((f) => code(f)
+            .filter(({ line }) => /\bcreateImageBitmap\s*\(|\bImageDecoder\b|\bOffscreenCanvas\b|\bnew\s+Image\s*\(|\bdecodeWebP\b/.test(line))
+            .map(({ n, line }) => `${f}:${n}: decodes an image: ${line.trim().slice(0, 100)}`));
+        const fixedType = IMAGE_DECODING_VIEWS.flatMap((f) => code(f)
+            .filter(({ line }) => /\bnew\s+Blob\s*\(\s*\[\s*image\.bytes\s*\]/.test(line) && !/type:\s*image\.mimeType\b/.test(line))
+            .map(({ n, line }) => `${f}:${n}: decodes image bytes without their own mimeType: ${line.trim().slice(0, 100)}`));
+        return [...decoders, ...fixedType];
+    },
 };
 
 const RULE_10 = Object.keys(RULES).find((r) => r.startsWith("10 ")), RULE_11 = Object.keys(RULES).find((r) => r.startsWith("11 ")), RULE_12 = Object.keys(RULES).find((r) => r.startsWith("12 "));
@@ -1096,6 +1126,12 @@ const [RULE_57, RULE_58] = ["57 ", "58 "].map((n) => Object.keys(RULES).find((r)
 const [RULE_59, RULE_60, RULE_61] = ["59 ", "60 ", "61 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const [RULE_62, RULE_63, RULE_64, RULE_65] = ["62 ", "63 ", "64 ", "65 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const [RULE_66, RULE_67, RULE_68, RULE_69] = ["66 ", "67 ", "68 ", "69 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
+const [RULE_70, RULE_71] = ["70 ", "71 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
+const swap = (file, find, replace) => {
+    const text = readFileSync(join(ENGINE, file), "utf8");
+    if (text.split(find).length !== 2) throw new Error(`a planted fault no longer applies: ${file}: ${find.slice(0, 80)}`);
+    return { [file]: text.replace(find, () => replace) };
+};
 const [RULE_27, RULE_28, RULE_29, RULE_30] = ["27 ", "28 ", "29 ", "30 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const run = (overrides = {}) => Object.entries(RULES).map(([rule, check]) => ({ rule, crossings: check(reader(overrides)) }));
 const results = run();
@@ -1286,6 +1322,10 @@ const FAULTS = rootAt > 0 ? [] : [
     { rule: RULE_68, edit: { "web/wow-extension-mount.mjs": `${readFileSync(join(CODE, "web/wow-extension-mount.mjs"), "utf8")}\nconst seen = renderer.pick(ray);\n` } },
     { rule: RULE_68, edit: { "web/wow-extension-world-panel.mjs": `${readFileSync(join(CODE, "web/wow-extension-world-panel.mjs"), "utf8")}\nconst pose = camera.position;\n` } },
     { rule: RULE_69, edit: { "web/wow-extension-world-panel.mjs": readFileSync(join(CODE, "web/wow-extension-world-panel.mjs"), "utf8").replace('`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`', 'View.URL.createObjectURL(new View.Blob([svg], { type: "image/svg+xml" }))') } },
+    { rule: RULE_70, edit: swap(FACE_FIT_FILE, "(half + face.clearance_m) / face.arm.inner_half_m)", "(half + face.clearance_m) / 0.07)") },
+    { rule: RULE_70, edit: swap(FACE_FIT_FILE, "const got = solve([...own].flatMap((m) => m.tris));", "const got = solve(tris);") },
+    { rule: RULE_71, edit: append("import/gltf/to-scene.mjs", "const decoded = (bytes) => createImageBitmap(new Blob([bytes], { type: \"image/webp\" }));") },
+    { rule: RULE_71, edit: swap("render/three/scene-view.mjs", "new Blob([image.bytes], { type: image.mimeType ?? \"\" })", "new Blob([image.bytes], { type: \"image/png\" })") },
 ];
 const faults = FAULTS.map(({ rule, edit }) => {
     const found = run(edit).find((r) => r.rule === rule).crossings;

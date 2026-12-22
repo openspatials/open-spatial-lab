@@ -1,0 +1,221 @@
+{
+  "schema": "presence-sync/1",
+  "fixtureId": "fixture-presence-local-preview-broadcast-channel",
+  "description": "Explicit local-preview same-browser BroadcastChannel session cleanly separated from live-world mode, truthfully reporting liveMultiMachine=unavailable while preserving visitors-layer isolation.",
+  "sessionMode": "local-preview",
+  "worldContext": {
+    "worldId": "world-local-sandbox",
+    "locationId": "loc-a",
+    "worldOrigin": "http://localhost:8080",
+    "worldServerRevision": 1,
+    "sceneContractRef": "scene/0",
+    "layersContractRef": "scene-layers/1",
+    "avatarContractRef": "scene-avatar/1",
+    "expressionContractRef": "avatar-expression/1",
+    "moverContractRef": "animation-solver-pipeline/1",
+    "avatarRecordRef": "avatar-record/1"
+  },
+  "transport": {
+    "kind": "broadcast-channel",
+    "endpointUri": "broadcast-channel://open-spatial-lab-peer-presence",
+    "channelName": "open-spatial-lab-peer-presence",
+    "authMode": "local-preview-none",
+    "localPreviewOnly": true,
+    "crossMachineVisible": false,
+    "supportsUnreliableDeltas": false
+  },
+  "lifecyclePolicy": {
+    "ttl_ms": 10000,
+    "hiddenTabTtl_ms": 60000,
+    "heartbeatInterval_ms": 3000,
+    "staleReap_ms": 4000,
+    "departTombstone_ms": 5000,
+    "maxConcurrentVisitors": 16,
+    "preventHeartbeatResurrection": true
+  },
+  "quantization": {
+    "positionResolution_mm": 1.0,
+    "quaternionEncoding": "float32-unit",
+    "expressionWeightBits": 8,
+    "minPositionDelta_m": 0.005,
+    "minYawDelta_rad": 0.005,
+    "minJointDelta_rad": 0.01,
+    "minExpressionWeightDelta": 0.02
+  },
+  "interpolation": {
+    "bufferDelay_ms": 60,
+    "maxExtrapolation_ms": 150,
+    "snapThreshold_m": 3.0,
+    "correctionSmoothing_s": 0.1,
+    "minPlayerSeparation_m": 0.72
+  },
+  "interestManagement": {
+    "mode": "world-bounded-small",
+    "interestRadius_m": 50.0,
+    "hysteresisMargin_m": 5.0,
+    "maxVisibleVisitors": 16,
+    "uplinkMaxPacketsPerSecond": 15,
+    "downlinkAggregateMaxPacketsPerSecond": 120,
+    "downlinkMaxBytesPerSecond": 65536,
+    "lodTiers": [
+      {
+        "tier": "high",
+        "minDistance_m": 0.0,
+        "maxDistance_m": 50.0,
+        "maxPacketsPerSecond": 15,
+        "jointSubsetMode": "root-locomotion-only",
+        "expressionSyncEnabled": true,
+        "avatarLodTarget": "high"
+      }
+    ]
+  },
+  "privacy": {
+    "visitorIdPolicy": {
+      "mode": "ephemeral-session",
+      "rotatesOnWorldCrossing": true,
+      "exposesGlobalAccountId": false,
+      "exposesHardwareOrDeviceId": false,
+      "permanentCorrelationConsent": {
+        "granted": false
+      }
+    },
+    "targetLayerOnly": "visitors",
+    "viewerPoseLeakedToExtensions": false,
+    "viewerPoseLeakedToExternalOrigins": false,
+    "allowedOutboundOrigins": [],
+    "sharedAvatarItems": [
+      "avatar.model",
+      "preferences.displayName"
+    ],
+    "shareBodyDetails": "none"
+  },
+  "capabilities": {
+    "contract": "presence-sync/1",
+    "moduleId": "engine.net.local-preview-broadcast",
+    "features": {
+      "liveMultiMachine": {
+        "status": "unavailable",
+        "reason": "local-preview mode uses same-browser BroadcastChannel only and is not visible across browsers or machines"
+      },
+      "webrtcFastPath": {
+        "status": "unavailable",
+        "reason": "local-preview mode does not open WebRTC transports"
+      },
+      "spatialInterestCulling": {
+        "status": "supported",
+        "level": "bounded 50m local preview room"
+      },
+      "quantizedPoseDeltas": {
+        "status": "supported",
+        "level": "15 Hz delta throttle over local preview channel"
+      },
+      "expressionDeltaSync": {
+        "status": "supported",
+        "level": "sparse local expression deltas"
+      },
+      "pairwiseVisitorPrivacy": {
+        "status": "supported",
+        "level": "ephemeral session IDs only"
+      },
+      "inPlaceVisitorsSync": {
+        "status": "supported",
+        "level": "writes exclusively into visitors layer with 0 world rebuilds"
+      }
+    }
+  },
+  "events": [
+    {
+      "eventIndex": 0,
+      "at_ms": 100,
+      "direction": "inbound",
+      "kind": "join",
+      "sessionVisitorId": "eph-localtab-01",
+      "seq": 1,
+      "serverRevision": 2,
+      "frameStep": 2,
+      "distanceToLocal_m": 2.0,
+      "assignedLodTier": "high",
+      "payload": {
+        "displayName": "Second Tab Preview",
+        "avatarRecordRef": "avatar-record/1",
+        "bodyKind": "glb-body",
+        "sceneRepresentation": "skinned-mesh"
+      }
+    },
+    {
+      "eventIndex": 1,
+      "at_ms": 180,
+      "direction": "inbound",
+      "kind": "pose-keyframe",
+      "sessionVisitorId": "eph-localtab-01",
+      "seq": 2,
+      "serverRevision": 3,
+      "frameStep": 2,
+      "distanceToLocal_m": 2.0,
+      "assignedLodTier": "high",
+      "payload": {
+        "poseSnapshot": {
+          "payloadSchema": "avatar-pose-snapshot/1",
+          "frameKind": "keyframe",
+          "capturedAt_ms": 170,
+          "bodyKind": "glb-body",
+          "sceneRepresentation": "skinned-mesh",
+          "jointSubsetMode": "root-locomotion-only",
+          "root": {
+            "position_m": [1.5, 0.0, -1.32],
+            "velocity_mps": [0.0, 0.0, 0.0],
+            "yaw_rad": 0.0,
+            "turnRate_radps": 0.0,
+            "grounded": true,
+            "gait": "idle",
+            "jumpPhase": "none",
+            "posture": "kinematic"
+          },
+          "quantizationApplied": {
+            "positionResolution_mm": 1.0,
+            "quaternionEncoding": "float32-unit",
+            "encodedBytes": 40
+          }
+        }
+      }
+    }
+  ],
+  "sceneWrites": [
+    {
+      "at_ms": 100,
+      "op": "addEntity",
+      "targetLayer": "visitors",
+      "layerRole": "application",
+      "sourceFormat": "application",
+      "writerKind": "application",
+      "writerId": "app:visitors",
+      "entityId": "visitor-eph-localtab-01",
+      "syncKind": "in-place",
+      "worldRebuilds": 0
+    },
+    {
+      "at_ms": 180,
+      "op": "writePose",
+      "targetLayer": "visitors",
+      "layerRole": "application",
+      "sourceFormat": "application",
+      "writerKind": "application",
+      "writerId": "app:visitors",
+      "entityId": "visitor-eph-localtab-01",
+      "syncKind": "in-place",
+      "worldRebuilds": 0
+    }
+  ],
+  "expectedFinalState": {
+    "activeVisitorIds": [
+      "eph-localtab-01"
+    ],
+    "tombstonedVisitorIds": [],
+    "culledVisitorIds": [],
+    "visitorsLayerEntityIds": [
+      "visitor-eph-localtab-01"
+    ],
+    "blockedResurrections": 0,
+    "worldRebuildCount": 0
+  }
+}

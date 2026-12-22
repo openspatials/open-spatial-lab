@@ -1,0 +1,377 @@
+{
+  "schema": "presence-sync/1",
+  "fixtureId": "fixture-presence-ragdoll-splat-and-procedural-peers",
+  "description": "Live multi-representation presence session synchronizing a procedural-body peer (full-humanoid-15 + morph expressions) alongside a partial-ragdoll ragdoll-splat-body peer (rigid proxyTransforms) exclusively into the visitors layer.",
+  "sessionMode": "live-world",
+  "worldContext": {
+    "worldId": "world-studio-03",
+    "locationId": "loc-avatar-stage",
+    "worldOrigin": "https://studio.openspatials.example",
+    "worldServerRevision": 12,
+    "sceneContractRef": "scene/0",
+    "layersContractRef": "scene-layers/1",
+    "avatarContractRef": "scene-avatar/1",
+    "expressionContractRef": "avatar-expression/1",
+    "moverContractRef": "animation-solver-pipeline/1",
+    "avatarRecordRef": "avatar-record/1"
+  },
+  "transport": {
+    "kind": "world-server-ws+webrtc",
+    "endpointUri": "wss://studio.openspatials.example/api/studio/presence",
+    "signalingUri": "wss://studio.openspatials.example/api/studio/presence",
+    "authMode": "first-message-token",
+    "localPreviewOnly": false,
+    "crossMachineVisible": true,
+    "supportsUnreliableDeltas": true
+  },
+  "lifecyclePolicy": {
+    "ttl_ms": 10000,
+    "hiddenTabTtl_ms": 60000,
+    "heartbeatInterval_ms": 3000,
+    "staleReap_ms": 4000,
+    "departTombstone_ms": 5000,
+    "maxConcurrentVisitors": 32,
+    "preventHeartbeatResurrection": true
+  },
+  "quantization": {
+    "positionResolution_mm": 1.0,
+    "quaternionEncoding": "smallest-three-12bit",
+    "expressionWeightBits": 8,
+    "minPositionDelta_m": 0.005,
+    "minYawDelta_rad": 0.005,
+    "minJointDelta_rad": 0.01,
+    "minExpressionWeightDelta": 0.02
+  },
+  "interpolation": {
+    "bufferDelay_ms": 90,
+    "maxExtrapolation_ms": 200,
+    "snapThreshold_m": 2.5,
+    "correctionSmoothing_s": 0.1,
+    "minPlayerSeparation_m": 0.72
+  },
+  "interestManagement": {
+    "mode": "radius-rings",
+    "interestRadius_m": 50.0,
+    "hysteresisMargin_m": 4.0,
+    "maxVisibleVisitors": 32,
+    "uplinkMaxPacketsPerSecond": 20,
+    "downlinkAggregateMaxPacketsPerSecond": 160,
+    "downlinkMaxBytesPerSecond": 98304,
+    "lodTiers": [
+      {
+        "tier": "high",
+        "minDistance_m": 0.0,
+        "maxDistance_m": 15.0,
+        "maxPacketsPerSecond": 20,
+        "jointSubsetMode": "ragdoll-proxies",
+        "expressionSyncEnabled": true,
+        "avatarLodTarget": "high"
+      },
+      {
+        "tier": "mid",
+        "minDistance_m": 15.0,
+        "maxDistance_m": 50.0,
+        "maxPacketsPerSecond": 8,
+        "jointSubsetMode": "root-locomotion-only",
+        "expressionSyncEnabled": false,
+        "avatarLodTarget": "mid"
+      }
+    ]
+  },
+  "privacy": {
+    "visitorIdPolicy": {
+      "mode": "ephemeral-session",
+      "rotatesOnWorldCrossing": true,
+      "exposesGlobalAccountId": false,
+      "exposesHardwareOrDeviceId": false,
+      "permanentCorrelationConsent": {
+        "granted": false
+      }
+    },
+    "targetLayerOnly": "visitors",
+    "viewerPoseLeakedToExtensions": false,
+    "viewerPoseLeakedToExternalOrigins": false,
+    "allowedOutboundOrigins": [
+      "https://studio.openspatials.example"
+    ],
+    "sharedAvatarItems": [
+      "avatar.model",
+      "avatar.outerMesh",
+      "avatar.outfit.clothing",
+      "preferences.displayName"
+    ],
+    "shareBodyDetails": "measures"
+  },
+  "capabilities": {
+    "contract": "presence-sync/1",
+    "moduleId": "engine.net.world-server-ws-webrtc",
+    "features": {
+      "liveMultiMachine": {
+        "status": "supported",
+        "level": "world-server authenticated WebSocket + WebRTC deltas"
+      },
+      "webrtcFastPath": {
+        "status": "supported",
+        "level": "20 Hz unreliable pose/proxy delta stream"
+      },
+      "spatialInterestCulling": {
+        "status": "supported",
+        "level": "50m stage radius with 2 rings"
+      },
+      "quantizedPoseDeltas": {
+        "status": "supported",
+        "level": "supports full-humanoid-15 and ragdoll-proxies"
+      },
+      "expressionDeltaSync": {
+        "status": "supported",
+        "level": "8-bit sparse VRM and 15-viseme deltas"
+      },
+      "pairwiseVisitorPrivacy": {
+        "status": "supported",
+        "level": "ephemeral session IDs with per-world sharing items"
+      },
+      "inPlaceVisitorsSync": {
+        "status": "supported",
+        "level": "renderer-neutral visitors layer writes for procedural and splat avatars"
+      }
+    }
+  },
+  "events": [
+    {
+      "eventIndex": 0,
+      "at_ms": 500,
+      "direction": "inbound",
+      "kind": "join",
+      "sessionVisitorId": "eph-proc-01",
+      "seq": 1,
+      "serverRevision": 13,
+      "frameStep": 2,
+      "distanceToLocal_m": 3.2,
+      "assignedLodTier": "high",
+      "payload": {
+        "displayName": "Procedural Peer",
+        "avatarRecordRef": "avatar-record/1",
+        "bodyKind": "procedural-body",
+        "sceneRepresentation": "procedural-mesh"
+      }
+    },
+    {
+      "eventIndex": 1,
+      "at_ms": 550,
+      "direction": "inbound",
+      "kind": "pose-keyframe",
+      "sessionVisitorId": "eph-proc-01",
+      "seq": 2,
+      "serverRevision": 14,
+      "frameStep": 2,
+      "distanceToLocal_m": 3.2,
+      "assignedLodTier": "high",
+      "payload": {
+        "poseSnapshot": {
+          "payloadSchema": "avatar-pose-snapshot/1",
+          "frameKind": "keyframe",
+          "capturedAt_ms": 520,
+          "bodyKind": "procedural-body",
+          "sceneRepresentation": "procedural-mesh",
+          "jointSubsetMode": "full-humanoid-15",
+          "root": {
+            "position_m": [-1.5, 0.0, -2.8],
+            "velocity_mps": [0.0, 0.0, 0.0],
+            "yaw_rad": 0.5,
+            "turnRate_radps": 0.0,
+            "grounded": true,
+            "gait": "idle",
+            "jumpPhase": "none",
+            "posture": "kinematic"
+          },
+          "jointLocalRotations": {
+            "hips": [0.0, 0.0, 0.0, 1.0],
+            "spine": [0.0, 0.0, 0.0, 1.0],
+            "head": [0.0, 0.087156, 0.0, 0.996195]
+          },
+          "quantizationApplied": {
+            "positionResolution_mm": 1.0,
+            "quaternionEncoding": "smallest-three-12bit",
+            "encodedBytes": 102
+          }
+        }
+      }
+    },
+    {
+      "eventIndex": 2,
+      "at_ms": 600,
+      "direction": "inbound",
+      "kind": "expression-delta",
+      "sessionVisitorId": "eph-proc-01",
+      "seq": 3,
+      "serverRevision": 15,
+      "frameStep": 2,
+      "distanceToLocal_m": 3.2,
+      "assignedLodTier": "high",
+      "payload": {
+        "expressionDelta": {
+          "schemaRef": "avatar-expression/1",
+          "capturedAt_ms": 580,
+          "expressionWeightBits": 8,
+          "presetWeights": {
+            "relaxed": 0.45
+          },
+          "visemeWeights": {
+            "O": 0.5
+          },
+          "lookAt": {
+            "yaw_deg": -5.0,
+            "pitch_deg": 1.0
+          },
+          "encodedBytes": 16
+        }
+      }
+    },
+    {
+      "eventIndex": 3,
+      "at_ms": 700,
+      "direction": "inbound",
+      "kind": "join",
+      "sessionVisitorId": "eph-splat-02",
+      "seq": 1,
+      "serverRevision": 16,
+      "frameStep": 2,
+      "distanceToLocal_m": 5.5,
+      "assignedLodTier": "high",
+      "payload": {
+        "displayName": "Splat Ragdoll Peer",
+        "avatarRecordRef": "avatar-record/1",
+        "bodyKind": "ragdoll-splat-body",
+        "sceneRepresentation": "articulated-splat"
+      }
+    },
+    {
+      "eventIndex": 4,
+      "at_ms": 750,
+      "direction": "inbound",
+      "kind": "pose-keyframe",
+      "sessionVisitorId": "eph-splat-02",
+      "seq": 2,
+      "serverRevision": 17,
+      "frameStep": 2,
+      "distanceToLocal_m": 5.5,
+      "assignedLodTier": "high",
+      "payload": {
+        "poseSnapshot": {
+          "payloadSchema": "avatar-pose-snapshot/1",
+          "frameKind": "keyframe",
+          "capturedAt_ms": 725,
+          "bodyKind": "ragdoll-splat-body",
+          "sceneRepresentation": "articulated-splat",
+          "jointSubsetMode": "ragdoll-proxies",
+          "root": {
+            "position_m": [2.4, 0.0, -4.95],
+            "velocity_mps": [0.0, 0.0, 1.1],
+            "yaw_rad": -0.35,
+            "turnRate_radps": 0.0,
+            "grounded": true,
+            "gait": "walk",
+            "jumpPhase": "none",
+            "posture": "partial-ragdoll"
+          },
+          "proxyTransforms": {
+            "proxy-hips": {
+              "role": "hips",
+              "position_m": [2.4, 0.94, -4.95],
+              "rotation": [0.0, 0.0, 0.0, 1.0],
+              "scale": [1.0, 1.0, 1.0]
+            },
+            "proxy-left-lower-arm": {
+              "role": "leftLowerArm",
+              "position_m": [2.72, 1.02, -4.91],
+              "rotation": [0.258819, 0.0, 0.0, 0.965926],
+              "scale": [1.0, 1.0, 1.0]
+            }
+          },
+          "quantizationApplied": {
+            "positionResolution_mm": 1.0,
+            "quaternionEncoding": "smallest-three-12bit",
+            "encodedBytes": 78
+          }
+        }
+      }
+    }
+  ],
+  "sceneWrites": [
+    {
+      "at_ms": 500,
+      "op": "addEntity",
+      "targetLayer": "visitors",
+      "layerRole": "application",
+      "sourceFormat": "application",
+      "writerKind": "application",
+      "writerId": "app:visitors",
+      "entityId": "visitor-eph-proc-01",
+      "syncKind": "in-place",
+      "worldRebuilds": 0
+    },
+    {
+      "at_ms": 550,
+      "op": "writePose",
+      "targetLayer": "visitors",
+      "layerRole": "application",
+      "sourceFormat": "application",
+      "writerKind": "application",
+      "writerId": "app:visitors",
+      "entityId": "visitor-eph-proc-01",
+      "syncKind": "in-place",
+      "worldRebuilds": 0
+    },
+    {
+      "at_ms": 600,
+      "op": "writeGeometry",
+      "targetLayer": "visitors",
+      "layerRole": "application",
+      "sourceFormat": "application",
+      "writerKind": "application",
+      "writerId": "app:visitors",
+      "entityId": "visitor-eph-proc-01",
+      "attribute": "MORPH_WEIGHTS",
+      "syncKind": "in-place",
+      "worldRebuilds": 0
+    },
+    {
+      "at_ms": 700,
+      "op": "addEntity",
+      "targetLayer": "visitors",
+      "layerRole": "application",
+      "sourceFormat": "application",
+      "writerKind": "application",
+      "writerId": "app:visitors",
+      "entityId": "visitor-eph-splat-02",
+      "syncKind": "in-place",
+      "worldRebuilds": 0
+    },
+    {
+      "at_ms": 750,
+      "op": "writePose",
+      "targetLayer": "visitors",
+      "layerRole": "application",
+      "sourceFormat": "application",
+      "writerKind": "application",
+      "writerId": "app:visitors",
+      "entityId": "visitor-eph-splat-02",
+      "syncKind": "in-place",
+      "worldRebuilds": 0
+    }
+  ],
+  "expectedFinalState": {
+    "activeVisitorIds": [
+      "eph-proc-01",
+      "eph-splat-02"
+    ],
+    "tombstonedVisitorIds": [],
+    "culledVisitorIds": [],
+    "visitorsLayerEntityIds": [
+      "visitor-eph-proc-01",
+      "visitor-eph-splat-02"
+    ],
+    "blockedResurrections": 0,
+    "worldRebuildCount": 0
+  }
+}

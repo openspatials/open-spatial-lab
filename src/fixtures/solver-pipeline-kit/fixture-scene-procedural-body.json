@@ -1,0 +1,307 @@
+{
+  "schema": "scene/0",
+  "avatarContract": "scene-avatar/1",
+  "revision": 7,
+  "layers": [
+    {
+      "name": "visitors",
+      "kind": "content",
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "source": {
+        "format": "application"
+      },
+      "entities": [
+        {
+          "id": "visitor:parametric-01",
+          "name": "Procedural Parametric Body",
+          "parent": null,
+          "transform": {
+            "translation": [0, 0, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "skin": {
+              "representation": "procedural-mesh",
+              "bodyKind": "procedural-body",
+              "bodyProviderSchemaRef": "avatar-body-provider/0",
+              "outerMeshSchemaRef": "avatar-outer-mesh/0",
+              "clothingSolverSchemaRef": "clothing-solver/0",
+              "garmentOutputMode": "realtime-solver",
+              "skeleton": "skel-parametric-16",
+              "meshes": [
+                {
+                  "slotId": "proc-body",
+                  "role": "body",
+                  "primitives": [
+                    {
+                      "geometry": "geom-proc-body",
+                      "material": "mat-proc-skin"
+                    }
+                  ]
+                },
+                {
+                  "slotId": "realtime-tunic",
+                  "role": "garment",
+                  "wearOrder": 20,
+                  "primitives": [
+                    {
+                      "geometry": "geom-proc-tunic",
+                      "material": "mat-proc-tunic"
+                    }
+                  ]
+                }
+              ],
+              "pose": {
+                "schema": "completed-pose/1",
+                "rootMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -1.0, 0, 0.5, 1],
+                "rootFrame": "world",
+                "frame": "avatar-holder",
+                "jointFrame": "nearest-mapped-parent-or-holder",
+                "units": "metres",
+                "matrixOrder": "column-major",
+                "jointIds": [
+                  "root", "hips", "spine", "head",
+                  "leftUpperArm", "leftLowerArm", "leftHand",
+                  "rightUpperArm", "rightLowerArm", "rightHand",
+                  "leftUpperLeg", "leftLowerLeg", "leftFoot",
+                  "rightUpperLeg", "rightLowerLeg", "rightFoot"
+                ],
+                "parentJointIds": [
+                  null, "root", "hips", "spine",
+                  "spine", "leftUpperArm", "leftLowerArm",
+                  "spine", "rightUpperArm", "rightLowerArm",
+                  "hips", "leftUpperLeg", "leftLowerLeg",
+                  "hips", "rightUpperLeg", "rightLowerLeg"
+                ],
+                "jointLocalMatrices": [
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.98, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.26, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.38, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.2, 0.19, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.28, 0, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.26, 0, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.2, 0.19, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.28, 0, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.26, 0, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.11, -0.06, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.44, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.43, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.11, -0.06, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.44, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.43, 0, 1]
+                ],
+                "attachments": []
+              }
+            }
+          }
+        }
+      ],
+      "assets": {
+        "skeletons": {
+          "skel-parametric-16": {
+            "type": "skeleton",
+            "roleSet": "vrm-humanoid/1",
+            "structure": "procedural",
+            "jointFrame": "nearest-mapped-parent-or-holder",
+            "matrixOrder": "column-major",
+            "units": "metres",
+            "dynamicBind": true,
+            "jointIds": [
+              "root", "hips", "spine", "head",
+              "leftUpperArm", "leftLowerArm", "leftHand",
+              "rightUpperArm", "rightLowerArm", "rightHand",
+              "leftUpperLeg", "leftLowerLeg", "leftFoot",
+              "rightUpperLeg", "rightLowerLeg", "rightFoot"
+            ],
+            "parentJointIds": [
+              null, "root", "hips", "spine",
+              "spine", "leftUpperArm", "leftLowerArm",
+              "spine", "rightUpperArm", "rightLowerArm",
+              "hips", "leftUpperLeg", "leftLowerLeg",
+              "hips", "rightUpperLeg", "rightLowerLeg"
+            ],
+            "roleMap": {
+              "root": "root",
+              "hips": "hips",
+              "spine": "spine",
+              "head": "head",
+              "leftUpperArm": "leftUpperArm",
+              "leftLowerArm": "leftLowerArm",
+              "leftHand": "leftHand",
+              "rightUpperArm": "rightUpperArm",
+              "rightLowerArm": "rightLowerArm",
+              "rightHand": "rightHand",
+              "leftUpperLeg": "leftUpperLeg",
+              "leftLowerLeg": "leftLowerLeg",
+              "leftFoot": "leftFoot",
+              "rightUpperLeg": "rightUpperLeg",
+              "rightLowerLeg": "rightLowerLeg",
+              "rightFoot": "rightFoot"
+            },
+            "bindLocalMatrices": [
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.94, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.24, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.36, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.18, 0.18, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.27, 0, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.25, 0, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.18, 0.18, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.27, 0, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.25, 0, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, -0.06, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.42, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.41, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, -0.06, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.42, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.41, 0, 1]
+            ],
+            "inverseBindMatrices": [
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.94, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.18, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.54, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.18, -1.36, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.45, -1.36, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.7, -1.36, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.18, -1.36, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.45, -1.36, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.7, -1.36, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, -0.88, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, -0.46, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, -0.05, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, -0.88, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, -0.46, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, -0.05, 0, 1]
+            ]
+          }
+        },
+        "geometries": {
+          "geom-proc-body": {
+            "type": "mesh",
+            "dynamic": true,
+            "mode": 4,
+            "attributes": {
+              "POSITION": [-0.16, 0.94, 0.10, 0.16, 0.94, 0.10, 0.0, 1.38, 0.11, 0.0, 1.74, 0.08],
+              "NORMAL": [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+              "TEXCOORD_0": [0.2, 0.6, 0.8, 0.6, 0.5, 0.3, 0.5, 0.1],
+              "JOINTS_0": [1, 2, 0, 0, 1, 2, 0, 0, 2, 4, 7, 0, 3, 0, 0, 0],
+              "WEIGHTS_0": [0.7, 0.3, 0, 0, 0.7, 0.3, 0, 0, 0.8, 0.1, 0.1, 0, 1, 0, 0, 0]
+            },
+            "indices": [0, 1, 2, 1, 3, 2],
+            "morphTargets": [
+              {
+                "name": "shoulderBroaden",
+                "POSITION": [-0.03, 0, 0, 0.03, 0, 0, 0, 0.01, 0.01, 0, 0, 0],
+                "NORMAL": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+              }
+            ],
+            "morphWeights": [0.45]
+          },
+          "geom-proc-tunic": {
+            "type": "mesh",
+            "dynamic": true,
+            "mode": 4,
+            "attributes": {
+              "POSITION": [-0.19, 0.88, 0.12, 0.19, 0.88, 0.12, 0.0, 1.41, 0.13],
+              "NORMAL": [0, 0, 1, 0, 0, 1, 0, 0, 1]
+            },
+            "indices": [0, 1, 2]
+          }
+        },
+        "materials": {
+          "mat-proc-skin": {
+            "model": "pbr",
+            "colorSpace": "linear",
+            "baseColorFactor": [0.68, 0.49, 0.38, 1.0],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.62,
+            "emissiveFactor": [0, 0, 0],
+            "doubleSided": false,
+            "alphaMode": "OPAQUE"
+          },
+          "mat-proc-tunic": {
+            "model": "pbr",
+            "colorSpace": "linear",
+            "baseColorFactor": [0.24, 0.48, 0.36, 1.0],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.85,
+            "emissiveFactor": [0, 0, 0],
+            "doubleSided": true,
+            "alphaMode": "OPAQUE"
+          }
+        }
+      }
+    }
+  ],
+  "mutations": [
+    {
+      "call": "writeGeometry",
+      "changeKind": "geometry",
+      "inPlace": true,
+      "layer": "visitors",
+      "key": "geom-proc-body",
+      "attribute": "POSITION",
+      "values": [-0.18, 0.98, 0.105, 0.18, 0.98, 0.105, 0.0, 1.44, 0.115, 0.0, 1.82, 0.08]
+    },
+    {
+      "call": "writeGeometry",
+      "changeKind": "geometry",
+      "inPlace": true,
+      "layer": "visitors",
+      "key": "geom-proc-body",
+      "attribute": "NORMAL",
+      "values": [-0.05, 0, 0.9987, 0.05, 0, 0.9987, 0, 0.02, 0.9998, 0, 0, 1]
+    },
+    {
+      "call": "writeSkinBind",
+      "changeKind": "skin-bind",
+      "inPlace": true,
+      "layer": "visitors",
+      "skeletonKey": "skel-parametric-16",
+      "bindLocalMatrices": [
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.98, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.26, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.38, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.2, 0.19, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.28, 0, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.26, 0, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.2, 0.19, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.28, 0, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.26, 0, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.11, -0.06, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.44, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.43, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.11, -0.06, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.44, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.43, 0, 1]
+      ],
+      "inverseBindMatrices": [
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.98, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.24, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.62, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.2, -1.43, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.48, -1.43, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.74, -1.43, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.2, -1.43, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.48, -1.43, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.74, -1.43, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.11, -0.92, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.11, -0.48, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.11, -0.05, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.11, -0.92, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.11, -0.48, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.11, -0.05, 0, 1]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,300 @@
+{
+  "schema": "clothing-solver/0",
+  "capabilities": {
+    "contract": "clothing-solver/0",
+    "solverId": "ref-geodesic-bake/0",
+    "outputModes": {
+      "baked-whole-avatar": "supported",
+      "baked-rigged-garments": "supported",
+      "realtime-solver": "unavailable",
+      "custom-representation": "unavailable"
+    },
+    "bodyKinds": {
+      "glb-body": "supported",
+      "procedural-body": "supported",
+      "ragdoll-splat-body": "unavailable"
+    },
+    "hidingModes": {
+      "triangle-mask": "supported",
+      "alpha-or-splat-cull": "limited",
+      "unhideable-shell": "supported"
+    },
+    "structures": {
+      "actionforge": "supported",
+      "mixamo": "supported",
+      "unreal": "supported",
+      "vrm": "supported",
+      "procedural": "supported",
+      "custom-mapped": "supported"
+    },
+    "regions": {
+      "head": "limited",
+      "face": "unavailable",
+      "upper": "supported",
+      "arm_l": "supported",
+      "arm_r": "supported",
+      "hand_l": "unavailable",
+      "hand_r": "unavailable",
+      "lower": "supported",
+      "leg_l": "supported",
+      "leg_r": "supported",
+      "foot_l": "limited",
+      "foot_r": "limited"
+    },
+    "garments_max": 4,
+    "rigidBodySkin": "limited",
+    "reasons": {
+      "outputModes.realtime-solver": "Static geodesic/harmonic fitter runs at load or offline time, not per frame.",
+      "outputModes.custom-representation": "Outputs standard glTF triangle skins only.",
+      "bodyKinds.ragdoll-splat-body": "Cannot merge Gaussian splats into a single baked glTF triangle mesh.",
+      "hidingModes.alpha-or-splat-cull": "Supported for alpha-masked glTF materials only, not splats.",
+      "regions.head": "Hoods supported; fitted rigid headwear belongs to the item placement processor.",
+      "regions.face": "Face accessories belong to the worn face equipment slot.",
+      "regions.hand_l": "Glove finger-webbing skin transfer is not enabled in this module.",
+      "regions.hand_r": "Glove finger-webbing skin transfer is not enabled in this module.",
+      "regions.foot_l": "Boot cuffs supported; articulated toe socks not enabled.",
+      "regions.foot_r": "Boot cuffs supported; articulated toe socks not enabled.",
+      "rigidBodySkin": "Refuses bodies with rigidPlateShare > 0.5 on covered regions with reason 'body skin is rigid' (F4)."
+    }
+  },
+  "request": {
+    "outerMesh": {
+      "outerMeshId": "amy-glb-outer-0",
+      "avatarId": "amy",
+      "bodyKind": "glb-body",
+      "roleSet": "vrm-humanoid/1",
+      "bodyHiding": {
+        "hidingMode": "triangle-mask",
+        "hideableRegions": [
+          "upper",
+          "arm_l",
+          "arm_r",
+          "lower",
+          "leg_l",
+          "leg_r",
+          "foot_l",
+          "foot_r"
+        ],
+        "minClearance_m": 0.003
+      },
+      "colliderProxyIds": [
+        "proxy-pelvis-obb",
+        "proxy-torso-sdf",
+        "proxy-head-sphere",
+        "proxy-arm-l",
+        "proxy-arm-r",
+        "proxy-thigh-l",
+        "proxy-thigh-r"
+      ],
+      "fileRef": {
+        "uri": "https://pod.example.org/avatars/amy.outer-mesh.json",
+        "digestSRI": "sha384-MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+        "mediaType": "application/vnd.openspatial.avatar-outer-mesh+json"
+      }
+    },
+    "bodyRecord": {
+      "schema": "osl-fitting-body/1",
+      "id": "amy",
+      "height_m": 1.68,
+      "fileRef": {
+        "uri": "https://pod.example.org/avatars/amy.body.json",
+        "digestSRI": "sha384-LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL",
+        "mediaType": "application/json"
+      }
+    },
+    "garments": [
+      {
+        "garment": {
+          "schema": "garment/1",
+          "id": "top-tight",
+          "made_on": {
+            "body": "megan",
+            "height_m": 1.68,
+            "rest_pose_kind": "T",
+            "structure": "actionforge"
+          },
+          "covers": ["upper", "arm_l", "arm_r"],
+          "hides": ["upper", "arm_l", "arm_r"],
+          "wear_order": 20,
+          "stretch_limit": 1.5,
+          "hemClearance_m": 0.006,
+          "layerGap_m": 0.002,
+          "fabric": {
+            "kind": "knit",
+            "thickness_m": 0.0018,
+            "massPerArea_kgpm2": 0.18,
+            "bendStiffness": 0.2,
+            "stretchStiffness": 0.65
+          }
+        },
+        "assetRef": {
+          "uri": "https://pod.example.org/garments/top-tight.glb",
+          "digestSRI": "sha384-NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
+          "mediaType": "model/gltf-binary"
+        }
+      }
+    ],
+    "outfit": {
+      "schema": "outfit/1",
+      "body": "amy",
+      "garments": [
+        {
+          "id": "top-tight",
+          "wear_order": 20,
+          "asset": {
+            "uri": "https://pod.example.org/garments/top-tight.glb",
+            "digestSRI": "sha384-NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
+            "mediaType": "model/gltf-binary"
+          }
+        }
+      ]
+    },
+    "poseEnvelope": {
+      "restPose": "T",
+      "clipSetRef": {
+        "uri": "https://example.org/clips/actionforge-clips.glb",
+        "digestSRI": "sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "mediaType": "model/gltf-binary"
+      },
+      "clips": [
+        { "clipId": "idle_loop", "fps": 30, "frames": 76 },
+        { "clipId": "walk_loop", "fps": 30, "frames": 41 },
+        { "clipId": "jog_fwd_loop", "fps": 30, "frames": 29 },
+        { "clipId": "crouch_idle_loop", "fps": 30, "frames": 89 },
+        { "clipId": "sitting_idle_loop", "fps": 30, "frames": 51 },
+        { "clipId": "jump_start", "fps": 30, "frames": 41 }
+      ]
+    },
+    "settings": {
+      "outputMode": "baked-whole-avatar",
+      "seed": 20261125,
+      "skinThroughLimit_m": 0.003,
+      "garmentOverlapLimit_m": 0.003,
+      "motionStretchLimit": 1.5,
+      "stretchGrowthThreshold_m": 0.003,
+      "worstCaseBoundMultiplier": 2.0
+    }
+  },
+  "output": {
+    "status": "ok",
+    "outputMode": "baked-whole-avatar",
+    "dressedAvatarId": "amy--top-tight",
+    "mergedAvatarAsset": {
+      "uri": "https://pod.example.org/dressed/amy--top-tight.glb",
+      "digestSRI": "sha384-RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+      "mediaType": "model/gltf-binary",
+      "bytes": 1084200
+    },
+    "texturesPreserved": true,
+    "dressedBodyRecord": {
+      "uri": "https://pod.example.org/dressed/amy--top-tight.body.json",
+      "digestSRI": "sha384-SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "mediaType": "application/json",
+      "bytes": 21800
+    },
+    "dressedOuterMesh": {
+      "uri": "https://pod.example.org/dressed/amy--top-tight.outer-mesh.json",
+      "digestSRI": "sha384-TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+      "mediaType": "application/vnd.openspatial.avatar-outer-mesh+json",
+      "bytes": 150200
+    },
+    "fitRecord": {
+      "uri": "https://pod.example.org/dressed/amy--top-tight.fit.json",
+      "digestSRI": "sha384-4444444444444444444444444444444444444444444444444444444444444444",
+      "mediaType": "application/json",
+      "bytes": 68400
+    },
+    "removedBodyTrianglesByRegion": {
+      "upper": 957,
+      "arm_l": 276,
+      "arm_r": 276
+    }
+  },
+  "report": {
+    "schema": "clothing-fit-report/0",
+    "solverContract": "clothing-solver/0",
+    "solverId": "ref-geodesic-bake/0",
+    "outputMode": "baked-whole-avatar",
+    "passed": true,
+    "refusalReasons": [],
+    "determinism": {
+      "seed": 20261125,
+      "run1Sha256": "85c0ecc28b122381a634cd5f975d995cd929e5ee7468ba8646e183f485b4ce1e",
+      "run2Sha256": "85c0ecc28b122381a634cd5f975d995cd929e5ee7468ba8646e183f485b4ce1e",
+      "identical": true
+    },
+    "skin_through": {
+      "tolerance_m": 0.003,
+      "coveredRegionsChecked": ["upper", "arm_l", "arm_r"],
+      "overToleranceVertexFrames": 0,
+      "worstDepth_m": 0.0,
+      "worstClip": null,
+      "worstFrame": null,
+      "outsideCoveredRegions": {
+        "head": {
+          "overToleranceVertexFrames": 0,
+          "worstDepth_m": 0.0
+        }
+      }
+    },
+    "garment_into_garment": {
+      "tolerance_m": 0.003,
+      "pairCount": 0,
+      "overToleranceVertexFrames": 0,
+      "worstDepth_m": 0.0
+    },
+    "stretch": {
+      "growthThreshold_m": 0.003,
+      "squeezeFloor": 1.0,
+      "restFit": {
+        "limit": 1.5,
+        "worstRatio": 1.24,
+        "p95Ratio": 1.058,
+        "edgesOverLimitAndThreshold": 0,
+        "byRegion": {
+          "upper": { "worstRatio": 1.24, "p95Ratio": 1.062 },
+          "arm_l": { "worstRatio": 1.201, "p95Ratio": 1.036 },
+          "arm_r": { "worstRatio": 1.212, "p95Ratio": 1.042 }
+        }
+      },
+      "inMotion": {
+        "limit": 1.5,
+        "worstRatio": 1.44,
+        "p95Ratio": 1.102,
+        "edgesOverLimitAndThreshold": 0,
+        "byClip": {
+          "idle_loop": { "worstRatio": 1.31, "p95Ratio": 1.041, "edgesOverLimitAndThreshold": 0 },
+          "walk_loop": { "worstRatio": 1.34, "p95Ratio": 1.046, "edgesOverLimitAndThreshold": 0 },
+          "jog_fwd_loop": { "worstRatio": 1.44, "p95Ratio": 1.102, "edgesOverLimitAndThreshold": 0 },
+          "crouch_idle_loop": { "worstRatio": 1.41, "p95Ratio": 1.084, "edgesOverLimitAndThreshold": 0 },
+          "sitting_idle_loop": { "worstRatio": 1.39, "p95Ratio": 1.044, "edgesOverLimitAndThreshold": 0 },
+          "jump_start": { "worstRatio": 1.43, "p95Ratio": 1.098, "edgesOverLimitAndThreshold": 0 }
+        }
+      },
+      "worstCaseBound": {
+        "multiplierLimit": 2.0,
+        "worstMultiplier": 1.11,
+        "passedAllClips": true,
+        "byClip": {
+          "idle_loop": { "dressedWorstRatio": 1.79, "madeOnWorstRatio": 1.68, "multiplier": 1.07 },
+          "walk_loop": { "dressedWorstRatio": 1.8, "madeOnWorstRatio": 1.73, "multiplier": 1.04 },
+          "jog_fwd_loop": { "dressedWorstRatio": 1.82, "madeOnWorstRatio": 1.91, "multiplier": 0.95 },
+          "crouch_idle_loop": { "dressedWorstRatio": 1.94, "madeOnWorstRatio": 1.74, "multiplier": 1.11 },
+          "sitting_idle_loop": { "dressedWorstRatio": 1.79, "madeOnWorstRatio": 1.81, "multiplier": 0.99 },
+          "jump_start": { "dressedWorstRatio": 2.07, "madeOnWorstRatio": 1.88, "multiplier": 1.1 }
+        }
+      }
+    },
+    "points_inside_body": {
+      "threshold_m": 0.003,
+      "countOverThreshold": 0,
+      "worstDepth_m": 0.0008
+    },
+    "mesh_integrity": {
+      "vertexCountBefore": 4591,
+      "vertexCountAfter": 4591,
+      "reversedNormalsCount": 0
+    },
+    "runtime_budget": null
+  }
+}

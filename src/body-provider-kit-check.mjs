@@ -8,11 +8,12 @@
 // published contract fixture parity.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { register } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nodeChecks } from "../tools/behavior/node-checks.mjs";
+import { kitFixtureDir } from "../tools/engine-fixture-copies.mjs";
 
 register("../tools/renderer/node-fixture-loader.mjs", import.meta.url);
 const THREE = await import("three");
@@ -48,20 +49,9 @@ const {
   createRagdollSplatBodyProvider,
 } = await import("../runtime/scene-core/public/process/bodies/index.mjs");
 
-function locateModularAvatarDocsDir() {
-  const candidates = [
-    process.env.OSL_MODULAR_AVATAR_DOCS_DIR,
-    resolve(CODE, "docs", "engine", "modular-avatar"),
-    resolve(CODE, "..", "..", "..", "docs", "engine", "modular-avatar"),
-  ].filter(Boolean);
-  const nm = join(CODE, "node_modules");
-  if (existsSync(nm)) {
-    candidates.push(resolve(realpathSync(nm), "..", "..", "..", "..", "docs", "engine", "modular-avatar"));
-  }
-  return candidates.find((dir) => existsSync(join(dir, "avatar-outer-mesh-0.schema.json"))) ?? null;
-}
-
-const MODULAR_AVATAR_DOCS_DIR = locateModularAvatarDocsDir();
+// The published modular-avatar fixtures: this repository's copy in src/fixtures/body-provider-kit/, checked
+// against docs/engine/modular-avatar/ when that is reachable (tools/engine-fixture-copies.mjs).
+const MODULAR_AVATAR_DOCS_DIR = kitFixtureDir(CODE, "body-provider-kit");
 
 const IDENTITY_TRANSFORM = Object.freeze({
   translation: [0, 0, 0],

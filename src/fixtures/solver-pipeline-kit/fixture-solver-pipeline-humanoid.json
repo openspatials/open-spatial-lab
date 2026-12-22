@@ -1,0 +1,329 @@
+{
+  "schema": "animation-solver-pipeline/1",
+  "pipelineId": "humanoid-default-v1",
+  "moverKind": "humanoid",
+  "roleSet": "vrm-humanoid/1",
+  "frameStep": 6,
+  "externalContracts": {
+    "bodyProvider": "avatar-body-provider/0",
+    "outerMesh": "avatar-outer-mesh/0",
+    "clothingSolver": "clothing-solver/0"
+  },
+  "stages": [
+    {
+      "stageIndex": 0,
+      "stage": "restore",
+      "orderInStage": 0,
+      "solverId": "core.restore-baseline",
+      "moduleContract": "animation-solver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "none",
+        "defaultMode": "pass-through",
+        "roles": {}
+      },
+      "capabilities": {
+        "contract": "animation-solver/1",
+        "id": "core.restore-baseline",
+        "stage": "restore",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body", "procedural-body", "ragdoll-splat-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "baselineRestore": {
+            "status": "supported"
+          },
+          "poseSnapshotBlend": {
+            "status": "supported"
+          }
+        }
+      }
+    },
+    {
+      "stageIndex": 1,
+      "stage": "base-motion",
+      "orderInStage": 0,
+      "solverId": "driver.humanoid-clips",
+      "moduleContract": "mover-driver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "none",
+        "defaultMode": "slerp-blend",
+        "roles": {
+          "hips": { "mode": "slerp-blend", "weight": 1.0, "priority": 10 },
+          "spine": { "mode": "slerp-blend", "weight": 1.0, "priority": 10 },
+          "head": { "mode": "slerp-blend", "weight": 1.0, "priority": 10 },
+          "leftUpperArm": { "mode": "slerp-blend", "weight": 1.0, "priority": 10 },
+          "leftLowerArm": { "mode": "slerp-blend", "weight": 1.0, "priority": 10 },
+          "leftHand": { "mode": "slerp-blend", "weight": 1.0, "priority": 10 },
+          "rightUpperArm": { "mode": "slerp-blend", "weight": 1.0, "priority": 10 },
+          "rightLowerArm": { "mode": "slerp-blend", "weight": 1.0, "priority": 10 },
+          "rightHand": { "mode": "slerp-blend", "weight": 1.0, "priority": 10 },
+          "leftUpperLeg": { "mode": "slerp-blend", "weight": 1.0, "priority": 10 },
+          "leftLowerLeg": { "mode": "slerp-blend", "weight": 1.0, "priority": 10 },
+          "leftFoot": { "mode": "slerp-blend", "weight": 1.0, "priority": 10 },
+          "rightUpperLeg": { "mode": "slerp-blend", "weight": 1.0, "priority": 10 },
+          "rightLowerLeg": { "mode": "slerp-blend", "weight": 1.0, "priority": 10 },
+          "rightFoot": { "mode": "slerp-blend", "weight": 1.0, "priority": 10 }
+        }
+      },
+      "capabilities": {
+        "contract": "mover-driver/1",
+        "id": "driver.humanoid-clips",
+        "stage": "base-motion",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body", "procedural-body", "ragdoll-splat-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "actions": ["jump"],
+        "gaits": ["walk", "jog"],
+        "speedRange_mps": [0.0, 5.4],
+        "features": {
+          "locomotionClipBlend": { "status": "supported" },
+          "stanceOverlays": { "status": "supported" }
+        }
+      }
+    },
+    {
+      "stageIndex": 2,
+      "stage": "kinematic-ik",
+      "orderInStage": 10,
+      "solverId": "ik.plant-feet",
+      "moduleContract": "animation-solver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "vertical-dip-only",
+        "defaultMode": "pass-through",
+        "roles": {
+          "leftUpperLeg": { "mode": "exclusive", "weight": 1.0, "priority": 20 },
+          "leftLowerLeg": { "mode": "exclusive", "weight": 1.0, "priority": 20 },
+          "leftFoot": { "mode": "exclusive", "weight": 1.0, "priority": 20 },
+          "rightUpperLeg": { "mode": "exclusive", "weight": 1.0, "priority": 20 },
+          "rightLowerLeg": { "mode": "exclusive", "weight": 1.0, "priority": 20 },
+          "rightFoot": { "mode": "exclusive", "weight": 1.0, "priority": 20 }
+        }
+      },
+      "capabilities": {
+        "contract": "animation-solver/1",
+        "id": "ik.plant-feet",
+        "stage": "kinematic-ik",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body", "procedural-body", "ragdoll-splat-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "twoBoneLegIk": { "status": "supported" },
+          "ankleSoleRoll": { "status": "supported" },
+          "strideStanceLock": { "status": "supported" }
+        }
+      }
+    },
+    {
+      "stageIndex": 2,
+      "stage": "kinematic-ik",
+      "orderInStage": 20,
+      "solverId": "ik.reach-hands",
+      "moduleContract": "animation-solver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "none",
+        "defaultMode": "pass-through",
+        "roles": {
+          "leftShoulder": { "mode": "slerp-blend", "weight": 1.0, "priority": 30 },
+          "leftUpperArm": { "mode": "exclusive", "weight": 1.0, "priority": 30 },
+          "leftLowerArm": { "mode": "exclusive", "weight": 1.0, "priority": 30 },
+          "leftHand": { "mode": "exclusive", "weight": 1.0, "priority": 30 },
+          "rightShoulder": { "mode": "slerp-blend", "weight": 1.0, "priority": 30 },
+          "rightUpperArm": { "mode": "exclusive", "weight": 1.0, "priority": 30 },
+          "rightLowerArm": { "mode": "exclusive", "weight": 1.0, "priority": 30 },
+          "rightHand": { "mode": "exclusive", "weight": 1.0, "priority": 30 }
+        }
+      },
+      "capabilities": {
+        "contract": "animation-solver/1",
+        "id": "ik.reach-hands",
+        "stage": "kinematic-ik",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body", "procedural-body", "ragdoll-splat-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "twoBoneArmIk": { "status": "supported" },
+          "shoulderAssist": { "status": "supported" }
+        }
+      }
+    },
+    {
+      "stageIndex": 2,
+      "stage": "kinematic-ik",
+      "orderInStage": 30,
+      "solverId": "ik.avoid-arms",
+      "moduleContract": "animation-solver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "none",
+        "defaultMode": "pass-through",
+        "roles": {
+          "leftUpperArm": { "mode": "yield-if-claimed", "weight": 1.0, "priority": 25 },
+          "leftLowerArm": { "mode": "yield-if-claimed", "weight": 1.0, "priority": 25 },
+          "leftHand": { "mode": "yield-if-claimed", "weight": 1.0, "priority": 25 },
+          "rightUpperArm": { "mode": "yield-if-claimed", "weight": 1.0, "priority": 25 },
+          "rightLowerArm": { "mode": "yield-if-claimed", "weight": 1.0, "priority": 25 },
+          "rightHand": { "mode": "yield-if-claimed", "weight": 1.0, "priority": 25 }
+        }
+      },
+      "capabilities": {
+        "contract": "animation-solver/1",
+        "id": "ik.avoid-arms",
+        "stage": "kinematic-ik",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body", "procedural-body", "ragdoll-splat-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "outerMeshCapsuleClearance": { "status": "supported" },
+          "exactObbClearance": { "status": "supported" }
+        }
+      }
+    },
+    {
+      "stageIndex": 2,
+      "stage": "kinematic-ik",
+      "orderInStage": 40,
+      "solverId": "ik.look-at",
+      "moduleContract": "animation-solver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "none",
+        "defaultMode": "pass-through",
+        "roles": {
+          "neck": { "mode": "slerp-blend", "weight": 0.4, "priority": 20 },
+          "head": { "mode": "exclusive", "weight": 1.0, "priority": 20 }
+        }
+      },
+      "capabilities": {
+        "contract": "animation-solver/1",
+        "id": "ik.look-at",
+        "stage": "kinematic-ik",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body", "procedural-body", "ragdoll-splat-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "headNeckConeGaze": { "status": "supported" }
+        }
+      }
+    },
+    {
+      "stageIndex": 3,
+      "stage": "physics-ragdoll",
+      "orderInStage": 0,
+      "solverId": "physics.articulated-ragdoll",
+      "moduleContract": "animation-solver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "ragdoll-3d",
+        "defaultMode": "pd-motor",
+        "roles": {
+          "hips": { "mode": "pd-motor", "weight": 0.0, "priority": 40 },
+          "spine": { "mode": "pd-motor", "weight": 0.0, "priority": 40 },
+          "head": { "mode": "pd-motor", "weight": 0.0, "priority": 40 },
+          "leftUpperArm": { "mode": "pd-motor", "weight": 0.0, "priority": 40 },
+          "leftLowerArm": { "mode": "pd-motor", "weight": 0.0, "priority": 40 },
+          "leftHand": { "mode": "pd-motor", "weight": 0.0, "priority": 40 },
+          "rightUpperArm": { "mode": "pd-motor", "weight": 0.0, "priority": 40 },
+          "rightLowerArm": { "mode": "pd-motor", "weight": 0.0, "priority": 40 },
+          "rightHand": { "mode": "pd-motor", "weight": 0.0, "priority": 40 },
+          "leftUpperLeg": { "mode": "pd-motor", "weight": 0.0, "priority": 40 },
+          "leftLowerLeg": { "mode": "pd-motor", "weight": 0.0, "priority": 40 },
+          "leftFoot": { "mode": "pd-motor", "weight": 0.0, "priority": 40 },
+          "rightUpperLeg": { "mode": "pd-motor", "weight": 0.0, "priority": 40 },
+          "rightLowerLeg": { "mode": "pd-motor", "weight": 0.0, "priority": 40 },
+          "rightFoot": { "mode": "pd-motor", "weight": 0.0, "priority": 40 }
+        }
+      },
+      "capabilities": {
+        "contract": "animation-solver/1",
+        "id": "physics.articulated-ragdoll",
+        "stage": "physics-ragdoll",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body", "procedural-body", "ragdoll-splat-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "partialChainBlend": { "status": "supported" },
+          "fullBodyRagdoll": { "status": "supported" },
+          "rigidProxyOutput": { "status": "supported" },
+          "poseSnapshotRecovery": { "status": "supported" }
+        }
+      }
+    },
+    {
+      "stageIndex": 4,
+      "stage": "secondary-deformation",
+      "orderInStage": 0,
+      "solverId": "secondary.cloth-and-cage-hook",
+      "moduleContract": "clothing-solver/0",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "none",
+        "defaultMode": "pass-through",
+        "roles": {}
+      },
+      "capabilities": {
+        "contract": "clothing-solver/0",
+        "id": "secondary.cloth-and-cage-hook",
+        "stage": "secondary-deformation",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body", "procedural-body", "ragdoll-splat-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "realtimeClothHook": {
+            "status": "limited",
+            "reason": "Hook slot defined in MOVER-CONTRACTS-V1; concrete clothing solver selection is evaluated separately."
+          },
+          "splatCageDeform": {
+            "status": "supported"
+          }
+        }
+      }
+    },
+    {
+      "stageIndex": 5,
+      "stage": "pose-output",
+      "orderInStage": 0,
+      "solverId": "core.pose-assembler",
+      "moduleContract": "animation-solver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "none",
+        "defaultMode": "pass-through",
+        "roles": {}
+      },
+      "capabilities": {
+        "contract": "animation-solver/1",
+        "id": "core.pose-assembler",
+        "stage": "pose-output",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body", "procedural-body", "ragdoll-splat-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "completedPoseV1": { "status": "supported" },
+          "avatarRender1Compat": { "status": "supported" }
+        }
+      }
+    }
+  ]
+}

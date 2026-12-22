@@ -332,12 +332,14 @@ const statements = [
     return `Ammo ${ammo.status}; in ${fixed(elapsed)} s of loop time the ball centre fell ${fixed(fall)} m (from y ${fixed(centre(first.ball)[1], 2)}), cloth max move ${fixed(clothMove)} m (${cloth.length} nodes, ball ${ball.length}); pixels changed ${fixed(changed, 4)}; shots ${first.image.file}, ${image.file}`;
   } },
   { id: "route-dispose", says: "Leaving the route (the app's pagehide disposal) releases physics before the scene and leaves no live canvas", async run(ctx) {
-    const { page } = await softPage(ctx);
+    const { page, responses } = await softPage(ctx);
     await page.bringToFront();
-    const result = await page.evaluate(async () => {
-      const entry = performance.getEntriesByType("resource").find((e) => /\/x_ite\.min\.mjs$/.test(new URL(e.name).pathname));
-      if (!entry) return { error: "the page never loaded x_ite.min.mjs" };
-      const X3D = (await import(entry.name)).default;
+    // The page loads more files than the browser's resource-timing list keeps (250), so read X_ITE's address from the
+    // responses the harness saw.
+    const xite = responses.find((r) => /\/x_ite\.min\.mjs$/.test(new URL(r.url).pathname));
+    const result = await page.evaluate(async (xiteUrl) => {
+      if (!xiteUrl) return { error: "the page never loaded x_ite.min.mjs" };
+      const X3D = (await import(xiteUrl)).default;
       const Ammo = X3D.Namespace.AmmoClass;
       if (!Ammo || typeof Ammo.destroy !== "function") return { error: "no bundled Ammo in the page" };
       const impl = window.__assembly.scene._impl;
@@ -358,7 +360,7 @@ const statements = [
         canvasConnected: canvas.isConnected, canvasLive: live(canvas),
         liveInMount: mount ? [...mount.querySelectorAll("canvas")].filter(live).length : 0,
         disposed: window.__assembly.disposed === true, ready: document.body.getAttribute("data-assembly-ready") };
-    });
+    }, xite ? xite.url : null);
     if (result.error) fail(result.error);
     const [physicsAt, sceneAt] = result.order;
     expect(physicsAt >= 0, `leaving the route never released physics (scene released at ${sceneAt})`);
@@ -1180,8 +1182,10 @@ statements.push(
         rig: window.__assembly.rigProbe(), scan: window.__assembly.equipmentSceneScan(), catalog: window.__assembly.equippableCatalog(),
         camera: (() => { const c = window.__assembly.viewport.identity().camera; return [c.position.x, c.position.y, c.position.z]; })() }));
       const boot = await read();
-      const catalog = boot.catalog;
-      expect(catalog.map((item) => item.itemId).join(",") === CATALOG_ITEMS.join(","), `the driver offers "${catalog.map((item) => item.itemId).join(",")}", not the catalog's seven "${CATALOG_ITEMS.join(",")}"`);
+      // The shared catalog also offers the airport items (face, chest and back); src/catalog-equipment-parity-check.mjs
+      // checks those. This check measures the seven head and hand items.
+      const catalog = boot.catalog.filter((item) => CATALOG_ITEMS.includes(item.itemId));
+      expect(catalog.map((item) => item.itemId).join(",") === CATALOG_ITEMS.join(","), `the driver offers "${boot.catalog.map((item) => item.itemId).join(",")}", not the catalog's seven "${CATALOG_ITEMS.join(",")}" in that order`);
       const base = catalog.filter((item) => item.equipped);
       expect(base.length === 3 && base.map((item) => item.attachmentPoint).sort().join(",") === "head,leftHand,rightHand",
         `the app's default loadout is ${base.map((item) => `${item.itemId}@${item.attachmentPoint}`).join(", ")}, not one item on each of head, leftHand and rightHand (offered: ${catalog.map((item) => `${item.itemId}${item.equipped ? "*" : ""}`).join(", ")})`);

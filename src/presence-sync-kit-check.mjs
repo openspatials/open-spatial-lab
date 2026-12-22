@@ -6,12 +6,13 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import net from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { register } from "node:module";
 import { fileURLToPath } from "node:url";
 import { nodeChecks } from "../tools/behavior/node-checks.mjs";
+import { kitFixtureDir } from "../tools/engine-fixture-copies.mjs";
 
 register("../tools/renderer/node-fixture-loader.mjs", import.meta.url);
 const THREE = await import("three");
@@ -75,20 +76,9 @@ const { createServer } = require("../runtime/world-server/src/server.js");
 
 const { check, finish } = nodeChecks("presence-sync-kit");
 
-function locatePresenceDocsDir() {
-  const candidates = [
-    process.env.PRESENCE_SPEC_DIR,
-    resolve(CODE, "docs", "engine", "presence-and-networking"),
-    resolve(CODE, "..", "..", "..", "docs", "engine", "presence-and-networking"),
-  ].filter(Boolean);
-  const nm = join(CODE, "node_modules");
-  if (existsSync(nm)) {
-    candidates.push(resolve(realpathSync(nm), "..", "..", "..", "..", "docs", "engine", "presence-and-networking"));
-  }
-  return candidates.find((dir) => existsSync(join(dir, "presence-sync-1.schema.json"))) ?? null;
-}
-
-const PRESENCE_DOCS_DIR = locatePresenceDocsDir();
+// The published presence-sync/1 fixtures: this repository's copy in src/fixtures/presence-sync-kit/, checked
+// against docs/engine/presence-and-networking/ when that is reachable (tools/engine-fixture-copies.mjs).
+const PRESENCE_DOCS_DIR = kitFixtureDir(CODE, "presence-sync-kit");
 
 const IDENTITY_TRANSFORM = Object.freeze({ translation: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] });
 const WORLD_GREY = Object.freeze({

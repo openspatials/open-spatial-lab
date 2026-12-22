@@ -1,0 +1,186 @@
+{
+  "schema": "clothing-solver/0",
+  "capabilities": {
+    "contract": "clothing-solver/0",
+    "solverId": "bad-unhideable-mask-solver/0",
+    "outputModes": {
+      "baked-whole-avatar": "unavailable",
+      "baked-rigged-garments": "supported",
+      "realtime-solver": "unavailable",
+      "custom-representation": "unavailable"
+    },
+    "bodyKinds": {
+      "glb-body": "supported",
+      "procedural-body": "supported",
+      "ragdoll-splat-body": "supported"
+    },
+    "hidingModes": {
+      "triangle-mask": "supported",
+      "alpha-or-splat-cull": "supported",
+      "unhideable-shell": "supported"
+    },
+    "structures": {
+      "actionforge": "supported",
+      "mixamo": "supported",
+      "unreal": "supported",
+      "vrm": "supported",
+      "procedural": "supported",
+      "custom-mapped": "supported"
+    },
+    "regions": {
+      "head": "supported",
+      "face": "supported",
+      "upper": "supported",
+      "arm_l": "supported",
+      "arm_r": "supported",
+      "hand_l": "supported",
+      "hand_r": "supported",
+      "lower": "supported",
+      "leg_l": "supported",
+      "leg_r": "supported",
+      "foot_l": "supported",
+      "foot_r": "supported"
+    },
+    "garments_max": 4,
+    "rigidBodySkin": "supported",
+    "reasons": {
+      "outputModes.baked-whole-avatar": "Rigged garments only.",
+      "outputModes.realtime-solver": "Static rigged fit only.",
+      "outputModes.custom-representation": "Standard rigged meshes only."
+    }
+  },
+  "request": {
+    "outerMesh": {
+      "outerMeshId": "sealed-shell-avatar-outer-0",
+      "avatarId": "sealed-shell-avatar",
+      "bodyKind": "glb-body",
+      "roleSet": "vrm-humanoid/1",
+      "bodyHiding": {
+        "hidingMode": "unhideable-shell",
+        "hideableRegions": [],
+        "minClearance_m": 0.005
+      },
+      "colliderProxyIds": ["proxy-torso-sdf"],
+      "fileRef": {
+        "uri": "https://pod.example.org/avatars/sealed-shell.outer-mesh.json",
+        "digestSRI": "sha384-MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+        "mediaType": "application/vnd.openspatial.avatar-outer-mesh+json"
+      }
+    },
+    "bodyRecord": {
+      "schema": "osl-fitting-body/1",
+      "id": "sealed-shell-avatar",
+      "height_m": 1.75,
+      "fileRef": {
+        "uri": "https://pod.example.org/avatars/sealed-shell.body.json",
+        "digestSRI": "sha384-LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL",
+        "mediaType": "application/json"
+      }
+    },
+    "garments": [
+      {
+        "garment": {
+          "schema": "garment/1",
+          "id": "top-tight",
+          "made_on": { "body": "megan", "height_m": 1.68, "rest_pose_kind": "T", "structure": "actionforge" },
+          "covers": ["upper", "arm_l", "arm_r"],
+          "hides": ["upper"],
+          "wear_order": 20
+        },
+        "assetRef": {
+          "uri": "https://pod.example.org/garments/top-tight.glb",
+          "digestSRI": "sha384-NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
+          "mediaType": "model/gltf-binary"
+        }
+      }
+    ],
+    "outfit": {
+      "schema": "outfit/1",
+      "body": "sealed-shell-avatar",
+      "garments": [{ "id": "top-tight", "wear_order": 20 }]
+    },
+    "poseEnvelope": {
+      "restPose": "T",
+      "clips": [{ "clipId": "idle_loop", "fps": 30, "frames": 30 }]
+    },
+    "settings": {
+      "outputMode": "baked-rigged-garments",
+      "seed": 99
+    }
+  },
+  "output": {
+    "status": "ok",
+    "outputMode": "baked-rigged-garments",
+    "roleSet": "vrm-humanoid/1",
+    "fittedGarments": [
+      {
+        "garmentId": "top-tight",
+        "wear_order": 20,
+        "meshAsset": {
+          "uri": "https://pod.example.org/dressed/sealed-top-tight.glb",
+          "digestSRI": "sha384-VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV",
+          "mediaType": "model/gltf-binary"
+        },
+        "fitRecord": {
+          "uri": "https://pod.example.org/dressed/sealed-top-tight.fit.json",
+          "digestSRI": "sha384-5555555555555555555555555555555555555555555555555555555555555555",
+          "mediaType": "application/json"
+        },
+        "boundRoles": ["spine", "leftUpperArm", "rightUpperArm"],
+        "vertexCountBefore": 4591,
+        "vertexCountAfter": 4591
+      }
+    ],
+    "bodyOcclusion": {
+      "occlusionKind": "triangle-mask",
+      "hiddenRegions": ["upper"],
+      "triangleMaskRef": {
+        "uri": "https://pod.example.org/dressed/illegal-mask.bin",
+        "digestSRI": "sha384-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+        "mediaType": "application/octet-stream"
+      },
+      "hiddenCountByRegion": {
+        "upper": 512
+      }
+    },
+    "dressedBodyRecord": {
+      "uri": "https://pod.example.org/dressed/sealed-shell--top-tight.body.json",
+      "digestSRI": "sha384-7777777777777777777777777777777777777777777777777777777777777777",
+      "mediaType": "application/json"
+    }
+  },
+  "report": {
+    "schema": "clothing-fit-report/0",
+    "solverContract": "clothing-solver/0",
+    "solverId": "bad-unhideable-mask-solver/0",
+    "outputMode": "baked-rigged-garments",
+    "passed": true,
+    "refusalReasons": [],
+    "determinism": {
+      "seed": 99,
+      "run1Sha256": "85c0ecc28b122381a634cd5f975d995cd929e5ee7468ba8646e183f485b4ce1e",
+      "run2Sha256": "85c0ecc28b122381a634cd5f975d995cd929e5ee7468ba8646e183f485b4ce1e",
+      "identical": true
+    },
+    "skin_through": {
+      "tolerance_m": 0.003,
+      "coveredRegionsChecked": ["upper", "arm_l", "arm_r"],
+      "overToleranceVertexFrames": 0,
+      "worstDepth_m": 0.0,
+      "worstClip": null,
+      "worstFrame": null,
+      "outsideCoveredRegions": {}
+    },
+    "garment_into_garment": { "tolerance_m": 0.003, "pairCount": 0, "overToleranceVertexFrames": 0, "worstDepth_m": 0.0 },
+    "stretch": {
+      "growthThreshold_m": 0.003,
+      "squeezeFloor": 1.0,
+      "restFit": { "limit": 1.25, "worstRatio": 1.1, "p95Ratio": 1.02, "edgesOverLimitAndThreshold": 0, "byRegion": { "upper": { "worstRatio": 1.1, "p95Ratio": 1.02 } } },
+      "inMotion": { "limit": 1.5, "worstRatio": 1.1, "p95Ratio": 1.02, "edgesOverLimitAndThreshold": 0, "byClip": { "idle_loop": { "worstRatio": 1.1, "p95Ratio": 1.02, "edgesOverLimitAndThreshold": 0 } } },
+      "worstCaseBound": { "multiplierLimit": 2.0, "worstMultiplier": 1.0, "passedAllClips": true, "byClip": { "idle_loop": { "dressedWorstRatio": 1.1, "madeOnWorstRatio": 1.1, "multiplier": 1.0 } } }
+    },
+    "points_inside_body": { "threshold_m": 0.003, "countOverThreshold": 0, "worstDepth_m": 0.0 },
+    "mesh_integrity": { "vertexCountBefore": 4591, "vertexCountAfter": 4591, "reversedNormalsCount": 0 },
+    "runtime_budget": null
+  }
+}

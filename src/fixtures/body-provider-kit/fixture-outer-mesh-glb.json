@@ -1,0 +1,430 @@
+{
+  "schema": "avatar-outer-mesh/0",
+  "outerMeshId": "amy-glb-outer-0",
+  "avatarId": "amy",
+  "bodyKind": "glb-body",
+  "roleSet": "vrm-humanoid/1",
+  "structure": "actionforge",
+  "restPoseKind": "T",
+  "frame": {
+    "handedness": "right-handed",
+    "up": "+Y",
+    "forward": "+Z",
+    "left": "+X",
+    "origin_m": [0, 0, 0],
+    "units": {
+      "length": "m",
+      "angle": "rad",
+      "time": "s"
+    }
+  },
+  "topology": {
+    "kind": "open-manifold-with-caps",
+    "vertexCount": 14169,
+    "triangleCount": 26784,
+    "openBoundaryLoops": 2,
+    "surfaceDigestSRI": "sha384-K1L2M3N4O5P6Q7R8S9T0U1V2W3X4Y5Z6A7B8C9D0E1F2G3H4I5J6K7L8M9N0O1P2"
+  },
+  "geometry": {
+    "encoding": "external-buffer",
+    "positions_m": {
+      "uri": "https://pod.example.org/avatars/amy.outer-mesh.bin",
+      "digestSRI": "sha384-A1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q7R8S9T0U1V2W3X4Y5Z6A7B8C9D0E1F2",
+      "mediaType": "application/octet-stream",
+      "byteOffset": 0,
+      "byteLength": 170028,
+      "itemCount": 14169,
+      "itemStride": 12
+    },
+    "normals": {
+      "uri": "https://pod.example.org/avatars/amy.outer-mesh.bin",
+      "digestSRI": "sha384-A1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q7R8S9T0U1V2W3X4Y5Z6A7B8C9D0E1F2",
+      "mediaType": "application/octet-stream",
+      "byteOffset": 170028,
+      "byteLength": 170028,
+      "itemCount": 14169,
+      "itemStride": 12
+    },
+    "triangles": {
+      "uri": "https://pod.example.org/avatars/amy.outer-mesh.bin",
+      "digestSRI": "sha384-A1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q7R8S9T0U1V2W3X4Y5Z6A7B8C9D0E1F2",
+      "mediaType": "application/octet-stream",
+      "byteOffset": 340056,
+      "byteLength": 321408,
+      "itemCount": 26784,
+      "itemStride": 12
+    },
+    "uv0": {
+      "uri": "https://pod.example.org/avatars/amy.outer-mesh.bin",
+      "digestSRI": "sha384-A1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q7R8S9T0U1V2W3X4Y5Z6A7B8C9D0E1F2",
+      "mediaType": "application/octet-stream",
+      "byteOffset": 661464,
+      "byteLength": 113352,
+      "itemCount": 14169,
+      "itemStride": 8
+    }
+  },
+  "wearRegionAssignment": {
+    "regionsPresent": [
+      "head",
+      "face",
+      "upper",
+      "arm_l",
+      "arm_r",
+      "hand_l",
+      "hand_r",
+      "lower",
+      "leg_l",
+      "leg_r",
+      "foot_l",
+      "foot_r"
+    ],
+    "perVertexRegion": {
+      "uri": "https://pod.example.org/avatars/amy.outer-mesh.bin",
+      "digestSRI": "sha384-A1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q7R8S9T0U1V2W3X4Y5Z6A7B8C9D0E1F2",
+      "mediaType": "application/octet-stream",
+      "byteOffset": 774816,
+      "byteLength": 14169,
+      "itemCount": 14169,
+      "itemStride": 1
+    },
+    "regionVertexCounts": {
+      "head": 3620,
+      "face": 2180,
+      "upper": 980,
+      "arm_l": 495,
+      "arm_r": 495,
+      "hand_l": 1610,
+      "hand_r": 1610,
+      "lower": 1020,
+      "leg_l": 560,
+      "leg_r": 560,
+      "foot_l": 519,
+      "foot_r": 520
+    },
+    "regionTriangleCounts": {
+      "head": 6810,
+      "face": 4120,
+      "upper": 1914,
+      "arm_l": 940,
+      "arm_r": 940,
+      "hand_l": 3040,
+      "hand_r": 3040,
+      "lower": 1960,
+      "leg_l": 1060,
+      "leg_r": 1060,
+      "foot_l": 950,
+      "foot_r": 950
+    }
+  },
+  "binding": {
+    "skinningKind": "linear-blend-skinning",
+    "influencesPerVertex": 4,
+    "rigidPlateShare": 0.02,
+    "joints0": {
+      "uri": "https://pod.example.org/avatars/amy.outer-mesh.bin",
+      "digestSRI": "sha384-A1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q7R8S9T0U1V2W3X4Y5Z6A7B8C9D0E1F2",
+      "mediaType": "application/octet-stream",
+      "byteOffset": 788988,
+      "byteLength": 113352,
+      "itemCount": 14169,
+      "itemStride": 8
+    },
+    "weights0": {
+      "uri": "https://pod.example.org/avatars/amy.outer-mesh.bin",
+      "digestSRI": "sha384-A1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q7R8S9T0U1V2W3X4Y5Z6A7B8C9D0E1F2",
+      "mediaType": "application/octet-stream",
+      "byteOffset": 902340,
+      "byteLength": 226704,
+      "itemCount": 14169,
+      "itemStride": 16
+    },
+    "roles": {
+      "root": {
+        "jointIndex": 0,
+        "parentRole": null,
+        "restPosition_m": [0, 0, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+      },
+      "hips": {
+        "jointIndex": 1,
+        "parentRole": "root",
+        "restPosition_m": [0, 0.726, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.726, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.726, 0, 1]
+      },
+      "spine": {
+        "jointIndex": 2,
+        "parentRole": "hips",
+        "restPosition_m": [0, 0.886, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.886, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.886, 0, 1]
+      },
+      "chest": {
+        "jointIndex": 3,
+        "parentRole": "spine",
+        "restPosition_m": [0, 1.016, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.016, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.016, 0, 1]
+      },
+      "upperChest": {
+        "jointIndex": 4,
+        "parentRole": "chest",
+        "restPosition_m": [0, 1.129, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.129, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.129, 0, 1]
+      },
+      "neck": {
+        "jointIndex": 5,
+        "parentRole": "upperChest",
+        "restPosition_m": [0, 1.242, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.242, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.242, 0, 1]
+      },
+      "head": {
+        "jointIndex": 6,
+        "parentRole": "neck",
+        "restPosition_m": [0, 1.34, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.34, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.34, 0, 1]
+      },
+      "leftShoulder": {
+        "jointIndex": 7,
+        "parentRole": "upperChest",
+        "restPosition_m": [0.055, 1.19, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.055, 1.19, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.055, -1.19, 0, 1]
+      },
+      "leftUpperArm": {
+        "jointIndex": 8,
+        "parentRole": "leftShoulder",
+        "restPosition_m": [0.146, 1.208, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.146, 1.208, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.146, -1.208, 0, 1]
+      },
+      "leftLowerArm": {
+        "jointIndex": 9,
+        "parentRole": "leftUpperArm",
+        "restPosition_m": [0.362, 1.208, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.362, 1.208, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.362, -1.208, 0, 1]
+      },
+      "leftHand": {
+        "jointIndex": 10,
+        "parentRole": "leftLowerArm",
+        "restPosition_m": [0.588, 1.208, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.588, 1.208, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.588, -1.208, 0, 1]
+      },
+      "rightShoulder": {
+        "jointIndex": 11,
+        "parentRole": "upperChest",
+        "restPosition_m": [-0.055, 1.19, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.055, 1.19, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.055, -1.19, 0, 1]
+      },
+      "rightUpperArm": {
+        "jointIndex": 12,
+        "parentRole": "rightShoulder",
+        "restPosition_m": [-0.146, 1.208, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.146, 1.208, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.146, -1.208, 0, 1]
+      },
+      "rightLowerArm": {
+        "jointIndex": 13,
+        "parentRole": "rightUpperArm",
+        "restPosition_m": [-0.362, 1.208, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.362, 1.208, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.362, -1.208, 0, 1]
+      },
+      "rightHand": {
+        "jointIndex": 14,
+        "parentRole": "rightLowerArm",
+        "restPosition_m": [-0.588, 1.208, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.588, 1.208, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.588, -1.208, 0, 1]
+      },
+      "leftUpperLeg": {
+        "jointIndex": 15,
+        "parentRole": "hips",
+        "restPosition_m": [0.086, 0.709, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.086, 0.709, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.086, -0.709, 0, 1]
+      },
+      "leftLowerLeg": {
+        "jointIndex": 16,
+        "parentRole": "leftUpperLeg",
+        "restPosition_m": [0.086, 0.435, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.086, 0.435, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.086, -0.435, 0, 1]
+      },
+      "leftFoot": {
+        "jointIndex": 17,
+        "parentRole": "leftLowerLeg",
+        "restPosition_m": [0.086, 0.059, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.086, 0.059, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.086, -0.059, 0, 1]
+      },
+      "rightUpperLeg": {
+        "jointIndex": 18,
+        "parentRole": "hips",
+        "restPosition_m": [-0.086, 0.709, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.086, 0.709, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.086, -0.709, 0, 1]
+      },
+      "rightLowerLeg": {
+        "jointIndex": 19,
+        "parentRole": "rightUpperLeg",
+        "restPosition_m": [-0.086, 0.435, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.086, 0.435, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.086, -0.435, 0, 1]
+      },
+      "rightFoot": {
+        "jointIndex": 20,
+        "parentRole": "rightLowerLeg",
+        "restPosition_m": [-0.086, 0.059, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.086, 0.059, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.086, -0.059, 0, 1]
+      }
+    }
+  },
+  "colliderProxies": [
+    {
+      "id": "proxy-pelvis-obb",
+      "role": "hips",
+      "frame": "role-rest-aligned",
+      "wearRegions": ["lower"],
+      "shape": "obb",
+      "center_m": [0, 0.02, 0],
+      "halfExtents_m": [0.145, 0.11, 0.105],
+      "rotation": [0, 0, 0, 1]
+    },
+    {
+      "id": "proxy-torso-sdf",
+      "role": "chest",
+      "frame": "role-rest-aligned",
+      "wearRegions": ["upper"],
+      "shape": "sdf-grid",
+      "boundsMin_m": [-0.18, -0.2, -0.14],
+      "boundsMax_m": [0.18, 0.24, 0.14],
+      "dims": [16, 20, 12],
+      "voxelSize_m": 0.0225,
+      "distancesRef": {
+        "uri": "https://pod.example.org/avatars/amy-torso-sdf.bin",
+        "digestSRI": "sha384-B1C2D3E4F5G6H7I8J9K0L1M2N3O4P5Q6R7S8T9U0V1W2X3Y4Z5A6B7C8D9E0F1G2",
+        "mediaType": "application/octet-stream",
+        "bytes": 15360
+      }
+    },
+    {
+      "id": "proxy-head-sphere",
+      "role": "head",
+      "frame": "role-rest-aligned",
+      "wearRegions": ["head", "face"],
+      "shape": "sphere",
+      "center_m": [0, 0.15, 0.01],
+      "radius_m": 0.178
+    },
+    {
+      "id": "proxy-arm-l",
+      "role": "leftUpperArm",
+      "frame": "role-rest-aligned",
+      "wearRegions": ["arm_l"],
+      "shape": "capsule",
+      "start_m": [0, 0, 0],
+      "end_m": [0.42, 0, 0],
+      "radius_m": 0.042
+    },
+    {
+      "id": "proxy-arm-r",
+      "role": "rightUpperArm",
+      "frame": "role-rest-aligned",
+      "wearRegions": ["arm_r"],
+      "shape": "capsule",
+      "start_m": [0, 0, 0],
+      "end_m": [-0.42, 0, 0],
+      "radius_m": 0.042
+    },
+    {
+      "id": "proxy-thigh-l",
+      "role": "leftUpperLeg",
+      "frame": "role-rest-aligned",
+      "wearRegions": ["lower", "leg_l"],
+      "shape": "capsule",
+      "start_m": [0, 0, 0],
+      "end_m": [0, -0.274, 0],
+      "radius_m": 0.068
+    },
+    {
+      "id": "proxy-thigh-r",
+      "role": "rightUpperLeg",
+      "frame": "role-rest-aligned",
+      "wearRegions": ["lower", "leg_r"],
+      "shape": "capsule",
+      "start_m": [0, 0, 0],
+      "end_m": [0, -0.274, 0],
+      "radius_m": 0.068
+    }
+  ],
+  "landmarks": {
+    "cervicale_m": [0, 1.245, -0.052],
+    "acromion_l_m": [0.146, 1.208, 0],
+    "acromion_r_m": [-0.146, 1.208, 0],
+    "chest_girth_plane_y_m": 1.08,
+    "waist_girth_plane_y_m": 0.91,
+    "hip_girth_plane_y_m": 0.74,
+    "inseam_y_m": 0.65,
+    "wrist_l_m": [0.588, 1.208, 0],
+    "wrist_r_m": [-0.588, 1.208, 0],
+    "ankle_l_m": [0.086, 0.059, 0],
+    "ankle_r_m": [-0.086, 0.059, 0],
+    "sole_y_m": 0.0,
+    "measures_m": {
+      "height_m": 1.68,
+      "shoulder_width_m": 0.2922,
+      "chest_circumference_m": 0.885,
+      "waist_circumference_m": 0.712,
+      "hip_circumference_m": 0.896,
+      "inseam_length_m": 0.6503,
+      "arm_length_m": 0.4425,
+      "neck_circumference_m": 0.33,
+      "head_circumference_m": 1.08
+    }
+  },
+  "bodyHiding": {
+    "hidingMode": "triangle-mask",
+    "hideableRegions": [
+      "upper",
+      "arm_l",
+      "arm_r",
+      "lower",
+      "leg_l",
+      "leg_r",
+      "foot_l",
+      "foot_r"
+    ],
+    "minClearance_m": 0.003
+  }
+}

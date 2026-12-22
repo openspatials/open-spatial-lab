@@ -1,0 +1,106 @@
+{
+  "schema": "avatar-body-provider/0",
+  "capabilities": {
+    "contract": "avatar-body-provider/0",
+    "providerId": "osl-glb-body-provider/0",
+    "bodyKind": "glb-body",
+    "sceneRepresentation": "skinned-mesh",
+    "structures": {
+      "actionforge": "supported",
+      "mixamo": "supported",
+      "unreal": "supported",
+      "vrm": "supported",
+      "procedural": "unavailable",
+      "custom-mapped": "supported"
+    },
+    "roleSets": {
+      "vrm-humanoid/1": "supported"
+    },
+    "hidingModes": {
+      "triangle-mask": "supported",
+      "alpha-or-splat-cull": "limited",
+      "unhideable-shell": "supported"
+    },
+    "deterministicSeeded": "supported",
+    "rigidSkinPolicy": "limited",
+    "reasons": {
+      "structures.procedural": "GLB provider imports pre-authored glTF/VRM files rather than synthesizing procedural meshes.",
+      "hidingModes.alpha-or-splat-cull": "Requires alpha-mask capable PBR material slots on the authored GLB.",
+      "rigidSkinPolicy": "Rigid-plate skins (>90% single-bone torso vertices) are flagged in rigidPlateShare so smooth-skin clothing solvers can refuse cleanly."
+    }
+  },
+  "request": {
+    "input": {
+      "avatarId": "amy",
+      "bodyKind": "glb-body",
+      "roleSet": "vrm-humanoid/1",
+      "glbSource": {
+        "modelRef": {
+          "uri": "https://example.org/avatars/amy.glb",
+          "digestSRI": "sha384-KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK",
+          "mediaType": "model/gltf-binary",
+          "bytes": 950012
+        },
+        "structureHint": "actionforge"
+      }
+    },
+    "settings": {
+      "seed": 1001,
+      "targetHeight_m": 1.68,
+      "preferredHidingMode": "triangle-mask"
+    }
+  },
+  "response": {
+    "status": "ok",
+    "sceneRepresentation": "skinned-mesh",
+    "bodyRecord": {
+      "schema": "osl-fitting-body/1",
+      "id": "amy",
+      "roleSet": "vrm-humanoid/1",
+      "structure": "actionforge",
+      "height_m": 1.68,
+      "fileRef": {
+        "uri": "https://pod.example.org/avatars/amy.body.json",
+        "digestSRI": "sha384-LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL",
+        "mediaType": "application/json",
+        "bytes": 21400
+      }
+    },
+    "outerMesh": {
+      "outerMeshId": "amy-glb-outer-0",
+      "bodyKind": "glb-body",
+      "fileRef": {
+        "uri": "https://pod.example.org/avatars/amy.outer-mesh.json",
+        "digestSRI": "sha384-MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+        "mediaType": "application/vnd.openspatial.avatar-outer-mesh+json",
+        "bytes": 148000
+      }
+    },
+    "assets": {
+      "representation": "skinned-mesh",
+      "meshAssetRef": {
+        "uri": "https://example.org/avatars/amy.glb",
+        "digestSRI": "sha384-KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK",
+        "mediaType": "model/gltf-binary",
+        "bytes": 950012
+      },
+      "skinJointCount": 71,
+      "materialCount": 1,
+      "textureCount": 2
+    },
+    "report": {
+      "contract": "avatar-body-provider/0",
+      "providerId": "osl-glb-body-provider/0",
+      "bodyKind": "glb-body",
+      "sceneRepresentation": "skinned-mesh",
+      "seed": 1001,
+      "naturalHeight_m": 1.68,
+      "outputHeight_m": 1.68,
+      "settledToBindPose": true,
+      "maxSettle_deg": 0.04,
+      "maxSettle_m": 0.00002,
+      "outputDigestSRI": "sha384-MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+      "warnings": []
+    }
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "schema": "animation-solver-step-exchange/1",
+  "pipelineSchemaRef": "animation-solver-pipeline/1",
+  "stepInput": {
+    "schema": "animation-solver-step-input/1",
+    "frameIndex": 5,
+    "dt_s": -0.016,
+    "moverState": {
+      "position_m": [0.0, 0.0, 0.0],
+      "yaw_rad": 0.0,
+      "speed_mps": 0.0,
+      "vy_mps": 0.0,
+      "turnRate_radps": 0.0,
+      "grounded": true,
+      "phase": "none",
+      "phaseTime_s": 0.0,
+      "timeToContact_s": 0.0,
+      "floorY_m": 0.0
+    },
+    "gaitState": {
+      "slot": "idle",
+      "rate": 1.0,
+      "strideSpeed_mps": 0.0,
+      "supportWeight": 1.0
+    },
+    "groundQuery": {
+      "rootFloorY_m": 0.0,
+      "leftFootFloorY_m": 0.0,
+      "rightFootFloorY_m": 0.0,
+      "normal": [0.0, 1.0, 0.0]
+    },
+    "worldColliders": [],
+    "outerMesh": {
+      "schemaRef": "avatar-outer-mesh/0",
+      "outerMeshId": "mira-outer-0",
+      "bodyKind": "glb-body",
+      "hidingMode": "triangle-mask",
+      "colliderProxies": []
+    },
+    "itemContacts": [],
+    "ragdollBlendTargets": {
+      "leftUpperArm": 1.45
+    },
+    "authorityMask": {
+      "roleSet": "vrm-humanoid/1",
+      "rootAuthority": "none",
+      "roles": {
+        "leftUpperArm": { "mode": "pd-motor", "weight": 1.45 }
+      }
+    },
+    "inputPose": {
+      "rootMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+      "jointLocalRotations": {
+        "hips": [0, 0, 0, 1]
+      }
+    }
+  },
+  "stepOutput": {
+    "schema": "animation-solver-step-output/1",
+    "solverId": "physics.articulated-ragdoll",
+    "stage": "physics-ragdoll",
+    "refused": null,
+    "authorityMask": {
+      "roleSet": "vrm-humanoid/1",
+      "rootAuthority": "none",
+      "roles": {
+        "leftUpperArm": { "mode": "pd-motor", "weight": 1.45 }
+      }
+    },
+    "jointLocalRotations": {
+      "hips": [0, 0, 0, 1]
+    },
+    "rootDelta": {
+      "mode": "none",
+      "deltaTranslation_m": [0, 0, 0],
+      "deltaRotation": [0, 0, 0, 1]
+    },
+    "report": {
+      "solverId": "physics.articulated-ragdoll",
+      "stage": "physics-ragdoll",
+      "changedRoles": ["leftUpperArm"],
+      "activeRagdollBlend": {
+        "leftUpperArm": 1.45
+      }
+    }
+  },
+  "completedPose": {
+    "schema": "completed-pose/1",
+    "rootMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    "rootFrame": "world",
+    "frame": "avatar-holder",
+    "jointFrame": "nearest-mapped-parent-or-holder",
+    "units": "metres",
+    "matrixOrder": "column-major",
+    "jointIds": ["hips"],
+    "parentJointIds": [null],
+    "jointLocalMatrices": [[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.94, 0, 1]],
+    "attachments": []
+  }
+}

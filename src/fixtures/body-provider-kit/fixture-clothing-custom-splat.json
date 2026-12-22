@@ -1,0 +1,271 @@
+{
+  "schema": "clothing-solver/0",
+  "capabilities": {
+    "contract": "clothing-solver/0",
+    "solverId": "ref-splat-garment-drape/0",
+    "outputModes": {
+      "baked-whole-avatar": "unavailable",
+      "baked-rigged-garments": "unavailable",
+      "realtime-solver": "unavailable",
+      "custom-representation": "supported"
+    },
+    "bodyKinds": {
+      "glb-body": "limited",
+      "procedural-body": "limited",
+      "ragdoll-splat-body": "supported"
+    },
+    "hidingModes": {
+      "triangle-mask": "unavailable",
+      "alpha-or-splat-cull": "supported",
+      "unhideable-shell": "supported"
+    },
+    "structures": {
+      "actionforge": "supported",
+      "mixamo": "supported",
+      "unreal": "supported",
+      "vrm": "supported",
+      "procedural": "supported",
+      "custom-mapped": "supported"
+    },
+    "regions": {
+      "head": "supported",
+      "face": "unavailable",
+      "upper": "supported",
+      "arm_l": "supported",
+      "arm_r": "supported",
+      "hand_l": "unavailable",
+      "hand_r": "unavailable",
+      "lower": "supported",
+      "leg_l": "supported",
+      "leg_r": "supported",
+      "foot_l": "unavailable",
+      "foot_r": "unavailable"
+    },
+    "garments_max": 3,
+    "rigidBodySkin": "supported",
+    "reasons": {
+      "outputModes.baked-whole-avatar": "Emits proxy-cage-bound 3D Gaussian splat garments rather than merged glTF triangle meshes.",
+      "outputModes.baked-rigged-garments": "Emits articulated splat garment layers rather than glTF skinned meshes.",
+      "outputModes.realtime-solver": "Uses custom-representation with Stage 4 cage-Gaussian deformation.",
+      "bodyKinds.glb-body": "Requires a renderer capable of compositing articulated splat garments over skinned meshes.",
+      "bodyKinds.procedural-body": "Requires a renderer capable of compositing articulated splat garments over procedural meshes.",
+      "hidingModes.triangle-mask": "Culls underlying body Gaussians via alpha-or-splat-cull rather than triangle index buffers.",
+      "regions.face": "Face accessories belong to worn equipment slots.",
+      "regions.hand_l": "Fine finger splat shells not supported.",
+      "regions.hand_r": "Fine finger splat shells not supported.",
+      "regions.foot_l": "Foot splat shells not supported.",
+      "regions.foot_r": "Foot splat shells not supported."
+    }
+  },
+  "request": {
+    "outerMesh": {
+      "outerMeshId": "splat-acorn-01-cage-0",
+      "avatarId": "splat-acorn-01",
+      "bodyKind": "ragdoll-splat-body",
+      "roleSet": "vrm-humanoid/1",
+      "bodyHiding": {
+        "hidingMode": "alpha-or-splat-cull",
+        "hideableRegions": ["upper", "arm_l", "arm_r", "lower", "leg_l", "leg_r"],
+        "minClearance_m": 0.004
+      },
+      "colliderProxyIds": [
+        "ragdoll-pelvis-obb",
+        "ragdoll-chest-obb",
+        "ragdoll-head-sphere",
+        "ragdoll-upperarm-l",
+        "ragdoll-upperarm-r"
+      ],
+      "fileRef": {
+        "uri": "https://pod.example.org/avatars/splat-acorn-01.outer-mesh.json",
+        "digestSRI": "sha384-JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJ",
+        "mediaType": "application/vnd.openspatial.avatar-outer-mesh+json"
+      }
+    },
+    "bodyRecord": {
+      "schema": "osl-fitting-body/1",
+      "id": "splat-acorn-01",
+      "height_m": 1.74,
+      "fileRef": {
+        "uri": "https://pod.example.org/avatars/splat-acorn-01.body.json",
+        "digestSRI": "sha384-IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII",
+        "mediaType": "application/json"
+      }
+    },
+    "garments": [
+      {
+        "garment": {
+          "schema": "garment/1",
+          "id": "jacket-puffer-splat",
+          "made_on": {
+            "body": "splat-template-0",
+            "height_m": 1.75,
+            "rest_pose_kind": "T",
+            "structure": "custom-mapped"
+          },
+          "covers": ["upper", "arm_l", "arm_r"],
+          "hides": ["upper", "arm_l", "arm_r"],
+          "wear_order": 30,
+          "stretch_limit": 1.35,
+          "fabric": {
+            "kind": "splat-shell",
+            "thickness_m": 0.015
+          },
+          "supportedOutputModes": ["custom-representation"]
+        },
+        "assetRef": {
+          "uri": "https://pod.example.org/garments/jacket-puffer-splat.spz",
+          "digestSRI": "sha384-8888888888888888888888888888888888888888888888888888888888888888",
+          "mediaType": "application/vnd.openspatial.splat+spz"
+        }
+      }
+    ],
+    "outfit": {
+      "schema": "outfit/1",
+      "body": "splat-acorn-01",
+      "garments": [
+        { "id": "jacket-puffer-splat", "wear_order": 30 }
+      ]
+    },
+    "poseEnvelope": {
+      "restPose": "T",
+      "clips": [
+        { "clipId": "idle_loop", "fps": 30, "frames": 76 },
+        { "clipId": "walk_loop", "fps": 30, "frames": 41 }
+      ]
+    },
+    "settings": {
+      "outputMode": "custom-representation",
+      "seed": 5150,
+      "frameBudget_ms": 1.5
+    }
+  },
+  "output": {
+    "status": "ok",
+    "outputMode": "custom-representation",
+    "representationType": "articulated-splat-garment",
+    "sceneTarget": "articulated-splat",
+    "garmentPayloads": [
+      {
+        "garmentId": "jacket-puffer-splat",
+        "wear_order": 30,
+        "assetRef": {
+          "uri": "https://pod.example.org/dressed/splat-acorn-01-jacket.spz",
+          "digestSRI": "sha384-2222222222222222222222222222222222222222222222222222222222222222",
+          "mediaType": "application/vnd.openspatial.splat+spz",
+          "bytes": 1640000
+        },
+        "bindingDescriptor": {
+          "kind": "proxy-cage-gaussians",
+          "boundRoles": [
+            "spine",
+            "leftUpperArm",
+            "leftLowerArm",
+            "rightUpperArm",
+            "rightLowerArm"
+          ],
+          "splatCount": 32400,
+          "cageTriangleCount": 860
+        }
+      }
+    ],
+    "bodyOcclusion": {
+      "occlusionKind": "alpha-or-splat-cull",
+      "hiddenRegions": ["upper", "arm_l", "arm_r"],
+      "splatCullMaskRef": {
+        "uri": "https://pod.example.org/dressed/splat-acorn-01-cull.bin",
+        "digestSRI": "sha384-3333333333333333333333333333333333333333333333333333333333333333",
+        "mediaType": "application/octet-stream",
+        "bytes": 10563
+      },
+      "hiddenCountByRegion": {
+        "upper": 14200,
+        "arm_l": 4100,
+        "arm_r": 4100
+      }
+    },
+    "stageHook": {
+      "contract": "animation-solver-pipeline/1",
+      "stage": "secondary-deformation",
+      "stageIndex": 4
+    }
+  },
+  "report": {
+    "schema": "clothing-fit-report/0",
+    "solverContract": "clothing-solver/0",
+    "solverId": "ref-splat-garment-drape/0",
+    "outputMode": "custom-representation",
+    "passed": true,
+    "refusalReasons": [],
+    "determinism": {
+      "seed": 5150,
+      "run1Sha256": "fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321",
+      "run2Sha256": "fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321",
+      "identical": true
+    },
+    "skin_through": {
+      "tolerance_m": 0.003,
+      "coveredRegionsChecked": ["upper", "arm_l", "arm_r"],
+      "overToleranceVertexFrames": 0,
+      "worstDepth_m": 0.0009,
+      "worstClip": "walk_loop",
+      "worstFrame": 19,
+      "outsideCoveredRegions": {}
+    },
+    "garment_into_garment": {
+      "tolerance_m": 0.003,
+      "pairCount": 0,
+      "overToleranceVertexFrames": 0,
+      "worstDepth_m": 0.0
+    },
+    "stretch": {
+      "growthThreshold_m": 0.003,
+      "squeezeFloor": 1.0,
+      "restFit": {
+        "limit": 1.35,
+        "worstRatio": 1.14,
+        "p95Ratio": 1.04,
+        "edgesOverLimitAndThreshold": 0,
+        "byRegion": {
+          "upper": { "worstRatio": 1.14, "p95Ratio": 1.04 },
+          "arm_l": { "worstRatio": 1.09, "p95Ratio": 1.03 },
+          "arm_r": { "worstRatio": 1.09, "p95Ratio": 1.03 }
+        }
+      },
+      "inMotion": {
+        "limit": 1.5,
+        "worstRatio": 1.22,
+        "p95Ratio": 1.06,
+        "edgesOverLimitAndThreshold": 0,
+        "byClip": {
+          "idle_loop": { "worstRatio": 1.08, "p95Ratio": 1.02, "edgesOverLimitAndThreshold": 0 },
+          "walk_loop": { "worstRatio": 1.22, "p95Ratio": 1.06, "edgesOverLimitAndThreshold": 0 }
+        }
+      },
+      "worstCaseBound": {
+        "multiplierLimit": 2.0,
+        "worstMultiplier": 1.05,
+        "passedAllClips": true,
+        "byClip": {
+          "idle_loop": { "dressedWorstRatio": 1.15, "madeOnWorstRatio": 1.12, "multiplier": 1.03 },
+          "walk_loop": { "dressedWorstRatio": 1.38, "madeOnWorstRatio": 1.31, "multiplier": 1.05 }
+        }
+      }
+    },
+    "points_inside_body": {
+      "threshold_m": 0.003,
+      "countOverThreshold": 0,
+      "worstDepth_m": 0.0002
+    },
+    "mesh_integrity": {
+      "vertexCountBefore": 442,
+      "vertexCountAfter": 442,
+      "reversedNormalsCount": 0
+    },
+    "runtime_budget": {
+      "frame_budget_ms": 1.5,
+      "measured_median_ms": 0.55,
+      "measured_p95_ms": 0.88,
+      "substeps": 1
+    }
+  }
+}
