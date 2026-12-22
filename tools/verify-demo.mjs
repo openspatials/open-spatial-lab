@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findBrowser } from "./find-browser.mjs";
+import { SHARED_CATALOG_ITEMS } from "../web/shared-catalog-items.mjs";
 
 const require = createRequire(import.meta.url);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -313,9 +314,8 @@ async function main() {
   for (const avatar of avatarCatalog.avatars) {
     if (avatar.type !== "parametric") await assertBinaryAsset(new URL(avatar.url, BASE));
   }
-  const equipmentCatalog = await json(`${BASE}/assets/equip-catalog.json`);
-  for (const item of equipmentCatalog.items) {
-    await assertBinaryAsset(new URL(item.assetUri, BASE));
+  for (const item of SHARED_CATALOG_ITEMS) {
+    await assertBinaryAsset(new URL(item.url, BASE));
   }
 
   const executablePath = findBrowser();

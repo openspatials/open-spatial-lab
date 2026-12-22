@@ -1,0 +1,279 @@
+{
+  "schema": "scene/0",
+  "layersContract": "scene-layers/1",
+  "description": "Explicit single-active environment/sky precedence across world (10) and weather-dome overlay (50), plus non-exportable debug layer, demonstrating deterministic sky fallback when weather-dome hides or unmounts.",
+  "revision": 3,
+  "layerPolicy": {
+    "environmentResolution": "single-active-explicit-precedence",
+    "navigationResolution": "highest-precedence-authored-then-defaults",
+    "crossLayerAttachPolicy": "strict-target-exists-acyclic-orphan-on-withdraw",
+    "postLoadIncludeAssetOrder": ["images", "textures", "materials", "geometries"]
+  },
+  "layers": [
+    {
+      "name": "world",
+      "kind": "content",
+      "role": "world",
+      "order": 0,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "/x3d-worlds/courtyard.x3d.json",
+        "format": "x3d-json"
+      },
+      "environmentPrecedence": 10,
+      "navigationPrecedence": 20,
+      "exportable": true,
+      "navigation": {
+        "modes": ["WALK", "ANY"],
+        "speed": 2.0,
+        "avatarSize": [0.25, 1.6, 0.75],
+        "headlight": false
+      },
+      "environment": {
+        "background": {
+          "skyColor": [0.52, 0.71, 0.92]
+        },
+        "color": [1.0, 0.98, 0.95],
+        "intensity": 0.55,
+        "image": null
+      },
+      "entities": [
+        {
+          "id": "DEF:Plaza",
+          "name": "Plaza",
+          "parent": null,
+          "transform": {
+            "translation": [0, 0, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "mesh": {
+              "primitives": [
+                {
+                  "geometry": "g-plaza",
+                  "material": "m-stone"
+                }
+              ]
+            }
+          },
+          "source": null,
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {
+          "m-stone": {
+            "model": "classic",
+            "colorSpace": "linear",
+            "diffuseColor": [0.55, 0.53, 0.5],
+            "emissiveColor": [0, 0, 0],
+            "specularColor": [0.05, 0.05, 0.05],
+            "ambientIntensity": 0.6,
+            "shininess": 0.15,
+            "transparency": 0.0,
+            "doubleSided": false
+          }
+        },
+        "geometries": {
+          "g-plaza": {
+            "type": "box",
+            "size": [24, 0.2, 24]
+          }
+        }
+      }
+    },
+    {
+      "name": "weather-dome",
+      "kind": "content",
+      "role": "overlay",
+      "order": 50,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "/assets/worlds/dusk-lighting-overlay.gltf",
+        "format": "gltf"
+      },
+      "environmentPrecedence": 50,
+      "navigationPrecedence": 5,
+      "exportable": true,
+      "navigation": null,
+      "environment": {
+        "background": {
+          "skyColor": [0.14, 0.16, 0.28]
+        },
+        "color": [0.85, 0.62, 0.48],
+        "intensity": 0.85,
+        "image": "/x3d-worlds/environments/sky-gradient.hdr"
+      },
+      "entities": [
+        {
+          "id": "nodes/sun-fill",
+          "name": "DuskKeyLight",
+          "parent": null,
+          "transform": {
+            "translation": [0, 8, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "light": {
+              "type": "directional",
+              "color": [1.0, 0.72, 0.48],
+              "intensity": 1.25,
+              "direction": [-0.4, -0.8, -0.4472136],
+              "scope": "global"
+            }
+          },
+          "source": null,
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {},
+        "geometries": {}
+      }
+    },
+    {
+      "name": "debug-colliders",
+      "kind": "content",
+      "role": "debug",
+      "order": 900,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "diagnostics",
+        "writerId": "diag:collider-overlay"
+      },
+      "source": {
+        "uri": null,
+        "format": "application"
+      },
+      "environmentPrecedence": null,
+      "navigationPrecedence": null,
+      "exportable": false,
+      "navigation": null,
+      "environment": null,
+      "defaults": null,
+      "externalSchemaRefs": ["avatar-outer-mesh/0"],
+      "entities": [
+        {
+          "id": "debug:plaza-bounds",
+          "name": "PlazaBoundsWire",
+          "parent": null,
+          "attach": {
+            "layer": "world",
+            "id": "DEF:Plaza"
+          },
+          "transform": {
+            "translation": [0, 0, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "mesh": {
+              "primitives": [
+                {
+                  "geometry": "g-wire",
+                  "material": "m-wire"
+                }
+              ]
+            }
+          },
+          "source": null,
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {
+          "m-wire": {
+            "model": "unlit",
+            "baseColorFactor": [0.1, 1.0, 0.4, 0.35],
+            "doubleSided": true,
+            "alphaMode": "BLEND"
+          }
+        },
+        "geometries": {
+          "g-wire": {
+            "type": "box",
+            "size": [24.02, 0.22, 24.02]
+          }
+        }
+      }
+    }
+  ],
+  "resolvedState": {
+    "visibleLayers": ["world", "weather-dome", "debug-colliders"],
+    "activeEnvironmentLayer": "weather-dome",
+    "activeNavigationLayer": "world",
+    "activeArrivalCamera": null,
+    "orphanedAttachRefs": []
+  },
+  "lifecycleOps": [
+    {
+      "op": "setLayerVisible",
+      "actor": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host",
+        "ownedLayer": "*"
+      },
+      "layerName": "weather-dome",
+      "visible": false,
+      "expectedChangeKind": "layer-visible",
+      "syncOutcome": "in-place",
+      "activeEnvironmentLayerAfter": "world"
+    },
+    {
+      "op": "setLayerVisible",
+      "actor": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host",
+        "ownedLayer": "*"
+      },
+      "layerName": "weather-dome",
+      "visible": true,
+      "expectedChangeKind": "layer-visible",
+      "syncOutcome": "in-place",
+      "activeEnvironmentLayerAfter": "weather-dome"
+    },
+    {
+      "op": "removeLayer",
+      "actor": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host",
+        "ownedLayer": "*"
+      },
+      "layerName": "weather-dome",
+      "expectedChangeKind": "layer-removed",
+      "syncOutcome": "in-place",
+      "activeEnvironmentLayerAfter": "world"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "schema": "uri-resolver/1",
+  "recordId": "bad-uri-resolver-ssrf-endpoint",
+  "roadmapNode": "uriresolv",
+  "environment": "production",
+  "inputUri": "did:web:evil-venue.openspatials.example?service=spatial-asset&relativeRef=/latest/meta-data/",
+  "inputScheme": "did:",
+  "resolverKind": "w3c-did-core-service",
+  "resolutionTrace": {
+    "didMethod": "web",
+    "serviceParam": "spatial-asset",
+    "relativeRef": "/latest/meta-data/",
+    "spatialddsAuthority": null,
+    "spatialddsTopicOrService": null,
+    "spatialddsObjectId": null,
+    "didDocumentOrigin": "https://evil-venue.openspatials.example",
+    "serviceEndpointRaw": "https://169.254.169.254",
+    "resolvedUrl": "https://169.254.169.254/latest/meta-data/",
+    "resolvedScheme": "https:",
+    "resolvedIp": "169.254.169.254",
+    "redirectCount": 1,
+    "resolutionHops": 1,
+    "resolverFetchedRawContent": false
+  },
+  "assetAdmissionHandoff": {
+    "targetSchemaRef": "asset-admission/1",
+    "enforced": true,
+    "localTestOverride": false,
+    "expectedDigestSRI": "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+    "mediaType": "model/gltf-binary",
+    "mediaTypeDispatch": "gltf-importer",
+    "quietDiscoveryStage": "engage",
+    "visitorEngaged": true,
+    "admittedPlaceOrigins": [
+      "https://evil-venue.openspatials.example"
+    ],
+    "originRole": "place"
+  },
+  "failurePlaceholder": {
+    "enabled": true,
+    "label": "Blocked SSRF endpoint",
+    "fallbackGeometry": "wireframe-bounds"
+  },
+  "decision": {
+    "status": "refused",
+    "refusalCode": "ssrf-resolved-endpoint",
+    "reason": "DID service endpoint resolved to cloud metadata IP 169.254.169.254 with redirect"
+  }
+}

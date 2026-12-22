@@ -117,8 +117,20 @@ export const TEST_MODULES = Object.freeze({
 //                      ("fetch <result>"); every other Notify logs "notified". The payload's length is kept at FETCH_LEN.
 //   uePointerListener  Open as ueNodeMaker (one node, Box, under the attachment root); Notify logs "notified". The
 //                      pointer events themselves reach the check through the host's record of Notify events.
+//   ueBusyTimer({ delayMs, busyMs, busyCalls })  Open (attachment 1) sets a repeating timer of delayMs; Notify spins on
+//                      clock.monotonic-ns for busyMs in its first busyCalls calls (every call when busyCalls is 0), then
+//                      logs "tick". Needs ue.clock.read and ue.clock.timer.
+//   ueTimerNode({ delayMs })  Open as ueNodeMaker, then a repeating timer of delayMs; Notify logs "tick" for any event.
+//
+// ue:host@0.3.0 modules (ui):
+//
+//   uePanelMaker({ paths, times })  Open: for each data path in `paths` (default "card", then "full") that has a value,
+//                      calls ui.panel-set `times` times (default 1) with that value as the payload (a JSON object
+//                      { size, document }), logging "panel-set <result>" each time; a path without a value is skipped.
+//                      Notify logs "notified". The panel events reach the check through the host's record of Notify
+//                      events.
 
-const UE = { BUF: 16384, BUF2: 20480, TMP_END: 24640, FETCH_LEN: 24648, HEAP: 32768, DATA: 1024 };
+const UE = { BUF: 16384, BUF2: 20480, TMP_END: 24640, FETCH_LEN: 24648, COUNT: 24656, HEAP: 32768, DATA: 1024 };
 
 const sleb = (input) => {
   let value = BigInt(input);
@@ -347,6 +359,42 @@ const FETCHER_OPEN = (times, every = 0) => (text) => {
     END,
   ];
 };
+const TIMER_FETCHER_OPEN = (every = 600) => (text) => {
+  const path = text.add('{"path":"fetch"}'), dataTag = text.add("data.get");
+  const timer = { payload: text.add(`{"delay-ms":${every},"repeat":true}`), tag: text.add("timer.set") };
+  // locals: 3 data result i64, 4 payload length i32
+  return [
+    ...locals(I64, I32),
+    ...send(2, 2, path), ...op.tee(3), ...op.i64(0), 0x53, 0x04, 0x40,
+    ...logNum(dataTag)(op.get(3)),
+    0x05,
+    ...op.get(3), 0xa7, ...op.set(4),
+    ...op.i32(UE.FETCH_LEN), ...op.get(4), ...op.store32(0),
+    ...op.i32(UE.BUF2 + 8), ...op.get(3), ...op.i64(32), 0x88, 0xa7, ...op.get(4), ...op.call(F.append), 0x1a,
+    ...logNum(timer.tag)(send(5, 1, timer.payload)),
+    END,
+    END,
+  ];
+};
+const STORAGE_AND_FETCH_OPEN = (text) => {
+  const key = text.add('{"key":"note"}'), fetchPath = text.add('{"path":"fetch"}');
+  const getTag = text.add("get"), fetchTag = text.add("fetch");
+  // locals: 3 result i64, 4 payload length i32
+  return [
+    ...locals(I64, I32),
+    ...send(7, 1, key), ...op.tee(3), ...op.i64(0), 0x53, 0x04, 0x40,
+    ...logNum(getTag)(op.get(3)),
+    0x05,
+    ...unpack(3), ...op.call(F.logText),
+    END,
+    ...send(2, 2, fetchPath), ...op.tee(3), ...op.i64(0), 0x59, 0x04, 0x40,
+    ...op.get(3), 0xa7, ...op.set(4),
+    ...op.i32(UE.BUF2 + 8), ...op.get(3), ...op.i64(32), 0x88, 0xa7, ...op.get(4), ...op.call(F.append), 0x1a,
+    ...logNum(fetchTag)([...op.i32(6), ...op.i32(1), ...op.i32(UE.BUF2 + 8), ...op.get(4), ...op.call(F.send)]),
+    END,
+    END,
+  ];
+};
 const NOTIFIED = (text) => {
   const notified = text.add("notified");
   return [0x00, ...op.i32(notified.ptr), ...op.i32(notified.len), ...op.call(F.logText), ...op.i64(0), END];
@@ -387,6 +435,102 @@ const STORAGE_USER_OPEN = (text) => {
   return [...locals(I64), ...getAndLog, ...fromData(setPath, 2, setTag), ...fromData(deletePath, 3, deleteTag), END];
 };
 
+// Notify of the busy timer: counts its calls in memory at UE.COUNT; the first `busyCalls` calls (every call when 0) spin
+// on clock.monotonic-ns until `busyMs` have passed; every call logs "tick".
+const BUSY_NOTIFY = (busyMs, busyCalls) => (text) => {
+  const empty = text.add("{}"), tick = text.add("tick");
+  const spin = [
+    ...send(4, 2, empty), ...op.set(2),
+    0x03, 0x40,
+    ...send(4, 2, empty), ...op.get(2), 0x7d, ...op.i64(Math.round(busyMs * 1e6)), 0x53, 0x0d, 0x00,
+    END,
+  ];
+  // locals: 2 start i64, 3 count i32
+  return [
+    ...locals(I64, I32),
+    ...op.i32(UE.COUNT), ...op.i32(UE.COUNT), 0x28, 0x02, 0x00, ...op.i32(1), 0x6a, ...op.tee(3), ...op.store32(0),
+    ...(busyCalls > 0 ? [...op.get(3), ...op.i32(busyCalls), 0x4d, 0x04, 0x40, ...spin, END] : spin),
+    ...op.i32(tick.ptr), ...op.i32(tick.len), ...op.call(F.logText),
+    ...op.i64(0),
+    END,
+  ];
+};
+// Open of the busy timer: attachment 1 sets one repeating timer of `delayMs`.
+const BUSY_TIMER_OPEN = (delayMs) => (text) => {
+  const every = text.add(`{"delay-ms":${delayMs},"repeat":true}`), tag = text.add("timer.set");
+  return [0x00, ...op.get(0), ...op.i64(1), 0x51, 0x04, 0x40, ...logNum(tag)(send(5, 1, every)), END, END];
+};
+// Open of the timer node: one node, Box, under the attachment root (as ueNodeMaker), then one repeating timer.
+const TIMER_NODE_OPEN = (delayMs) => (text) => {
+  const node = NODE_MAKER_OPEN("assets/Box.glb")(text);
+  const every = text.add(`{"delay-ms":${delayMs},"repeat":true}`), tag = text.add("timer.set");
+  return [...node.slice(0, -1), ...logNum(tag)(send(5, 1, every)), END];
+};
+
+// Open of the panel maker: for each data path with a value, ui.panel-set (8, 1) with it as the payload, `times` times.
+// The value's bytes (from data.get) are sent where they are; the header goes in the 8 bytes before them.
+const PANEL_OPEN = (paths, times) => (text) => {
+  const tag = text.add("panel-set");
+  const items = paths.map((path) => text.add(JSON.stringify({ path })));
+  // locals: 3 data result i64, 4 count i32
+  const one = (item) => [
+    ...send(2, 2, item), ...op.tee(3), ...op.i64(0), 0x59, 0x04, 0x40,
+    ...op.i32(0), ...op.set(4),
+    0x03, 0x40,
+    ...logNum(tag)([...op.i32(8), ...op.i32(1), ...unpack(3), ...op.call(F.send)]),
+    ...op.get(4), ...op.i32(1), 0x6a, ...op.tee(4), ...op.i32(times), 0x48, 0x0d, 0x00,
+    END,
+    END,
+  ];
+  return [...locals(I64, I32), ...items.flatMap(one), END];
+};
+
+// Open and Notify of the paired widget counter (ue:host@0.4.0, ui.widget-push):
+// Open initializes UE.COUNT to `initial` and calls ui.widget-push (8, 3) `openPushes` times with
+// {"topic":"state","payload":"{\"queue\":<count>}"}, logging "widget-push <result>" each time.
+// Notify checks for a widget event ({"type":"widget"...}, "w" at byte 9): increments UE.COUNT and calls ui.widget-push
+// with the updated queue count; any other event logs "notified".
+const pushQueue = (head, tail, tag, endLocal) => [
+  ...op.i32(UE.BUF2 + 8), ...appendStatic(head),
+  ...op.i32(UE.COUNT), 0x28, 0x02, 0x00, 0xad, ...op.call(F.itoa),
+  ...appendStatic(tail), ...op.set(endLocal),
+  ...logNum(tag)([...op.i32(8), ...op.i32(3), ...op.i32(UE.BUF2 + 8), ...op.get(endLocal), ...op.i32(UE.BUF2 + 8), 0x6b, ...op.call(F.send)]),
+];
+const WIDGET_COUNTER_OPEN = (initial, openPushes) => (text) => {
+  const head = text.add('{"topic":"state","payload":"{\\"queue\\":');
+  const tail = text.add('}"}');
+  const tag = text.add("widget-push");
+  // locals: 3 end i32, 4 loop count i32
+  return [
+    ...locals(I32, I32),
+    ...op.i32(UE.COUNT), ...op.i32(initial), ...op.store32(0),
+    ...(openPushes > 0 ? [
+      0x03, 0x40,
+      ...pushQueue(head, tail, tag, 3),
+      ...op.get(4), ...op.i32(1), 0x6a, ...op.tee(4), ...op.i32(openPushes), 0x48, 0x0d, 0x00,
+      END,
+    ] : []),
+    END,
+  ];
+};
+const WIDGET_COUNTER_NOTIFY = (text) => {
+  const head = text.add('{"topic":"state","payload":"{\\"queue\\":');
+  const tail = text.add('}"}');
+  const tag = text.add("widget-push"), notified = text.add("notified");
+  // locals: 2 end i32
+  return [
+    ...locals(I32),
+    ...op.get(0), 0x2d, 0x00, 0x09, ...op.i32(119), 0x46, 0x04, 0x40,
+    ...op.i32(UE.COUNT), ...op.i32(UE.COUNT), 0x28, 0x02, 0x00, ...op.i32(1), 0x6a, ...op.store32(0),
+    ...pushQueue(head, tail, tag, 2),
+    0x05,
+    ...op.i32(notified.ptr), ...op.i32(notified.len), ...op.call(F.logText),
+    END,
+    ...op.i64(0),
+    END,
+  ];
+};
+
 export const UE_TEST_MODULES = Object.freeze({
   ueNodeMaker: ({ resource = "assets/Box.glb" } = {}) => ueModule({ open: NODE_MAKER_OPEN(resource) }),
   ueUnknownMethod: () => ueModule({ open: ONE_CALL_OPEN(1, 99, "{}", "unknown-method") }),
@@ -398,6 +542,12 @@ export const UE_TEST_MODULES = Object.freeze({
   ueInitialPages2048: () => ueModule({ pages: 2048 }),
   ueGrowsMemory: () => ueModule({ init: returnsZero(GROW_UNTIL_REFUSED) }),
   ueFetcher: ({ times = 1, every = 0 } = {}) => ueModule({ open: FETCHER_OPEN(times, every), notify: every > 0 ? FETCH_AGAIN_NOTIFY : NOTIFIED }),
+  ueTimerFetcher: ({ every = 600 } = {}) => ueModule({ open: TIMER_FETCHER_OPEN(every), notify: FETCH_AGAIN_NOTIFY }),
+  ueStorageAndFetch: () => ueModule({ pages: 8, open: STORAGE_AND_FETCH_OPEN, notify: NOTIFIED }),
   uePointerListener: ({ resource = "assets/Box.glb" } = {}) => ueModule({ open: NODE_MAKER_OPEN(resource), notify: NOTIFIED }),
   ueStorageUser: () => ueModule({ pages: 8, open: STORAGE_USER_OPEN }),
+  ueBusyTimer: ({ delayMs = 20, busyMs = 0, busyCalls = 0 } = {}) => ueModule({ open: BUSY_TIMER_OPEN(delayMs), notify: BUSY_NOTIFY(busyMs, busyCalls) }),
+  ueTimerNode: ({ delayMs = 100 } = {}) => ueModule({ open: TIMER_NODE_OPEN(delayMs), notify: TICK_NOTIFY }),
+  uePanelMaker: ({ paths = ["card", "full"], times = 1 } = {}) => ueModule({ pages: 4, open: PANEL_OPEN(paths, times), notify: NOTIFIED }),
+  ueWidgetCounter: ({ initial = 2, openPushes = 1 } = {}) => ueModule({ pages: 2, open: WIDGET_COUNTER_OPEN(initial, openPushes), notify: WIDGET_COUNTER_NOTIFY }),
 });

@@ -1,0 +1,318 @@
+{
+  "schema": "presence-sync/1",
+  "fixtureId": "fixture-presence-pairwise-portal-crossing-and-reap",
+  "description": "Pairwise world-pseudonym session proving world-crossing ID rotation, shareBodyDetails=none privacy boundary, clean portal departure, and stale-reap entity removal after missed heartbeats.",
+  "sessionMode": "live-world",
+  "worldContext": {
+    "worldId": "world-denver-skyport",
+    "locationId": "loc-gate-12",
+    "worldOrigin": "https://skyport.openspatials.example",
+    "worldServerRevision": 90,
+    "sceneContractRef": "scene/0",
+    "layersContractRef": "scene-layers/1",
+    "avatarContractRef": "scene-avatar/1",
+    "expressionContractRef": "avatar-expression/1",
+    "moverContractRef": "animation-solver-pipeline/1",
+    "avatarRecordRef": "avatar-record/1"
+  },
+  "transport": {
+    "kind": "world-server-ws",
+    "endpointUri": "wss://skyport.openspatials.example/api/airport/presence",
+    "authMode": "first-message-token",
+    "localPreviewOnly": false,
+    "crossMachineVisible": true,
+    "supportsUnreliableDeltas": false
+  },
+  "lifecyclePolicy": {
+    "ttl_ms": 10000,
+    "hiddenTabTtl_ms": 60000,
+    "heartbeatInterval_ms": 3000,
+    "staleReap_ms": 4000,
+    "departTombstone_ms": 5000,
+    "maxConcurrentVisitors": 64,
+    "preventHeartbeatResurrection": true
+  },
+  "quantization": {
+    "positionResolution_mm": 1.0,
+    "quaternionEncoding": "smallest-three-12bit",
+    "expressionWeightBits": 8,
+    "minPositionDelta_m": 0.005,
+    "minYawDelta_rad": 0.005,
+    "minJointDelta_rad": 0.01,
+    "minExpressionWeightDelta": 0.02
+  },
+  "interpolation": {
+    "bufferDelay_ms": 120,
+    "maxExtrapolation_ms": 250,
+    "snapThreshold_m": 2.5,
+    "correctionSmoothing_s": 0.15,
+    "minPlayerSeparation_m": 0.72
+  },
+  "interestManagement": {
+    "mode": "world-bounded-small",
+    "interestRadius_m": 60.0,
+    "hysteresisMargin_m": 4.0,
+    "maxVisibleVisitors": 32,
+    "uplinkMaxPacketsPerSecond": 15,
+    "downlinkAggregateMaxPacketsPerSecond": 120,
+    "downlinkMaxBytesPerSecond": 49152,
+    "lodTiers": [
+      {
+        "tier": "high",
+        "minDistance_m": 0.0,
+        "maxDistance_m": 20.0,
+        "maxPacketsPerSecond": 15,
+        "jointSubsetMode": "upper-body-ik",
+        "expressionSyncEnabled": true,
+        "avatarLodTarget": "high"
+      },
+      {
+        "tier": "mid",
+        "minDistance_m": 20.0,
+        "maxDistance_m": 60.0,
+        "maxPacketsPerSecond": 5,
+        "jointSubsetMode": "root-locomotion-only",
+        "expressionSyncEnabled": false,
+        "avatarLodTarget": "mid"
+      }
+    ]
+  },
+  "privacy": {
+    "visitorIdPolicy": {
+      "mode": "pairwise-world-pseudonym",
+      "rotatesOnWorldCrossing": true,
+      "exposesGlobalAccountId": false,
+      "exposesHardwareOrDeviceId": false,
+      "permanentCorrelationConsent": {
+        "granted": false
+      }
+    },
+    "targetLayerOnly": "visitors",
+    "viewerPoseLeakedToExtensions": false,
+    "viewerPoseLeakedToExternalOrigins": false,
+    "allowedOutboundOrigins": [
+      "https://skyport.openspatials.example"
+    ],
+    "sharedAvatarItems": [
+      "avatar.model",
+      "preferences.displayName"
+    ],
+    "shareBodyDetails": "none"
+  },
+  "capabilities": {
+    "contract": "presence-sync/1",
+    "moduleId": "engine.net.world-server-ws",
+    "features": {
+      "liveMultiMachine": {
+        "status": "supported",
+        "level": "world-server authenticated WebSocket presence"
+      },
+      "webrtcFastPath": {
+        "status": "unavailable",
+        "reason": "terminal concourse profile uses reliable WS transport"
+      },
+      "spatialInterestCulling": {
+        "status": "supported",
+        "level": "60m bounded concourse radius with 2 LOD rings"
+      },
+      "quantizedPoseDeltas": {
+        "status": "supported",
+        "level": "1mm positions and smallest-three 12-bit quaternions"
+      },
+      "expressionDeltaSync": {
+        "status": "supported",
+        "level": "high-tier sparse facial deltas"
+      },
+      "pairwiseVisitorPrivacy": {
+        "status": "supported",
+        "level": "per-world pairwise pseudonyms rotated on portal crossing"
+      },
+      "inPlaceVisitorsSync": {
+        "status": "supported",
+        "level": "in-place visitors layer updates with 0 world rebuilds"
+      }
+    }
+  },
+  "events": [
+    {
+      "eventIndex": 0,
+      "at_ms": 1000,
+      "direction": "inbound",
+      "kind": "join",
+      "sessionVisitorId": "pw-denver-9f02a1",
+      "seq": 1,
+      "serverRevision": 91,
+      "frameStep": 2,
+      "distanceToLocal_m": 5.0,
+      "assignedLodTier": "high",
+      "payload": {
+        "displayName": "Traveler One",
+        "avatarRecordRef": "avatar-record/1",
+        "bodyKind": "glb-body",
+        "sceneRepresentation": "skinned-mesh"
+      }
+    },
+    {
+      "eventIndex": 1,
+      "at_ms": 1200,
+      "direction": "inbound",
+      "kind": "join",
+      "sessionVisitorId": "pw-denver-44c8e0",
+      "seq": 1,
+      "serverRevision": 92,
+      "frameStep": 2,
+      "distanceToLocal_m": 12.0,
+      "assignedLodTier": "high",
+      "payload": {
+        "displayName": "Traveler Two",
+        "avatarRecordRef": "avatar-record/1",
+        "bodyKind": "glb-body",
+        "sceneRepresentation": "skinned-mesh"
+      }
+    },
+    {
+      "eventIndex": 2,
+      "at_ms": 2000,
+      "direction": "inbound",
+      "kind": "join",
+      "sessionVisitorId": "pw-denver-77d1b2",
+      "seq": 1,
+      "serverRevision": 93,
+      "frameStep": 2,
+      "distanceToLocal_m": 8.0,
+      "assignedLodTier": "high",
+      "payload": {
+        "displayName": "Traveler Three",
+        "avatarRecordRef": "avatar-record/1",
+        "bodyKind": "glb-body",
+        "sceneRepresentation": "skinned-mesh"
+      }
+    },
+    {
+      "eventIndex": 3,
+      "at_ms": 3500,
+      "direction": "inbound",
+      "kind": "leave",
+      "sessionVisitorId": "pw-denver-9f02a1",
+      "seq": 2,
+      "serverRevision": 94,
+      "frameStep": 2,
+      "payload": {
+        "reason": "portal-crossing"
+      }
+    },
+    {
+      "eventIndex": 4,
+      "at_ms": 5000,
+      "direction": "inbound",
+      "kind": "heartbeat",
+      "sessionVisitorId": "pw-denver-77d1b2",
+      "seq": 2,
+      "serverRevision": 95,
+      "frameStep": 2,
+      "payload": {
+        "reason": "periodic_heartbeat"
+      }
+    },
+    {
+      "eventIndex": 5,
+      "at_ms": 8000,
+      "direction": "inbound",
+      "kind": "heartbeat",
+      "sessionVisitorId": "pw-denver-77d1b2",
+      "seq": 3,
+      "serverRevision": 96,
+      "frameStep": 2,
+      "payload": {
+        "reason": "periodic_heartbeat"
+      }
+    },
+    {
+      "eventIndex": 6,
+      "at_ms": 11500,
+      "direction": "inbound",
+      "kind": "reap",
+      "sessionVisitorId": "pw-denver-44c8e0",
+      "seq": 2,
+      "serverRevision": 97,
+      "frameStep": 2,
+      "payload": {
+        "reason": "ttl_expired"
+      }
+    }
+  ],
+  "sceneWrites": [
+    {
+      "at_ms": 1000,
+      "op": "addEntity",
+      "targetLayer": "visitors",
+      "layerRole": "application",
+      "sourceFormat": "application",
+      "writerKind": "application",
+      "writerId": "app:visitors",
+      "entityId": "visitor-pw-denver-9f02a1",
+      "syncKind": "in-place",
+      "worldRebuilds": 0
+    },
+    {
+      "at_ms": 1200,
+      "op": "addEntity",
+      "targetLayer": "visitors",
+      "layerRole": "application",
+      "sourceFormat": "application",
+      "writerKind": "application",
+      "writerId": "app:visitors",
+      "entityId": "visitor-pw-denver-44c8e0",
+      "syncKind": "in-place",
+      "worldRebuilds": 0
+    },
+    {
+      "at_ms": 2000,
+      "op": "addEntity",
+      "targetLayer": "visitors",
+      "layerRole": "application",
+      "sourceFormat": "application",
+      "writerKind": "application",
+      "writerId": "app:visitors",
+      "entityId": "visitor-pw-denver-77d1b2",
+      "syncKind": "in-place",
+      "worldRebuilds": 0
+    },
+    {
+      "at_ms": 3500,
+      "op": "removeEntity",
+      "targetLayer": "visitors",
+      "layerRole": "application",
+      "sourceFormat": "application",
+      "writerKind": "application",
+      "writerId": "app:visitors",
+      "entityId": "visitor-pw-denver-9f02a1",
+      "syncKind": "in-place",
+      "worldRebuilds": 0
+    },
+    {
+      "at_ms": 11500,
+      "op": "removeEntity",
+      "targetLayer": "visitors",
+      "layerRole": "application",
+      "sourceFormat": "application",
+      "writerKind": "application",
+      "writerId": "app:visitors",
+      "entityId": "visitor-pw-denver-44c8e0",
+      "syncKind": "in-place",
+      "worldRebuilds": 0
+    }
+  ],
+  "expectedFinalState": {
+    "activeVisitorIds": [
+      "pw-denver-77d1b2"
+    ],
+    "tombstonedVisitorIds": [],
+    "culledVisitorIds": [],
+    "visitorsLayerEntityIds": [
+      "visitor-pw-denver-77d1b2"
+    ],
+    "blockedResurrections": 0,
+    "worldRebuildCount": 0
+  }
+}

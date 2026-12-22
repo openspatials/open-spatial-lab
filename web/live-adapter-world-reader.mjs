@@ -77,20 +77,16 @@ export async function readWorld({ wowRef, base, transport, onLog }) {
   onLog(`wow: opening world "${wowRef}" -> graph ${graphUrl}`);
   const doc = await transport.getJson(graphUrl);
 
-  let graph, source, canonicalWalk = null;
+  let graph, spatialID, source, canonicalWalk = null;
   if (doc && doc.nodes && (Array.isArray(doc.nodes) || typeof doc.nodes === "object")) {
-    const hasExplicitRoot = doc.root != null || doc.rootId != null;
-    graph = {
-      spatialID: doc.spatialID || doc.spatial_id || wowRef,
-      root: doc.root != null ? doc.root : doc.rootId != null ? doc.rootId : null,
-      nodes: doc.nodes,
-      title: doc.title || null,
-      world: doc.world || null,
-    };
-    source = hasExplicitRoot ? "bundled-world-graph" : "bundled-world-graph";
+    // The whole world file, as served: the Web of Worlds importer reads it and keeps every member it has no place for.
+    graph = doc;
+    spatialID = doc.spatialID || doc.spatial_id || wowRef;
+    source = "bundled-world-graph";
   } else if (doc && doc.id !== undefined) {
     const read = await readGraph(graphUrl, doc, { transport, onLog });
     graph = { spatialID: wowRef, root: read.rootId, nodes: read.nodes, anchor: read.anchor };
+    spatialID = wowRef;
     source = "canonical-walk";
     canonicalWalk = read.stats;
   } else {
@@ -104,9 +100,9 @@ export async function readWorld({ wowRef, base, transport, onLog }) {
       ? Object.keys(graph.nodes).length
       : (graph.nodes || []).length;
 
-  const resolved = worldResolution({ graph, source, graphUrl, doc, canonicalWalk, nodeCount });
+  const resolved = worldResolution({ graph, spatialID, source, graphUrl, doc, canonicalWalk, nodeCount });
   onLog(
-    `wow: resolved spatialID=${graph.spatialID} nodes=${nodeCount} source=${source}` +
+    `wow: resolved spatialID=${spatialID} nodes=${nodeCount} source=${source}` +
       (canonicalWalk ? ` (walk: fetched=${canonicalWalk.fetched} failed=${canonicalWalk.failed})` : "")
   );
   return resolved;
@@ -209,11 +205,11 @@ export function readPortals(base, wowWorld, { transport, onLog }) {
   });
 }
 
-function worldResolution({ graph, source, graphUrl, doc, canonicalWalk, nodeCount }) {
+function worldResolution({ graph, spatialID, source, graphUrl, doc, canonicalWalk, nodeCount }) {
   return {
     graph,
     source,
-    spatialID: graph.spatialID,
+    spatialID,
     node_count: nodeCount,
     graph_url: graphUrl,
     base_url: (doc && doc.base_url) || null,

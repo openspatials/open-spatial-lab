@@ -1,0 +1,114 @@
+{
+  "schema": "world-model-layer/1",
+  "recordId": "bad-wml-dropped-metadata-and-dangling-crash",
+  "roadmapNode": "wml",
+  "sceneLayersSchemaRef": "scene-layers/1",
+  "layerHeader": {
+    "name": "lossy-semantics",
+    "kind": "meaning",
+    "role": "overlay",
+    "order": 300,
+    "visible": true,
+    "placement": {
+      "translation": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0]
+    },
+    "owner": {
+      "writerKind": "scene-manager",
+      "writerId": "engine:scene-host"
+    },
+    "environment": null,
+    "navigation": null,
+    "entities": [],
+    "exportable": true
+  },
+  "immutabilityPolicy": {
+    "readOnlyTargetLayers": true,
+    "targetLayerMutations": [],
+    "importerMetadataPreserved": false,
+    "droppedMetadataKeys": [
+      "KHR_xmp_json_ld",
+      "x3d:MetadataSet"
+    ],
+    "orphanHandlingMode": "throw-on-missing"
+  },
+  "knownTargetLayers": [
+    {
+      "layerName": "world",
+      "present": true,
+      "entityIds": ["DEF:TerminalFloor"]
+    },
+    {
+      "layerName": "removed-wing",
+      "present": false,
+      "entityIds": []
+    }
+  ],
+  "entries": [
+    {
+      "entryId": "wml:lossy-floor",
+      "target": {
+        "layer": "world",
+        "id": "DEF:TerminalFloor"
+      },
+      "state": "active",
+      "meaning": {
+        "classification": [
+          {
+            "vocabulary": "https://schema.openspatials.org/indoor/v1",
+            "term": "concourse_floor"
+          }
+        ],
+        "affordances": [
+          {
+            "action": "walk"
+          }
+        ],
+        "provenance": {
+          "capturedBy": "engine:gltf-importer",
+          "capturedAt": "2026-11-26T20:15:00Z",
+          "method": "importer-metadata",
+          "accuracyMetres": 0.02,
+          "sourceFormat": "gltf",
+          "sourcePath": "$.nodes[0].extras",
+          "preservedImporterMetadata": {}
+        },
+        "confidence": 1.0
+      }
+    },
+    {
+      "entryId": "wml:dangling-unhandled",
+      "target": {
+        "layer": "removed-wing",
+        "id": "DEF:MissingDesk"
+      },
+      "state": "active",
+      "meaning": {
+        "classification": [
+          {
+            "vocabulary": "https://schema.openspatials.org/venue/v1",
+            "term": "info_desk"
+          }
+        ],
+        "affordances": [],
+        "provenance": {
+          "capturedBy": "engine:x3d-importer",
+          "capturedAt": "2026-11-26T20:15:00Z",
+          "method": "authored",
+          "accuracyMetres": 0.05,
+          "sourceFormat": "x3d-json",
+          "sourcePath": "$.X3D.Scene.-children[9]",
+          "preservedImporterMetadata": {}
+        },
+        "confidence": 0.9
+      }
+    }
+  ],
+  "orphanedTargets": [],
+  "decision": {
+    "status": "refused",
+    "refusalCode": "dropped-metadata-or-dangling-crash",
+    "reason": "Importer dropped KHR_xmp_json_ld/MetadataSet and crashed on dangling target instead of retaining inactive orphan"
+  }
+}

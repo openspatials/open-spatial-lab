@@ -13,12 +13,11 @@ const CHANNEL_NAME = "open-spatial-lab-peer-presence";
 export function createPeerPresenceReducer({
   clientMode,
   clientId,
+  sessionMode = "live-world",
   controlledIdentity,
   getContext,
   defaultAvatarVariant,
-  createBroadcastChannel = typeof BroadcastChannel !== "undefined"
-    ? (name) => new BroadcastChannel(name)
-    : null,
+  createBroadcastChannel = null,
   nowMs = () => Date.now(),
   onEmit = () => {},
   onArrival = () => {},
@@ -436,8 +435,14 @@ export function createPeerPresenceReducer({
 
   function ensureChannel() {
     if (disposed) return null;
-    if (!channel && createBroadcastChannel) {
-      channel = createBroadcastChannel(CHANNEL_NAME);
+    const channelFactory = createBroadcastChannel || (
+      sessionMode === "local-preview" && typeof BroadcastChannel !== "undefined"
+        ? (name) => new BroadcastChannel(name)
+        : null
+    );
+    if (!createBroadcastChannel && sessionMode !== "local-preview") return null;
+    if (!channel && channelFactory) {
+      channel = channelFactory(CHANNEL_NAME);
       channel.onmessage = handleMessage;
     }
     return channel;

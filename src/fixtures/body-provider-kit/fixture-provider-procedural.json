@@ -1,0 +1,107 @@
+{
+  "schema": "avatar-body-provider/0",
+  "capabilities": {
+    "contract": "avatar-body-provider/0",
+    "providerId": "osl-parametric-humanoid/0",
+    "bodyKind": "procedural-body",
+    "sceneRepresentation": "procedural-mesh",
+    "structures": {
+      "actionforge": "unavailable",
+      "mixamo": "unavailable",
+      "unreal": "unavailable",
+      "vrm": "supported",
+      "procedural": "supported",
+      "custom-mapped": "unavailable"
+    },
+    "roleSets": {
+      "vrm-humanoid/1": "supported"
+    },
+    "hidingModes": {
+      "triangle-mask": "supported",
+      "alpha-or-splat-cull": "supported",
+      "unhideable-shell": "supported"
+    },
+    "deterministicSeeded": "supported",
+    "rigidSkinPolicy": "supported",
+    "reasons": {
+      "structures.actionforge": "Procedural generator synthesizes canonical vrm-humanoid/1 and procedural joint hierarchies directly.",
+      "structures.mixamo": "Procedural generator does not emit Mixamo-prefixed bone names.",
+      "structures.unreal": "Procedural generator emits canonical role names rather than UE mannequin bone names.",
+      "structures.custom-mapped": "No external bone map is required for native parametric generation."
+    }
+  },
+  "request": {
+    "input": {
+      "avatarId": "procedural-runner-01",
+      "bodyKind": "procedural-body",
+      "roleSet": "vrm-humanoid/1",
+      "proceduralParams": {
+        "height_m": 1.81,
+        "shoulder_width_m": 0.43,
+        "chest_circumference_m": 0.98,
+        "waist_circumference_m": 0.78,
+        "hip_circumference_m": 0.96,
+        "inseam_length_m": 0.84,
+        "arm_length_m": 0.59,
+        "musculature": 0.62,
+        "bodyMassBias": -0.08,
+        "subdivisionLevel": 0,
+        "restPoseKind": "T"
+      }
+    },
+    "settings": {
+      "seed": 420261125,
+      "preferredHidingMode": "triangle-mask"
+    }
+  },
+  "response": {
+    "status": "ok",
+    "sceneRepresentation": "procedural-mesh",
+    "bodyRecord": {
+      "schema": "osl-fitting-body/1",
+      "id": "procedural-runner-01",
+      "roleSet": "vrm-humanoid/1",
+      "structure": "procedural",
+      "height_m": 1.81,
+      "fileRef": {
+        "uri": "https://pod.example.org/avatars/procedural-runner-01.body.json",
+        "digestSRI": "sha384-DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+        "mediaType": "application/json",
+        "bytes": 18420
+      }
+    },
+    "outerMesh": {
+      "outerMeshId": "procedural-runner-01-outer-0",
+      "bodyKind": "procedural-body",
+      "fileRef": {
+        "uri": "https://pod.example.org/avatars/procedural-runner-01.outer-mesh.json",
+        "digestSRI": "sha384-EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
+        "mediaType": "application/vnd.openspatial.avatar-outer-mesh+json",
+        "bytes": 96400
+      }
+    },
+    "assets": {
+      "representation": "procedural-mesh",
+      "generatedMeshKey": "procedural/procedural-runner-01/mesh-0",
+      "dynamicGeometry": true,
+      "vertexCount": 17,
+      "triangleCount": 30,
+      "skinJointCount": 17,
+      "bindMatricesDigestSRI": "sha384-E1F2G3H4I5J6K7L8M9N0O1P2Q3R4S5T6U7V8W9X0Y1Z2A3B4C5D6E7F8G9H0I1J2"
+    },
+    "report": {
+      "contract": "avatar-body-provider/0",
+      "providerId": "osl-parametric-humanoid/0",
+      "bodyKind": "procedural-body",
+      "sceneRepresentation": "procedural-mesh",
+      "seed": 420261125,
+      "naturalHeight_m": 1.81,
+      "outputHeight_m": 1.81,
+      "settledToBindPose": true,
+      "maxSettle_deg": 0.0,
+      "maxSettle_m": 0.0,
+      "outputDigestSRI": "sha384-EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
+      "warnings": []
+    }
+  }
+}

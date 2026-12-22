@@ -84,7 +84,7 @@ export function createX3domEquipmentGlue({ provider, getAvatarHandle, avatarRead
         // to fire concurrently: the queue itself still runs exactly one Inline load at a time
         // (the constraint Phase 3.5a's queue exists for) — this only affects which PENDING claim
         // goes next, not how many run simultaneously.
-        await Promise.all(defaultEquippedItems().map((item) => equip(item.attachmentPoint, item)));
+        await Promise.all(defaultEquippedItems().map((item) => equip(item.slot || item.attachmentPoint, item)));
     }
 
     function cycle(slotName) {

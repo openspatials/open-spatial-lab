@@ -40,15 +40,15 @@ await check("wow-order","WoW boot uses its graph owner, preserves load errors an
   const failed=await bootWow({...options,adapter:{initWow:async()=>{throw new Error("unavailable");}}});assert.equal(failed.loadError,"unavailable");assert.deepEqual(calls.at(-1),[null,"unavailable"]);
   const late=deferred(),pending=bootWow({...options,adapter:{initWow:()=>late.promise}});const rejected=assert.rejects(pending,{name:"AbortError"});disposed=true;late.resolve({graph:{}});await rejected;assert.equal(calls.length,2);
 });
-function graphFixture(resolved={graph:{},source:"fixture"}) {
+const WORLD_FILE={root:1,nodes:[{id:1,children:[2]},{id:2,spatialAssetURI:"/actor.glb",webofworlds_extension:{npc_asset:{load_mode:"actionforge-runtime",prepared:{}}}}]};
+function graphFixture(resolved={graph:WORLD_FILE,source:"fixture"}) {
   const body=new FakeTarget(),document=new FakeTarget(),view=new FakeTarget(),canvas=new FakeTarget();
   document.body=body;document.createElement=()=>Object.assign(new FakeTarget(),{remove(){}});document.getElementById=()=>null;
   view.location={href:"http://fixture/",origin:"http://fixture"};view.requestAnimationFrame=()=>1;view.cancelAnimationFrame=()=>{};
   const gate=deferred(),assets=deferred(),calls=[];
-  const built={scene:new THREE.Scene(),camera:new THREE.PerspectiveCamera(),asset_nodes:[{id:1}],render_summary:{rendered:{rendered_nodes:1}}};
   let assetOptions;
   const owner=createWowScenePresentation({THREE,resolved,mount:{clientWidth:800,clientHeight:600},document,view,
-    buildWowScene:()=>{calls.push("build");return built;},mountAirportTerminalContent:()=>null,mountWowSceneAssets:(_nodes,_engine,options)=>{assetOptions=options;return assets.promise;},
+    mountAirportTerminalContent:()=>{calls.push("build");return null;},mountWowSceneAssets:(_nodes,_engine,options)=>{assetOptions=options;return assets.promise;},
     loadGltf(){},cloneScene(){},cache:new Map(),sceneDescription:()=>({}),composeRenderer:async construct=>{await gate.promise;return construct({});},
     mountRenderer:()=>({_impl:{renderer:{domElement:canvas}}}),publishTerminal:()=>calls.push("terminal"),hideStageDebugVisuals(){},visitorPosition:()=>null,logLine(){}});
   return {owner,gate,assets,calls,body,document,view,canvas,assetOptions:()=>assetOptions};
@@ -78,8 +78,7 @@ await check("terminal-adoption","Actual terminal publisher preserves the previou
     const publisher=createSceneRuntimeController({THREE,documentTarget:document,windowTarget:view,isPlayer:false,
       applicationState:{cancelComposition(){}},getAvatarLayers:()=>({peers:[]}),logLine(){}});
     publisher.publishTerminalReadyWorld("previous-terminal");let mounted=null;
-    const presentation=createWowScenePresentation({THREE,resolved:{graph:{},spatialID:"world-airport-terminal",source:"fixture"},mount:{},document,view,
-      buildWowScene:()=>({scene:new THREE.Scene(),camera:new THREE.PerspectiveCamera(),asset_nodes:[],render_summary:{rendered:{rendered_nodes:1}}}),
+    const presentation=createWowScenePresentation({THREE,resolved:{graph:WORLD_FILE,spatialID:"world-airport-terminal",source:"fixture"},mount:{},document,view,
       mountAirportTerminalContent:(_graph,built)=>{built.airport_hud_overlay={dispose:()=>disposed.hud++};built.airport_entity_runtime={dispose:()=>disposed.entities++};return {storefront_count:1,npc_count:1,gate:{gate:"A"}};},
       sceneDescription:()=>({}),hideStageDebugVisuals(){},composeRenderer:async build=>build({}),
       mountRenderer:({built})=>{

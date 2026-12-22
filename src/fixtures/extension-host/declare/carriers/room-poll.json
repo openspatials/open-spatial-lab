@@ -1,0 +1,55 @@
+{
+  "@context": "https://universalmanifest.net/ns/v0.6",
+  "@id": "urn:uuid:7b1e4c0a-declare-room-poll-test",
+  "@type": "um:Manifest",
+  "manifestVersion": "0.6",
+  "subject": "urn:osl:declare-test:world-node:room-poll",
+  "issuedAt": "2026-12-01T00:00:00.000Z",
+  "expiresAt": "2027-12-01T00:00:00.000Z",
+  "facets": [
+    {
+      "@id": "urn:osl:declare-test:facet:room-poll",
+      "@type": [
+        "um:Facet",
+        "osl:ExtensionFacet"
+      ],
+      "name": "checkExtension",
+      "entity": {
+        "@id": "urn:osl:declare-test:facet:room-poll:entity",
+        "@type": [
+          "um:Entity",
+          "osl:Extension"
+        ],
+        "module": {
+          "url": "../room-poll.declare-ui.js",
+          "integrity": "sha256-2ZbsQe58ktSz9918jxxELQ35FRc9ozGXWHZQhjy8BrY=",
+          "binding": "declare-ui/0"
+        },
+        "interface": "ue:host@0.1.0",
+        "attach": {
+          "kind": "world-node"
+        },
+        "requests": [
+          {
+            "capability": "ue.ui.panel",
+            "purpose": "show the room poll"
+          }
+        ],
+        "glance": {
+          "line1": "Room poll",
+          "line2": "Panels in Declare?",
+          "icon": "info",
+          "action": "Vote"
+        }
+      }
+    }
+  ],
+  "signature": {
+    "algorithm": "Ed25519",
+    "canonicalization": "JCS-RFC8785",
+    "keyRef": "did:example:check-carrier#key-1",
+    "created": "2026-12-01T00:00:00.000Z",
+    "publicKeySpkiB64": "MCowBQYDK2VwAyEAiiJDmW7SvLgUaqNlL9LVySOY6qg7d7CypLilZLEJbBM=",
+    "value": "1nMO14mPbRH6oZBuia216m51t_CpZC3HIXCNBvxcjX3SxJpqW9HRh_RN32hlcAxTpwe6ngHaBM6rP3V_lE_BAA"
+  }
+}

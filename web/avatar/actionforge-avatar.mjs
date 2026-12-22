@@ -47,11 +47,23 @@ export const ACTIONFORGE_TO_VRM = Object.freeze({
 const VRM_TO_ACTIONFORGE = Object.freeze(Object.fromEntries(Object.entries(ACTIONFORGE_TO_VRM).map(([a, v]) => [v, a])));
 const LIBRARIES = new Map();
 const LAB_JOG_RATE = 0.8;
-const ITEMS_URL = "/vendor/avatar-evaluator-v1/mannequin/assets/items/items.json";
+const ACTIONFORGE_SLOTS = Object.freeze(["held", "worn", "face", "back", "chest"]);
+const slotForRuntimeItem = (it) => (
+  it.mode !== "worn" ? "held"
+    : it.placement?.anchor === "back" ? "back"
+      : it.placement?.anchor === "chest" ? "chest"
+        : it.placement?.rule === "face" ? "face"
+          : "worn"
+);
+const ITEM_CATALOGS = Object.freeze([
+  { url: "/assets/actionforge/items/items.json", base: "/assets/actionforge/items/" },
+  { url: "/assets/actionforge/items/airport/items.json", base: "/assets/actionforge/items/airport/" },
+]);
 let itemLibrary = null;
 export const RUNTIME_ITEMS = Object.freeze({
   "equip-hammer": "hammer", "equip-torch": "torch", "equip-shield": "shield", "equip-mug": "mug",
   "equip-helmet": "helmet", "equip-crown": "crown", "equip-hat": "hat",
+  "airport-glasses": "glasses", "airport-backpack": "backpack", "airport-tablet": "tablet", "airport-badge": "name_badge",
 });
 const readBytes = async (url) => {
   const response = await fetch(url);
@@ -99,9 +111,41 @@ function humanoidFacade(instance) {
   };
 }
 
+function mergeItemLibraries(libraries) {
+  const production = [];
+  const items = new Map();
+  const templates = new Map();
+  const assetUris = new Map();
+  for (const lib of libraries) {
+    for (const id of lib.production) if (!production.includes(id)) production.push(id);
+    for (const [id, it] of lib.items) {
+      items.set(id, it);
+      assetUris.set(id, lib.assetUri(it));
+    }
+    for (const [id, tpl] of lib.templates) templates.set(id, tpl);
+  }
+  const keys = production.map((id, i) => ({ key: String(i + 1), items: [id] }));
+  keys.push({ key: "0", items: [], note: "drops everything" });
+  return {
+    catalog: { schema: "osl-avatars-items/1", items: [...items.values()] },
+    production,
+    source: libraries[0]?.source ?? null,
+    items,
+    keys,
+    templates,
+    url: libraries[0]?.url ?? null,
+    assetUri: (it) => assetUris.get(it.id),
+  };
+}
+
 function itemsFor() {
   if (!itemLibrary) {
-    itemLibrary = loadItemLibrary({ readBytes, readJson, url: withBase(ITEMS_URL), assetBase: new URL(withBase("/vendor/avatar-evaluator-v1/mannequin/assets/items/"), location.href).href });
+    itemLibrary = Promise.all(ITEM_CATALOGS.map(({ url, base }) => loadItemLibrary({
+      readBytes,
+      readJson,
+      url: withBase(url),
+      assetBase: new URL(withBase(base), location.href).href,
+    }))).then(mergeItemLibraries);
     itemLibrary.catch(() => { itemLibrary = null; });
   }
   return itemLibrary;
@@ -221,19 +265,19 @@ export class ActionForgeMotionDriver {
     return this.motion.weights();
   }
 
-  /** One held and one worn item go to the runtime's Equipment (stance, grip, hold point); the rest are returned. */
+  /** Catalog items route to the runtime's Equipment across all slots (held, worn, face, back, chest); the rest are returned. */
   syncItems(labItems) {
     const rest = [];
-    const want = { held: null, worn: null };
+    const want = Object.fromEntries(ACTIONFORGE_SLOTS.map((slot) => [slot, null]));
     for (const item of labItems || []) {
       const id = RUNTIME_ITEMS[item.itemId];
       const known = this.equipment && id && this.equipment.items?.items?.get(id);
-      const slot = known ? (known.mode === "worn" ? "worn" : "held") : null;
+      const slot = known ? slotForRuntimeItem(known) : null;
       if (slot && !want[slot]) want[slot] = { id, item };
       else rest.push(item);
     }
     if (this.equipment) {
-      for (const slot of ["held", "worn"]) {
+      for (const slot of ACTIONFORGE_SLOTS) {
         const current = this.equipment[slot]?.item.id || null;
         const wanted = want[slot]?.id || null;
         if (wanted && wanted !== current && !this.equipment.take(wanted)) rest.push(want[slot].item);

@@ -1,0 +1,49 @@
+{
+  "schema": "uri-resolver/1",
+  "recordId": "fixture-uri-resolver-spatialdds",
+  "roadmapNode": "uriresolv",
+  "environment": "production",
+  "inputUri": "spatialdds://airport.openspatials.example/spatial-services/terminal-a/wayfinding-totem-04",
+  "inputScheme": "spatialdds:",
+  "resolverKind": "spatialdds-7.5-resolver",
+  "resolutionTrace": {
+    "didMethod": null,
+    "serviceParam": null,
+    "relativeRef": null,
+    "spatialddsAuthority": "airport.openspatials.example",
+    "spatialddsTopicOrService": "spatial-services/terminal-a",
+    "spatialddsObjectId": "wayfinding-totem-04",
+    "didDocumentOrigin": null,
+    "serviceEndpointRaw": "https://airport.openspatials.example/dds-bridge/v1/terminal-a",
+    "resolvedUrl": "https://airport.openspatials.example/dds-bridge/v1/terminal-a/wayfinding-totem-04.glb",
+    "resolvedScheme": "https:",
+    "resolvedIp": "93.184.216.35",
+    "redirectCount": 0,
+    "resolutionHops": 1,
+    "resolverFetchedRawContent": false
+  },
+  "assetAdmissionHandoff": {
+    "targetSchemaRef": "asset-admission/1",
+    "enforced": true,
+    "localTestOverride": false,
+    "expectedDigestSRI": "sha256-n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg=",
+    "mediaType": "model/gltf-binary",
+    "mediaTypeDispatch": "gltf-importer",
+    "quietDiscoveryStage": "engage",
+    "visitorEngaged": true,
+    "admittedPlaceOrigins": [
+      "https://airport.openspatials.example"
+    ],
+    "originRole": "place-store"
+  },
+  "failurePlaceholder": {
+    "enabled": false,
+    "label": null,
+    "fallbackGeometry": "none"
+  },
+  "decision": {
+    "status": "resolved-for-admission",
+    "refusalCode": null,
+    "reason": null
+  }
+}

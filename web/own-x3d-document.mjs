@@ -1,9 +1,36 @@
 import { normalizePortalTraversal, portalFrameForLocation } from "./live-adapter-portal-geometry.mjs";
 import { arrivalFrame } from "./main-demo-portals.mjs";
+import { createNeutralDocumentPortal } from "./neutral-portal-preview.mjs";
 import { refreshWorldMatrix } from "./three-world-matrix.mjs";
+import { prepareWorld } from "./soft-body-world.mjs";
+import { SCENE_WORLDS } from "./worlds-list.mjs";
+
+// The Scene Manager loads lazily through #scene-manager: index.html's import map in the browser, package.json's "imports" in Node.
+const loadSceneManager = () => import("#scene-manager");
+// The importers sit beside the Scene Manager in the engine folder; each is loaded from the manager's resolved address.
+const IMPORTERS = Object.freeze({ x3d: Object.freeze(["../import/x3d/to-scene.mjs", "x3dImporter"]), gltf: Object.freeze(["../import/gltf/to-scene.mjs", "gltfImporter"]) });
+const loadImporter = async (format) => {
+  const [path, name] = IMPORTERS[format];
+  return (await import(new URL(path, import.meta.resolve("#scene-manager")).href))[name];
+};
 
 const ANCHOR = "anchor-portal-world.x3d.json";
 const SOFT = "soft-body.x3d.json";
+/** glTF files the document route admits, under web/assets/worlds/, by their SHA-256. */
+const GLTF_FILES = Object.freeze({
+  "Duck.glb": "65bf938f54d6073e619e76e007820bbf980cdc3dc0daec0d94830ffc4ae54ab5",
+  "BoomBox.glb": "f8b918445ebdd006768232205a62f5182d2208ca57f84c6ccc084943c0bc8f15",
+  "Lantern.glb": "a79458c4b02d695187a952f23a63b8bf278e7bc3d316a3c2a314f2d6974181f1",
+  "ToyCar.glb": "01a60862de55cd4b9f3acfab0b0def86451800f9c42467fcd61052c16cb9838c",
+});
+const GLTF_OVERLAY_PRESETS = Object.freeze({
+  "Lantern.glb": Object.freeze({ name: "props-gltf", label: "Lantern.glb (glTF PBR)", placement: Object.freeze({ translation: [2.2, 0, -1.8], rotation: [0, 0.3826834, 0, 0.9238795], scale: [0.09, 0.09, 0.09] }) }),
+  "BoomBox.glb": Object.freeze({ name: "boombox-gltf", label: "BoomBox.glb (glTF PBR)", placement: Object.freeze({ translation: [-2.0, 0.55, -1.6], rotation: [0, -0.309017, 0, 0.9510565], scale: [35, 35, 35] }) }),
+  "Duck.glb": Object.freeze({ name: "duck-gltf", label: "Duck.glb (glTF)", placement: Object.freeze({ translation: [-1.4, 0, 0.4], rotation: [0, 0.5, 0, 0.8660254], scale: [0.6, 0.6, 0.6] }) }),
+  "ToyCar.glb": Object.freeze({ name: "toycar-gltf", label: "ToyCar.glb (glTF PBR)", placement: Object.freeze({ translation: [1.5, 0.28, 0.5], rotation: [0, -0.258819, 0, 0.9659258], scale: [18, 18, 18] }) }),
+});
+/** What the route asks of a glTF layer, which has no NavigationInfo: X3D's default navigation (headlight on) and a framed view when it has no camera. */
+const GLTF_VIEW = Object.freeze({ navigation: Object.freeze({ modes: ["EXAMINE", "ANY"], speed: 1, avatarSize: [0.25, 1.6, 0.75], headlight: true }), frame: true });
 const PORTAL_KEY = "x3d-document:PortalAnchor";
 const LISTED_PAGE = /^\/w\/([a-z0-9-]+)\/$/;
 const APERTURE_STANDOFF_M = 0.012; // the app's aperture offset (three-portal-surfaces.mjs)
@@ -30,15 +57,31 @@ export function ownX3dPortalEntry({ state, selection, worlds = [], THREE }) {
   };
   for (const child of anchor.children.children) walk(child);
   if (discs.length !== 1) return none("x3d_portal_disc_not_unique");
-  const shape = discs[0], realized = state.realization.objects.get(shape.id) ?? [];
-  if (realized.length !== 1) return none("x3d_portal_disc_instanced");
-  const mesh = realized[0];
-  refreshWorldMatrix(mesh);
-  const world4 = mesh.matrixWorld;
-  const center = new THREE.Vector3().setFromMatrixPosition(world4).toArray();
-  const forward = new THREE.Vector3(0, 1, 0).transformDirection(world4).toArray();
-  const semantic = state.runtime.matrixOf(mesh.userData.x3d.instance);
-  const semanticResidual = Math.max(...world4.elements.map((value, i) => Math.abs(value - semantic[i])));
+  const shape = discs[0];
+  let mesh = null, center, forward, semanticResidual;
+  if (THREE) {
+    const realized = state.realization.objects.get(shape.id) ?? [];
+    if (realized.length !== 1) return none("x3d_portal_disc_instanced");
+    mesh = realized[0];
+    refreshWorldMatrix(mesh);
+    const world4 = mesh.matrixWorld;
+    center = new THREE.Vector3().setFromMatrixPosition(world4).toArray();
+    forward = new THREE.Vector3(0, 1, 0).transformDirection(world4).toArray();
+    const semantic = state.runtime.matrixOf(mesh.userData.source.instance);
+    semanticResidual = Math.max(...world4.elements.map((value, i) => Math.abs(value - semantic[i])));
+  } else {
+    const refs = state.scene.find({ layer: state.layer }).filter((ref) => {
+      const ent = state.scene.get(ref);
+      return ref.id === shape.id || (shape.path && ent.source?.path === shape.path);
+    });
+    if (refs.length !== 1) return none("x3d_portal_disc_instanced");
+    const ref = refs[0], entity = state.scene.get(ref), world4 = state.scene.worldMatrix(ref);
+    center = [world4[12], world4[13], world4[14]];
+    const fyLen = Math.hypot(world4[4], world4[5], world4[6]) || 1;
+    forward = [world4[4] / fyLen, world4[5] / fyLen, world4[6] / fyLen];
+    const semantic = state.runtime.matrixOf(entity.source.instance);
+    semanticResidual = Math.max(...world4.map((value, i) => Math.abs(value - semantic[i])));
+  }
   const { radius, height } = shape.children.geometry.fields;
   const viewpoint = state.runtime.viewpoints[0]?.position ?? null;
   const signedViewpoint = viewpoint ? viewpoint.reduce((sum, v, i) => sum + (v - center[i]) * forward[i], 0) : null;
@@ -73,8 +116,26 @@ export function ownX3dDocumentSelection({ explicitRoute = false, world = null, p
     return null;
   }
   if (filename == null) filename = ANCHOR;
+  const composed = !portal ? SCENE_WORLDS.find((entry) => entry.key === filename) : null;
+  if (composed && composed.layers?.length) {
+    const base = composed.layers[0];
+    const baseFormat = base.source.mediaType === "model/gltf-binary" ? "gltf" : "x3d";
+    return Object.freeze({
+      filename: composed.key,
+      format: baseFormat,
+      assetPath: base.source.path,
+      mediaType: base.source.mediaType,
+      sha256: base.source.sha256,
+      compatibility: undefined,
+      destination: composed.destination ?? null,
+      layers: composed.layers,
+    });
+  }
+  // The importer is picked by file type: .glb files go to the glTF importer, the two X3D worlds to the X3D importer.
+  if (!portal && Object.hasOwn(GLTF_FILES, filename)) return Object.freeze({ filename, format: "gltf", assetPath: `/assets/worlds/${filename}`,
+    mediaType: "model/gltf-binary", sha256: GLTF_FILES[filename], compatibility: undefined, destination: null });
   if (filename !== ANCHOR && filename !== SOFT) throw new TypeError("Unknown X3D document");
-  return Object.freeze({ filename, assetPath: `/x3d-worlds/${filename}`,
+  return Object.freeze({ filename, format: "x3d", assetPath: `/x3d-worlds/${filename}`, mediaType: "model/x3d+json",
     sha256: filename === SOFT ? "c7b42847b502f9c895bec63e05eb5cbc7423e11a8dce47447b0897c05c50a0e6" : "db7491aaa754aa3e33ef409e3812d6803ecb986b07f9f21cbbbe93405b043441",
     compatibility: filename === SOFT ? "carlson-soft-body-1" : undefined,
     destination: filename === SOFT ? "/w/lobby/" : "/w/b/" });
@@ -139,16 +200,18 @@ export function x3dDestinationUrl(url, { renderer, serverOrigin, withBase, withS
  * before publication; with no description no lighting call is made.
  */
 export function prepareOwnX3dScene({ rendererPreparation, selection, fetchDocument, loadAmmo,
-  createPhysics, readViewer, readPermission = () => [], dispatchIntent = () => {}, isCurrent, lighting = null, worlds = [] }) {
+  createPhysics, readViewer, readPermission = () => [], dispatchIntent = () => {}, isCurrent, lighting = null, worlds = [], resolvePortalDestination = null }) {
   const adapter = rendererPreparation.handle;
   try {
-    if (adapter?.kind !== "own-x3d") throw new TypeError("X3D documents require the own-X3D adapter");
+    const supportsNeutralScene = adapter?.kind === "own-x3d" || typeof adapter?.attachScene === "function";
+    if (!supportsNeutralScene) throw new TypeError("X3D documents require the own-X3D adapter or a Scene-capable renderer");
     if (typeof selection?.filename !== "string") throw new TypeError("An explicit X3D document selection is required");
     selection = ownX3dDocumentSelection({ explicitRoute: true, world: selection.filename });
   } catch (error) { rendererPreparation.dispose(); throw error; }
   const abort = new AbortController();
-  let retired = false, state = null, physics = null, elapsed = 0, lightingResult = null;
-  let portal = null, portalReason = null, aperture = null, idleMaterial = null, applied = 0, windowTarget = null;
+  // documents: the Scene Manager's host for this route (scene/manager.mjs), made once its module has loaded.
+  let retired = false, state = null, physics = null, elapsed = 0, lightingResult = null, documents = null;
+  let portal = null, portalReason = null, aperture = null, idleMaterial = null, applied = 0, windowTarget = null, neutralPortal = null;
   const dispatched = new Set();
   const assertCurrent = () => {
     abort.signal.throwIfAborted();
@@ -172,6 +235,32 @@ export function prepareOwnX3dScene({ rendererPreparation, selection, fetchDocume
     portalReason = found.reason;
     if (!found.entry) return;
     const { disc, entry } = found;
+    if (!THREE) {
+      const canRenderNeutral = typeof adapter.createRenderedTexture === "function"
+        && typeof adapter.bindRenderedTextureScene === "function"
+        && typeof adapter.setRenderedTextureUpdate === "function"
+        && typeof adapter.disposeRenderedTexture === "function"
+        && typeof adapter.createPerspectiveCamera === "function"
+        && typeof adapter.createGeometry === "function"
+        && typeof adapter.createMaterial === "function"
+        && typeof adapter.createMesh === "function";
+      if (!canRenderNeutral) {
+        portalReason = "non_three_portal_overlay_not_wired";
+        return;
+      }
+      neutralPortal = createNeutralDocumentPortal({
+        adapter,
+        key: PORTAL_KEY,
+        entry,
+        disc,
+        standoffM: APERTURE_STANDOFF_M,
+        resolveDestination: resolvePortalDestination,
+        isCurrent: () => !retired && isCurrent(),
+        signal: abort.signal,
+      });
+      portal = neutralPortal.portal;
+      return;
+    }
     idleMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
     aperture = new THREE.Mesh(new THREE.CircleGeometry(disc.radius_m, 64), idleMaterial);
     aperture.name = "x3d-portal-aperture";
@@ -222,12 +311,69 @@ export function prepareOwnX3dScene({ rendererPreparation, selection, fetchDocume
     for (const release of [() => aperture?.removeFromParent(), () => aperture?.geometry.dispose(), () => idleMaterial?.dispose()]) {
       try { release(); } catch (error) { failures.push(error); }
     }
-    for (const release of [() => adapter.cancelDocument(), () => physics?.dispose(), () => rendererPreparation.dispose()]) {
+    for (const release of [() => neutralPortal?.dispose(), () => documents?.cancel(), () => physics?.dispose(), () => rendererPreparation.dispose(), () => documents?.dispose()]) {
       try { release(); } catch (error) { failures.push(error); }
     }
     physics = null;
     if (failures.length) throw new AggregateError(failures, "X3D host disposal failed");
   }
+  let overlaySeq = 0;
+  const fetchVerifiedLayerSource = async (assetPath, mediaType, expectedSha256) => {
+    const response = await fetchDocument(assetPath, { signal: abort.signal });
+    assertCurrent();
+    if (!response.ok) throw new Error(`Layer source ${assetPath} answered ${response.status}`);
+    const binary = mediaType === "model/gltf-binary";
+    const payload = binary ? new Uint8Array(await response.arrayBuffer()) : await response.text();
+    assertCurrent();
+    if (expectedSha256) {
+      const digest = await crypto.subtle.digest("SHA-256", binary ? payload : new TextEncoder().encode(payload));
+      assertCurrent();
+      const actual = [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, "0")).join("");
+      if (actual !== expectedSha256) throw new Error(`Layer ${assetPath} digest does not match admitted source`);
+    }
+    return { uri: assetPath, mediaType, ...(binary ? { bytes: payload } : { text: payload }) };
+  };
+  const layerController = Object.freeze({
+    layers() {
+      if (retired || !documents?.state) return [];
+      return documents.layers();
+    },
+    setLayerVisible(name, visible) {
+      if (retired || !documents?.state) return 0;
+      return documents.setLayerVisible(name, visible);
+    },
+    removeLayer(name) {
+      if (retired || !documents?.state) return 0;
+      return documents.removeLayer(name);
+    },
+    admittedSources() {
+      return Object.entries(GLTF_OVERLAY_PRESETS).map(([key, preset]) => ({ key, label: preset.label, name: preset.name }));
+    },
+    async addAdmittedLayer(fileKey) {
+      if (retired || !documents?.state) throw new Error("No live Scene host");
+      if (!Object.hasOwn(GLTF_FILES, fileKey)) throw new TypeError(`Unadmitted overlay file ${JSON.stringify(fileKey)}`);
+      const preset = GLTF_OVERLAY_PRESETS[fileKey];
+      const existing = new Set(documents.layers().map((l) => l.name));
+      const baseName = preset?.name ?? fileKey.replace(/\.glb$/i, "").toLowerCase();
+      const layerName = existing.has(baseName) ? `${baseName}-${++overlaySeq}` : baseName;
+      const assetPath = `/assets/worlds/${fileKey}`;
+      const source = await fetchVerifiedLayerSource(assetPath, "model/gltf-binary", GLTF_FILES[fileKey]);
+      const gltfImp = await loadImporter("gltf");
+      assertCurrent();
+      const added = await documents.addLayer(source, {
+        name: layerName,
+        role: "overlay",
+        importer: gltfImp,
+        mode: "report",
+        signal: abort.signal,
+        placement: preset?.placement,
+        visible: true,
+      });
+      const images = adapter.sceneRoot?.userData?.imagesReady;
+      if (images) { await images; assertCurrent(); }
+      return added;
+    },
+  });
   const handle = Object.freeze({
     get state() { return state; },
     get adapter() { return adapter; },
@@ -235,6 +381,7 @@ export function prepareOwnX3dScene({ rendererPreparation, selection, fetchDocume
     get lighting() { return lightingResult; },
     get portal() { return portal; },
     get portalReason() { return portalReason; },
+    get layerController() { return layerController; },
     evaluateFrame(delta) {
       if (retired || !isCurrent() || !state) return;
       const viewer = readViewer(state), paused = viewer.paused === true;
@@ -242,7 +389,8 @@ export function prepareOwnX3dScene({ rendererPreparation, selection, fetchDocume
       if (!paused) elapsed += seconds;
       physics?.step(seconds, { paused, armMovement: viewer.armMovement ?? 0 });
       if (retired || !isCurrent()) return;
-      const result = adapter.stepDocument({ time: elapsed, position: viewer.position,
+      adapter.syncScene();
+      const result = documents.step({ time: elapsed, position: viewer.position,
         orientation: viewer.orientation, allowedAnchors: readPermission(), paused });
       for (const intent of result.intents) dispatch(intent);
     },
@@ -250,8 +398,8 @@ export function prepareOwnX3dScene({ rendererPreparation, selection, fetchDocume
     activate(ray) {
       if (retired || !isCurrent() || !state) return false;
       const allowedAnchors = readPermission();
-      const hit = adapter.pickRay({ ...ray, allowedIds: allowedAnchors });
-      return hit ? dispatch(adapter.activateAnchor(hit.anchorId, { time: elapsed, allowedAnchors })) : false;
+      const hit = documents.pick({ ...ray, allowedIds: allowedAnchors });
+      return hit ? dispatch(documents.activate(hit.anchorId, { time: elapsed, allowedAnchors })) : false;
     },
     dispatch, dispose,
   });
@@ -260,12 +408,45 @@ export function prepareOwnX3dScene({ rendererPreparation, selection, fetchDocume
       await rendererPreparation.ready(); assertCurrent();
       const response = await fetchDocument(selection.assetPath, { signal: abort.signal }); assertCurrent();
       if (!response.ok) throw new Error(`X3D document answered ${response.status}`);
-      const originalText = await response.text(); assertCurrent();
-      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(originalText)); assertCurrent();
+      const gltf = selection.format === "gltf";
+      const original = gltf ? new Uint8Array(await response.arrayBuffer()) : await response.text(); assertCurrent();
+      const digest = await crypto.subtle.digest("SHA-256", gltf ? original : new TextEncoder().encode(original)); assertCurrent();
       const sha256 = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
       if (sha256 !== selection.sha256) throw new Error("X3D document digest does not match admitted source");
-      state = await adapter.loadDocument(originalText, { compatibility: selection.compatibility,
-        signal: abort.signal, portalBindings: [{ sensor: "PortalTrigger", anchor: "PortalAnchor" }] });
+      const { createSceneHost } = await loadSceneManager(); assertCurrent();
+      const importer = await loadImporter(selection.format); assertCurrent();
+      documents = createSceneHost({ renderer: adapter });
+      // X3D needs the soft-body preparation, its compatibility name and the portal binding; the X3D importer also hands
+      // back the document it read, which the portal window below reads. glTF is read in report mode.
+      let read = null;
+      const source = { uri: selection.assetPath, mediaType: selection.mediaType, ...(gltf ? { bytes: original } : { text: original }) };
+      const baseEntry = selection.layers?.[0] ?? null;
+      const loaded = await documents.load(source, gltf ? { importer, mode: "report", signal: abort.signal, ...GLTF_VIEW,
+        placement: baseEntry?.placement, visible: baseEntry?.visible ?? true, environmentPrecedence: baseEntry?.environmentPrecedence }
+        : { importer, mode: "strict", signal: abort.signal, centerOf: (entity) => entity.extras.x3d.centerOfRotation,
+          placement: baseEntry?.placement, visible: baseEntry?.visible ?? true, environmentPrecedence: baseEntry?.environmentPrecedence,
+          options: { compatibility: selection.compatibility, preparePhysics: prepareWorld,
+            portalBindings: [{ sensor: "PortalTrigger", anchor: "PortalAnchor" }], onDocument: (document) => { read = document; } } });
+      if (selection.layers?.length > 1) {
+        for (const extra of selection.layers.slice(1)) {
+          assertCurrent();
+          const extraFormat = extra.source.mediaType === "model/gltf-binary" ? "gltf" : "x3d";
+          const extraSource = await fetchVerifiedLayerSource(extra.source.path, extra.source.mediaType, extra.source.sha256);
+          const extraImporter = await loadImporter(extraFormat);
+          assertCurrent();
+          await documents.addLayer(extraSource, {
+            name: extra.name,
+            role: extra.role,
+            importer: extraImporter,
+            mode: extraFormat === "gltf" ? "report" : "strict",
+            signal: abort.signal,
+            placement: extra.placement,
+            visible: extra.visible ?? true,
+            environmentPrecedence: extra.environmentPrecedence ?? null,
+          });
+        }
+      }
+      state = Object.freeze({ ...loaded, document: read });
       assertCurrent();
       if (state.realization.preparedPhysics) {
         const ammo = await loadAmmo({ signal: abort.signal }); assertCurrent();
@@ -273,6 +454,25 @@ export function prepareOwnX3dScene({ rendererPreparation, selection, fetchDocume
         assertCurrent();
       }
       createPortal();
+      // A layer with no camera: the application moves the renderer's camera to the host's framed viewpoint.
+      const view = state.runtime.viewpoints[0];
+      if (view?.framed) {
+        const camera = adapter.camera;
+        if (camera) {
+          camera.position.fromArray(view.position); camera.quaternion.set(0, 0, 0, 1);
+          camera.near = view.near; camera.far = view.far; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+        } else if (typeof adapter.setCameraRig === "function") {
+          adapter.setCameraRig({
+            position: view.position,
+            quaternion: [0, 0, 0, 1],
+            near: view.near,
+            far: view.far,
+          });
+        }
+      }
+      // Texture images decode asynchronously in the renderer; the route is ready once they have.
+      const images = adapter.sceneRoot?.userData?.imagesReady;
+      if (images) { await images; assertCurrent(); }
       if (lighting) {
         const { environmentReady, ...result } = adapter.setLighting(lighting) ?? {};
         const environment = environmentReady ? await environmentReady : null;

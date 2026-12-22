@@ -55,6 +55,16 @@ export const WORLDS = Object.freeze(list.worlds.map((world) => Object.freeze({ .
 /** Portals that only the X3D paths show (`x3d_portals` in the worlds file). Nothing on the three.js path reads this. */
 export const X3D_PORTALS = Object.freeze((list.x3d_portals || []).map((portal) => Object.freeze({ ...portal })));
 
+/** Multi-layer composed Scene worlds (`scene_worlds` in the worlds file). */
+export const SCENE_WORLDS = Object.freeze((list.scene_worlds || []).map((entry) => Object.freeze({
+  ...entry,
+  layers: Object.freeze((entry.layers || []).map((layer) => Object.freeze({
+    ...layer,
+    source: Object.freeze({ ...(layer.source || {}) }),
+    placement: Object.freeze({ ...(layer.placement || {}) }),
+  }))),
+})));
+
 const DEFAULT_RING = Object.freeze({ color: 0x66e0ff, fill: 0x2bd4ff });
 const hexNumber = (hex) => parseInt(String(hex).slice(1), 16);
 

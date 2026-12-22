@@ -19,6 +19,7 @@ const TYPES = {
 // Served path prefix -> folder under the code folder. The Lab frontend's routes are in src/serve.js.
 const ROUTES = [
   ["/vendor/scene-core/", "runtime/scene-core/public/"],
+  ["/vendor/universal-manifest/", "runtime/um-core/public/"],
   ["/vendor-three-examples/", "node_modules/three/examples/jsm/"],
   ["/vendor-vrm/", "node_modules/@pixiv/three-vrm/lib/"],
   ["/vendor/extension-host/", "runtime/extension-host/"],

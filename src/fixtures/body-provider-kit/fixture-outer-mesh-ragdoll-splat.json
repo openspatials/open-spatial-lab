@@ -1,0 +1,389 @@
+{
+  "schema": "avatar-outer-mesh/0",
+  "outerMeshId": "splat-acorn-01-cage-0",
+  "avatarId": "splat-acorn-01",
+  "bodyKind": "ragdoll-splat-body",
+  "roleSet": "vrm-humanoid/1",
+  "structure": "custom-mapped",
+  "restPoseKind": "T",
+  "frame": {
+    "handedness": "right-handed",
+    "up": "+Y",
+    "forward": "+Z",
+    "left": "+X",
+    "origin_m": [0, 0, 0],
+    "units": {
+      "length": "m",
+      "angle": "rad",
+      "time": "s"
+    }
+  },
+  "topology": {
+    "kind": "proxy-cage",
+    "vertexCount": 17,
+    "triangleCount": 30,
+    "openBoundaryLoops": 0,
+    "surfaceDigestSRI": "sha384-D1E2F3G4H5I6J7K8L9M0N1O2P3Q4R5S6T7U8V9W0X1Y2Z3A4B5C6D7E8F9G0H1I2"
+  },
+  "geometry": {
+    "encoding": "inline",
+    "positions_m": [
+      [0, 0, 0.11],
+      [0.11, 0, 0],
+      [0, 0, -0.11],
+      [-0.11, 0, 0],
+      [0, 0.45, 0.12],
+      [0.13, 0.45, 0],
+      [0, 0.45, -0.12],
+      [-0.13, 0.45, 0],
+      [0, 0.9, 0.14],
+      [0.17, 0.9, 0],
+      [0, 0.9, -0.14],
+      [-0.17, 0.9, 0],
+      [0, 1.41, 0.13],
+      [0.2, 1.41, 0],
+      [0, 1.41, -0.13],
+      [-0.2, 1.41, 0],
+      [0, 1.74, 0]
+    ],
+    "normals": [
+      [0, 0, 1],
+      [1, 0, 0],
+      [0, 0, -1],
+      [-1, 0, 0],
+      [0, 0, 1],
+      [1, 0, 0],
+      [0, 0, -1],
+      [-1, 0, 0],
+      [0, 0, 1],
+      [1, 0, 0],
+      [0, 0, -1],
+      [-1, 0, 0],
+      [0, 0, 1],
+      [1, 0, 0],
+      [0, 0, -1],
+      [-1, 0, 0],
+      [0, 1, 0]
+    ],
+    "triangles": [
+      [0, 3, 2],
+      [0, 2, 1],
+      [0, 1, 5],
+      [0, 5, 4],
+      [1, 2, 6],
+      [1, 6, 5],
+      [2, 3, 7],
+      [2, 7, 6],
+      [3, 0, 4],
+      [3, 4, 7],
+      [4, 5, 9],
+      [4, 9, 8],
+      [5, 6, 10],
+      [5, 10, 9],
+      [6, 7, 11],
+      [6, 11, 10],
+      [7, 4, 8],
+      [7, 8, 11],
+      [8, 9, 13],
+      [8, 13, 12],
+      [9, 10, 14],
+      [9, 14, 13],
+      [10, 11, 15],
+      [10, 15, 14],
+      [11, 8, 12],
+      [11, 12, 15],
+      [12, 13, 16],
+      [13, 14, 16],
+      [14, 15, 16],
+      [15, 12, 16]
+    ]
+  },
+  "wearRegionAssignment": {
+    "regionsPresent": [
+      "foot_l",
+      "foot_r",
+      "leg_l",
+      "leg_r",
+      "lower",
+      "upper",
+      "arm_l",
+      "arm_r",
+      "face",
+      "head"
+    ],
+    "perVertexRegion": [
+      "foot_l",
+      "foot_l",
+      "foot_r",
+      "foot_r",
+      "leg_l",
+      "leg_l",
+      "leg_r",
+      "leg_r",
+      "lower",
+      "lower",
+      "lower",
+      "lower",
+      "face",
+      "arm_l",
+      "upper",
+      "arm_r",
+      "head"
+    ],
+    "regionVertexCounts": {
+      "foot_l": 2,
+      "foot_r": 2,
+      "leg_l": 2,
+      "leg_r": 2,
+      "lower": 4,
+      "face": 1,
+      "arm_l": 1,
+      "upper": 1,
+      "arm_r": 1,
+      "head": 1
+    },
+    "regionTriangleCounts": {
+      "foot_l": 1,
+      "foot_r": 1,
+      "leg_l": 4,
+      "leg_r": 4,
+      "lower": 8,
+      "upper": 6,
+      "arm_l": 1,
+      "arm_r": 1,
+      "face": 2,
+      "head": 2
+    }
+  },
+  "binding": {
+    "skinningKind": "rigid-segment-binding",
+    "blendSeamVertices": 4,
+    "segmentRolePerVertex": [
+      "leftFoot",
+      "leftFoot",
+      "rightFoot",
+      "rightFoot",
+      "leftLowerLeg",
+      "leftLowerLeg",
+      "rightLowerLeg",
+      "rightLowerLeg",
+      "hips",
+      "leftUpperLeg",
+      "hips",
+      "rightUpperLeg",
+      "head",
+      "leftUpperArm",
+      "spine",
+      "rightUpperArm",
+      "head"
+    ],
+    "roles": {
+      "hips": {
+        "jointIndex": 0,
+        "parentRole": null,
+        "restPosition_m": [0, 0.9, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.9, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.9, 0, 1]
+      },
+      "spine": {
+        "jointIndex": 1,
+        "parentRole": "hips",
+        "restPosition_m": [0, 1.12, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.12, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.12, 0, 1]
+      },
+      "head": {
+        "jointIndex": 2,
+        "parentRole": "spine",
+        "restPosition_m": [0, 1.52, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.52, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.52, 0, 1]
+      },
+      "leftUpperArm": {
+        "jointIndex": 3,
+        "parentRole": "spine",
+        "restPosition_m": [0.2, 1.41, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.2, 1.41, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.2, -1.41, 0, 1]
+      },
+      "leftLowerArm": {
+        "jointIndex": 4,
+        "parentRole": "leftUpperArm",
+        "restPosition_m": [0.47, 1.41, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.47, 1.41, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.47, -1.41, 0, 1]
+      },
+      "leftHand": {
+        "jointIndex": 5,
+        "parentRole": "leftLowerArm",
+        "restPosition_m": [0.74, 1.41, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.74, 1.41, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.74, -1.41, 0, 1]
+      },
+      "rightUpperArm": {
+        "jointIndex": 6,
+        "parentRole": "spine",
+        "restPosition_m": [-0.2, 1.41, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.2, 1.41, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.2, -1.41, 0, 1]
+      },
+      "rightLowerArm": {
+        "jointIndex": 7,
+        "parentRole": "rightUpperArm",
+        "restPosition_m": [-0.47, 1.41, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.47, 1.41, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.47, -1.41, 0, 1]
+      },
+      "rightHand": {
+        "jointIndex": 8,
+        "parentRole": "rightLowerArm",
+        "restPosition_m": [-0.74, 1.41, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.74, 1.41, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.74, -1.41, 0, 1]
+      },
+      "leftUpperLeg": {
+        "jointIndex": 9,
+        "parentRole": "hips",
+        "restPosition_m": [0.09, 0.86, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.09, 0.86, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.09, -0.86, 0, 1]
+      },
+      "leftLowerLeg": {
+        "jointIndex": 10,
+        "parentRole": "leftUpperLeg",
+        "restPosition_m": [0.09, 0.45, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.09, 0.45, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.09, -0.45, 0, 1]
+      },
+      "leftFoot": {
+        "jointIndex": 11,
+        "parentRole": "leftLowerLeg",
+        "restPosition_m": [0.09, 0.06, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.09, 0.06, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.09, -0.06, 0, 1]
+      },
+      "rightUpperLeg": {
+        "jointIndex": 12,
+        "parentRole": "hips",
+        "restPosition_m": [-0.09, 0.86, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.09, 0.86, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.09, -0.86, 0, 1]
+      },
+      "rightLowerLeg": {
+        "jointIndex": 13,
+        "parentRole": "rightUpperLeg",
+        "restPosition_m": [-0.09, 0.45, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.09, 0.45, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.09, -0.45, 0, 1]
+      },
+      "rightFoot": {
+        "jointIndex": 14,
+        "parentRole": "rightLowerLeg",
+        "restPosition_m": [-0.09, 0.06, 0],
+        "restRotation": [0, 0, 0, 1],
+        "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.09, 0.06, 0, 1],
+        "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.09, -0.06, 0, 1]
+      }
+    }
+  },
+  "colliderProxies": [
+    {
+      "id": "ragdoll-pelvis-obb",
+      "role": "hips",
+      "frame": "role-rest-aligned",
+      "wearRegions": ["lower"],
+      "shape": "obb",
+      "center_m": [0, 0, 0],
+      "halfExtents_m": [0.15, 0.11, 0.11],
+      "rotation": [0, 0, 0, 1]
+    },
+    {
+      "id": "ragdoll-chest-obb",
+      "role": "spine",
+      "frame": "role-rest-aligned",
+      "wearRegions": ["upper"],
+      "shape": "obb",
+      "center_m": [0, 0.16, 0],
+      "halfExtents_m": [0.165, 0.19, 0.115],
+      "rotation": [0, 0, 0, 1]
+    },
+    {
+      "id": "ragdoll-head-sphere",
+      "role": "head",
+      "frame": "role-rest-aligned",
+      "wearRegions": ["head", "face"],
+      "shape": "sphere",
+      "center_m": [0, 0.1, 0],
+      "radius_m": 0.115
+    },
+    {
+      "id": "ragdoll-upperarm-l",
+      "role": "leftUpperArm",
+      "frame": "role-rest-aligned",
+      "wearRegions": ["arm_l"],
+      "shape": "capsule",
+      "start_m": [0, 0, 0],
+      "end_m": [0.27, 0, 0],
+      "radius_m": 0.045
+    },
+    {
+      "id": "ragdoll-upperarm-r",
+      "role": "rightUpperArm",
+      "frame": "role-rest-aligned",
+      "wearRegions": ["arm_r"],
+      "shape": "capsule",
+      "start_m": [0, 0, 0],
+      "end_m": [-0.27, 0, 0],
+      "radius_m": 0.045
+    }
+  ],
+  "landmarks": {
+    "cervicale_m": [0, 1.46, -0.055],
+    "acromion_l_m": [0.2, 1.41, 0],
+    "acromion_r_m": [-0.2, 1.41, 0],
+    "chest_girth_plane_y_m": 1.26,
+    "waist_girth_plane_y_m": 1.05,
+    "hip_girth_plane_y_m": 0.9,
+    "inseam_y_m": 0.79,
+    "wrist_l_m": [0.74, 1.41, 0],
+    "wrist_r_m": [-0.74, 1.41, 0],
+    "ankle_l_m": [0.09, 0.06, 0],
+    "ankle_r_m": [-0.09, 0.06, 0],
+    "sole_y_m": 0.0,
+    "measures_m": {
+      "height_m": 1.74,
+      "shoulder_width_m": 0.4,
+      "chest_circumference_m": 0.94,
+      "waist_circumference_m": 0.77,
+      "hip_circumference_m": 0.95,
+      "inseam_length_m": 0.79,
+      "arm_length_m": 0.54
+    }
+  },
+  "bodyHiding": {
+    "hidingMode": "alpha-or-splat-cull",
+    "hideableRegions": [
+      "upper",
+      "arm_l",
+      "arm_r",
+      "lower",
+      "leg_l",
+      "leg_r"
+    ],
+    "minClearance_m": 0.004
+  }
+}

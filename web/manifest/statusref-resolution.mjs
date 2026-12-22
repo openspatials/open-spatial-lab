@@ -47,9 +47,44 @@
 
 // 0) Vocabulary — the O2.2 closed enum, the receipt revocationStatus set, and
 //    the reason codes (spec/reference codes vs demo-local markers are labeled).
+import { toUtcWholeSeconds } from "#um-lab-evaluator";
+import {
+  checkStatusAuthorityBinding as umCheckStatusAuthorityBinding,
+  verifyStapledStatusCarrier,
+  verifyStatusListCarrier,
+  evaluateQuietStatus as umEvaluateQuietStatus,
+  auditStatusNetworkTrace,
+  encode2BitStatusBitstring,
+  decode2BitStatusCode,
+  signStapledStatusCarrier,
+  signStatusListCarrier,
+  parseIsoDurationSeconds,
+  parseUtcWholeSecondsMs,
+  normalizeNowMs,
+  REASON_STATUS_CARRIER_INVALID,
+  REASON_STATUS_QUIET_SINGLE_FETCH_PROHIBITED,
+  REASON_STATUS_QUIET_DEFERRED,
+  REASON_STATUS_BINDING_MISMATCH,
+} from "#um-status";
+
+export {
+  auditStatusNetworkTrace,
+  encode2BitStatusBitstring,
+  decode2BitStatusCode,
+  signStapledStatusCarrier,
+  signStatusListCarrier,
+  parseIsoDurationSeconds,
+  parseUtcWholeSecondsMs,
+};
 
 /** schema.json $defs.statusRefResponse.status — the CLOSED O2.2 enum. */
 export const STATUS_REF_STATUSES = Object.freeze(["active", "revoked", "suspended"]);
+
+/** EXT-OPT §O2.8 quiet status reason codes (v0.7). */
+export const REASON_BINDING_MISMATCH = "um:reason:status:binding-mismatch";
+export const REASON_QUIET_SINGLE_FETCH_PROHIBITED = "um:reason:status:quiet-single-fetch-prohibited";
+export const REASON_QUIET_DEFERRED = "um:reason:status:quiet-deferred";
+export const REASON_CARRIER_INVALID = "um:reason:status:carrier-invalid";
 
 /** UmRevocationStatus (receipt) — the O2.2 enum PLUS "unchecked" (§2.18). */
 export const REVOCATION_STATUSES = Object.freeze(["active", "revoked", "suspended", "unchecked"]);
@@ -469,17 +504,82 @@ export const feature_CONFORMANCE = Object.freeze({
   // Deliberately NOT claimed (honesty ceiling):
   live_external_status_service: false, // the authority is a demo-local / mock resolver, LABELED
   federated_resolvers: false, // EXT-OPT §O5 federation is out of scope (deferred in-spec)
-  bitstring_status_list: false, // §O2.4 W3C Bitstring alt-target not implemented
-  policy_state_profile_o26: false, // §O2.6 PREVIEW (supersededBy / policyWindow) not implemented
+  bitstring_status_list: true, // offline signed 2bit-status-b64u and place-entries-v1 lists via umstatus
+  policy_state_profile_o26: false, // §O2.6 supersededBy transitions out of scope; policyWindow enforced in umstatus
   um_conformance_flag_flipped: false,
   scoped_claim:
-    "runtime implements REAL, deterministic statusRef revocation resolution: a §O2.2-schema-conformant " +
-    "status-endpoint response (validator mirrors the reference assertStatusRefResponseV04 and is cross-checked " +
-    "against schema.json $defs.statusRefResponse), §O2.3 dispositions (active⇒accept, suspended⇒accepted-with-" +
-    "warnings, revoked⇒reject) exercised through the REAL reference evaluator via makeResolveRevocation, §O2.4 " +
-    "error handling (unreachable/404/503/offline/malformed ⇒ unchecked + the classified reason), and §5.2/§O2.1 " +
-    "cursor-floor monotonicity (regression refused). Under the RP1 R9 active-required policy — the demo default — " +
-    "revoked, suspended, unreachable, offline, malformed, cursor-regression, id-mismatch, and non-HTTPS all DENY " +
-    "fail-closed. The status authority is a demo-local / mock resolver (labeled, in-memory), NOT a live external " +
-    "service. NO expected.json fixture exists (spec-surface acceptance). No conformance flag is flipped.",
+    "runtime implements REAL, deterministic statusRef revocation resolution plus EXT-OPT §O2.8 v0.7 " +
+    "signed um:statusAuthority binding, offline um:stapled-status:v1 and um:status-list:v1 " +
+    "(2bit-status-b64u and place-entries-v1, venueOverlayList, policyWindow), and pre-engagement zero-single-fetch enforcement.",
 });
+
+// ---------------------------------------------------------------------------
+// 8) UM v0.7 EXT-OPT §O2.8 Quiet Status Authority & Offline Carriers
+// ---------------------------------------------------------------------------
+
+/**
+ * Enforce Base §1.6.2 / EXT-OPT §O2.8.1 signed um:statusAuthority pointer binding.
+ */
+export function checkStatusAuthorityBinding(manifest) {
+  return umCheckStatusAuthorityBinding(manifest);
+}
+
+/** Verify detached um:stapled-status:v1 offline carrier (EXT-OPT §O2.8.2). */
+export function verifyStapledStatusV1({ stapledStatus, statusAuthority, manifestId, now, maxSkewSeconds = 60, policyWindow = null } = {}) {
+  const nowMs = now !== undefined ? normalizeNowMs(now) : Date.parse(toUtcWholeSeconds(new Date()));
+  return verifyStapledStatusCarrier(stapledStatus, statusAuthority, manifestId, nowMs, maxSkewSeconds, { policyWindow });
+}
+
+/** Verify whole-list um:status-list:v1 offline carrier (2bit-status-b64u or place-entries-v1; EXT-OPT §O2.8.3). */
+export function verifyStatusListV1({ statusListSnapshot, statusAuthority, manifestId, now, maxSkewSeconds = 60, venueAuthority, policyWindow = null } = {}) {
+  const nowMs = now !== undefined ? normalizeNowMs(now) : Date.parse(toUtcWholeSeconds(new Date()));
+  return verifyStatusListCarrier(statusListSnapshot, statusAuthority, manifestId, nowMs, maxSkewSeconds, { venueAuthority, policyWindow });
+}
+
+/**
+ * Evaluate quiet status for a v0.7 manifest with zero pre-engagement single fetches (EXT-OPT §O2.8.4).
+ * Never performs network I/O.
+ */
+export function evaluateQuietStatusV07({
+  manifest,
+  stapledStatus,
+  statusListSnapshot,
+  venueOverlayList,
+  legacyWithdrawnList,
+  engagementState = "pre-engagement",
+  requireActiveStatus = false,
+  preEngageStatusFetchAttempted = false,
+  now,
+  maxSkewSeconds = 60,
+  policyWindow = null,
+  venueAuthority,
+} = {}) {
+  const nowMs = now !== undefined ? normalizeNowMs(now) : Date.parse(toUtcWholeSeconds(new Date()));
+  const res = umEvaluateQuietStatus({
+    manifest,
+    stapledStatus,
+    statusListSnapshot,
+    venueOverlayList,
+    legacyWithdrawnList,
+    engagementState,
+    requireActiveStatus,
+    preEngageStatusFetchAttempted,
+    now: nowMs,
+    maxSkewSeconds,
+    policyWindow,
+    venueAuthority,
+  });
+  let outcome = "accepted";
+  if (!res.ok) outcome = "rejected";
+  else if (res.revocationStatus === "unchecked" && (res.reasonCode === REASON_QUIET_DEFERRED || engagementState !== "pre-engagement")) {
+    outcome = "accepted-with-warnings";
+  }
+  return {
+    ok: res.ok,
+    outcome,
+    revocationStatus: res.revocationStatus,
+    revocationReason: res.reasonCode,
+    externalNetworkFetches: 0,
+    detail: res.detail,
+  };
+}

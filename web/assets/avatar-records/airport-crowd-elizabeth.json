@@ -1,0 +1,73 @@
+{
+ "@id": "urn:um:entity:avatar:airport-crowd-elizabeth",
+ "@type": [
+  "um:Entity",
+  "um:Avatar"
+ ],
+ "recordSchema": "avatar-record/1",
+ "avatarId": "collection-elizabeth",
+ "kind": "humanoid",
+ "identity": {
+  "displayName": "Elizabeth",
+  "creator": {
+   "id": "https://www.mixamo.com/",
+   "name": "Adobe Mixamo"
+  }
+ },
+ "model": {
+  "files": [
+   {
+    "uri": "/assets/actionforge/characters/elizabeth/elizabeth.glb",
+    "digestSRI": "sha384-+F+AkDt/Bshs3o8fluyn8aYhGwf/UvlT6yk7O8SoYS28BCgxnoI5d3JN0KWVcyff",
+    "mediaType": "model/gltf-binary",
+    "bytes": 2590464,
+    "use": "model"
+   }
+  ]
+ },
+ "body": {
+  "roleSet": "vrm-humanoid/1",
+  "record": {
+   "uri": "/assets/actionforge/characters/elizabeth/elizabeth.body.json",
+   "digestSRI": "sha384-b7O45GapBPrXsRH0W6iJLrrLOdosofdoyekLA/rFQqjV1c2NfvwNlaioNkVRflg3",
+   "mediaType": "application/json",
+   "bytes": 36208
+  },
+  "structure": "actionforge",
+  "drawnHeight_m": 1.68
+ },
+ "motion": {
+  "driver": "humanoid/1",
+  "clipSet": {
+   "uri": "/assets/actionforge/clips/actionforge-clips.glb",
+   "digestSRI": "sha384-bAgExBCarOXeomcd4aTM4VGZIW7UzcXZZhrWSg9Sd9QTX/XR3pOIK7Bw9kBSKgzy",
+   "mediaType": "model/gltf-binary",
+   "bytes": 3330948
+  },
+  "clipSetRig": "actionforge",
+  "slots": {
+   "idle": "idle_loop",
+   "walk": "walk_loop",
+   "jog": "jog_fwd_loop",
+   "sprint": "sprint_loop",
+   "jumpStart": "jump_start",
+   "jumpLoop": "jump_loop",
+   "jumpLand": "jump_land"
+  },
+  "tuning": {
+   "prepared": {
+    "uri": "/assets/actionforge/characters/elizabeth/elizabeth.avatar.json",
+    "digestSRI": "sha384-KkBtTYNC0uVLTzS+P4YsU6Z5OZh7nn4Vc91kFKpsXIWwNpP0JWd+5qPAMJp6EHqb",
+    "mediaType": "application/json",
+    "bytes": 4881
+   }
+  }
+ },
+ "movement": {
+  "model": "humanoid/1",
+  "gaits": {
+   "walk": 0.8799,
+   "jog": 6.2236
+  }
+ }
+}

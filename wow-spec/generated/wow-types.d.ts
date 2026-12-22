@@ -373,20 +373,64 @@ export interface components {
             /** @description The epoch at which the fabric's `map.wasm` is run. Fabrics are TIME-DEPENDENT BY DESIGN (orbits move), so the epoch must be STATED rather than implied by wall-clock. This is also why the fabric's internal nodes are NOT projected back up into the WoW graph as addressable WoW nodes: any such projection is a SNAPSHOT AT AN EPOCH, not a graph (deliberately deferred). */
             epochTicks?: number;
         };
-        /** @description LABELED LAB EXTENSION, carried at `node.webofworlds_extension.universal_extensions` (an array of these). A node is an extension node iff that member is present; the `.wasm` suffix is never the discriminator. When the Lab shows the world, each declaration runs in its own Web Worker, and the scene nodes it makes are drawn under the node that carries it, in that node's frame. A declaration this schema refuses, a module whose SHA-256 differs from `module.integrity`, and a declaration in a world served from another origin are refused before anything runs, with a visible marker labeled with the stage. The standard has no executable node content; `standards_conformance` stays `false`. */
+        /** @description LABELED LAB EXTENSION, carried at `node.webofworlds_extension.universal_extensions` (an array of these). A node is an extension node iff that member is present; the `.wasm` suffix is never the discriminator. When the Lab shows the world, each WebAssembly declaration runs in its own Web Worker (with its scene nodes drawn under the carrying node in that node's frame), while a `declare-ui/0` module or optional paired `ui` screen runs in a locked, opaque-origin, network-isolated widget frame. A declaration this schema refuses, a module or paired `ui` bundle whose SHA-256 differs from its `integrity`, and a declaration in a world served from another origin are refused before anything runs, with a visible marker labeled with the stage. The standard has no executable node content; `standards_conformance` stays `false`. */
         UniversalExtensionDeclaration: {
             module: {
-                /** @description The WebAssembly module, resolved against the world file URL. */
+                /** @description The extension module (WebAssembly or compiled Declare bundle), resolved against the world file URL. */
                 url: string;
                 /** @description The Subresource Integrity form of the SHA-256 of the module bytes. It binds the module to the world file: a module whose hash differs is refused before it is compiled. */
                 integrity: string;
                 /**
-                 * @description The import binding the module is built against.
+                 * @description The import or widget binding the module is built against.
                  * @enum {string}
                  */
-                binding: "rp1-sneeze-call" | "ue-core/0";
+                binding: "rp1-sneeze-call" | "ue-core/0" | "declare-ui/0";
+                /** @description Optional host-pinned shared Declare runtime profile (for example `declare-host-runtime/0.7.1`, valid only for `declare-ui/0`) when the module ships compiled program logic without bundling the Declare runtime. */
+                runtime?: string;
             };
-            /** @description The interface the binding implements (`ue:host@0.1.0` for `ue-core/0`, `rp1-sneeze-call` for `rp1-sneeze-call`). */
+            /** @description Optional paired compiled Declare widget screen (`declare-ui/0`) paired with WebAssembly logic (`ue-core/0` or `rp1-sneeze-call`; refused when `module.binding` is `declare-ui/0`). When present, placement keys and consent grants bind both `module.integrity` and `ui.integrity`. */
+            ui?: {
+                /** @description The compiled Declare UI bundle, resolved against the world file or carrier manifest URL. */
+                url: string;
+                /** @description The Subresource Integrity SHA-256 of the paired `ui` bundle bytes. */
+                integrity: string;
+                /**
+                 * @description The paired UI binding token (`declare-ui/0`).
+                 * @enum {string}
+                 */
+                binding: "declare-ui/0";
+                /** @description Optional host-pinned shared Declare runtime profile (for example `declare-host-runtime/0.7.1`). */
+                runtime?: string;
+                /** @description Optional declared spatial surface placements when the widget renders on additional Scene surfaces beside the host card. */
+                surfaces?: {
+                    [key: string]: unknown;
+                }[];
+                /** @description Optional rubber-canvas glance declaration contract: per-display-class chunked levels, carry-over parts, keyed word runs, rolling/spring bindings, people tokens, fill-view footprint, and gestures. The host owns display-class material, placement, springs, choreography, reduced motion, and contrast. */
+                rubberCanvas?: {
+                    levels?: {
+                        [key: string]: unknown;
+                    };
+                    parts?: {
+                        [key: string]: unknown;
+                    }[];
+                    sentences?: {
+                        [key: string]: unknown;
+                    };
+                    bindings?: {
+                        [key: string]: unknown;
+                    }[];
+                    people?: {
+                        [key: string]: unknown;
+                    }[];
+                    fillsView?: {
+                        [key: string]: unknown;
+                    };
+                    gestures?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description The interface the binding implements (`ue:host@0.1.0`..`ue:host@0.3.0` for `ue-core/0`, `declare-ui/0` for `declare-ui/0`, `rp1-sneeze-call` for `rp1-sneeze-call`). */
             interface: string;
             attach: {
                 /**
@@ -411,6 +455,19 @@ export interface components {
             /** @description The data the attachment reads (its `Data`). Absent means an empty object. */
             data?: {
                 [key: string]: unknown;
+            };
+            /** @description What the visitor sees before choosing to engage: two short lines, an icon and an action word. The host shows it as plain text, never as markup, and fetches and starts nothing for the extension until the visitor selects the glance (a click, a tap or a keyboard activation; hover, gaze and time in view start nothing). A glance has no rank, priority, bid or order member: the host orders glances itself, nearest first. A declaration without a glance gets one from the host (the node label, then "Extension"). */
+            glance?: {
+                line1: string;
+                line2: string;
+                /** @description An icon name from the host list; a name the host does not know shows its default icon. */
+                icon: string;
+                action: string;
+                /** @description Opening hours, as data; the host words them itself (for example "until 21:00"). */
+                hours?: {
+                    opens: string;
+                    closes: string;
+                };
             };
         };
         Zone: {
@@ -477,6 +534,13 @@ export interface components {
             universal_extension_manifests?: {
                 url: string;
             }[];
+            extension_store?: {
+                url: string;
+            };
+            extension_status_list?: {
+                /** @description A JSON file { checkedAt: <date-time>, entries: [{ "@id": <carrier manifest @id>, status: revoked | suspended }] }, ExtensionStatusList. */
+                url: string;
+            };
             portal_id?: string;
             trigger?: components["schemas"]["Zone"];
             zones?: {
@@ -486,6 +550,19 @@ export interface components {
             traversal_mode?: string;
         } & {
             [key: string]: unknown;
+        };
+        ExtensionStatusList: {
+            /**
+             * Format: date-time
+             * @description When the place last compiled the list.
+             */
+            checkedAt: string;
+            entries: {
+                /** @description The carrier manifest @id. */
+                "@id": string;
+                /** @enum {string} */
+                status: "revoked" | "suspended";
+            }[];
         };
         OSLWorldResponse: components["schemas"]["World"] & {
             proof_boundary: components["schemas"]["ProofBoundary"];

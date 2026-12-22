@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { parseX3dDocument, isX3dDocument } from "../runtime/scene-core/public/x3d/json-document.mjs";
-import { SOFT_BODY_COMPATIBILITY, SOFT_BODY_SHA256, validateX3dField } from "../runtime/scene-core/public/x3d/profile.mjs";
+import { parseX3dDocument, isX3dDocument } from "../runtime/scene-core/public/import/x3d/json-document.mjs";
+import { SOFT_BODY_COMPATIBILITY, SOFT_BODY_SHA256, validateX3dField } from "../runtime/scene-core/public/import/x3d/profile.mjs";
 
 const anchorText = await readFile(new URL("../web/x3d-worlds/anchor-portal-world.x3d.json", import.meta.url), "utf8");
 const softText = await readFile(new URL("../web/x3d-worlds/soft-body.x3d.json", import.meta.url), "utf8");

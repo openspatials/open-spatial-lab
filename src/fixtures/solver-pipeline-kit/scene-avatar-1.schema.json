@@ -1,0 +1,1852 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "scene-avatar/1",
+  "title": "Scene Avatar Representation Contract v1 (extending scene/0 section 18 for skinned-mesh, procedural-mesh, and articulated-splat)",
+  "type": "object",
+  "required": [
+    "schema",
+    "revision",
+    "layers"
+  ],
+  "properties": {
+    "schema": {
+      "const": "scene/0"
+    },
+    "avatarContract": {
+      "const": "scene-avatar/1"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "layers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/layer"
+      }
+    },
+    "mutations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/sceneMutation"
+      }
+    },
+    "rendererCapabilities": {
+      "$ref": "#/$defs/rendererAvatarCapabilities"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "vec3": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "quat": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "mat4": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 16,
+      "maxItems": 16
+    },
+    "trs": {
+      "type": "object",
+      "required": [
+        "translation",
+        "rotation",
+        "scale"
+      ],
+      "properties": {
+        "translation": {
+          "$ref": "#/$defs/vec3"
+        },
+        "rotation": {
+          "$ref": "#/$defs/quat"
+        },
+        "scale": {
+          "$ref": "#/$defs/vec3"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ref": {
+      "type": "object",
+      "required": [
+        "layer",
+        "id"
+      ],
+      "properties": {
+        "layer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "vrmHumanoidRole": {
+      "enum": [
+        "root",
+        "hips",
+        "spine",
+        "chest",
+        "upperChest",
+        "neck",
+        "head",
+        "headTip",
+        "leftShoulder",
+        "leftUpperArm",
+        "leftLowerArm",
+        "leftHand",
+        "leftThumbMetacarpal",
+        "leftThumbProximal",
+        "leftThumbDistal",
+        "leftThumbTip",
+        "leftIndexProximal",
+        "leftIndexIntermediate",
+        "leftIndexDistal",
+        "leftIndexTip",
+        "leftMiddleProximal",
+        "leftMiddleIntermediate",
+        "leftMiddleDistal",
+        "leftMiddleTip",
+        "leftRingProximal",
+        "leftRingIntermediate",
+        "leftRingDistal",
+        "leftRingTip",
+        "leftLittleProximal",
+        "leftLittleIntermediate",
+        "leftLittleDistal",
+        "leftLittleTip",
+        "rightShoulder",
+        "rightUpperArm",
+        "rightLowerArm",
+        "rightHand",
+        "rightThumbMetacarpal",
+        "rightThumbProximal",
+        "rightThumbDistal",
+        "rightThumbTip",
+        "rightIndexProximal",
+        "rightIndexIntermediate",
+        "rightIndexDistal",
+        "rightIndexTip",
+        "rightMiddleProximal",
+        "rightMiddleIntermediate",
+        "rightMiddleDistal",
+        "rightMiddleTip",
+        "rightRingProximal",
+        "rightRingIntermediate",
+        "rightRingDistal",
+        "rightRingTip",
+        "rightLittleProximal",
+        "rightLittleIntermediate",
+        "rightLittleDistal",
+        "rightLittleTip",
+        "leftUpperLeg",
+        "leftLowerLeg",
+        "leftFoot",
+        "leftToes",
+        "leftToeTip",
+        "rightUpperLeg",
+        "rightLowerLeg",
+        "rightFoot",
+        "rightToes",
+        "rightToeTip"
+      ]
+    },
+    "wearRegion": {
+      "enum": [
+        "head",
+        "face",
+        "upper",
+        "arm_l",
+        "arm_r",
+        "hand_l",
+        "hand_r",
+        "lower",
+        "leg_l",
+        "leg_r",
+        "foot_l",
+        "foot_r"
+      ]
+    },
+    "bodyKind": {
+      "enum": [
+        "glb-body",
+        "procedural-body",
+        "ragdoll-splat-body"
+      ]
+    },
+    "representationFamily": {
+      "enum": [
+        "skinned-mesh",
+        "procedural-mesh",
+        "articulated-splat"
+      ]
+    },
+    "hidingMode": {
+      "enum": [
+        "triangle-mask",
+        "alpha-or-splat-cull",
+        "unhideable-shell"
+      ]
+    },
+    "garmentOutputMode": {
+      "enum": [
+        "baked-whole-avatar",
+        "baked-rigged-garments",
+        "realtime-solver",
+        "custom-representation"
+      ]
+    },
+    "noEngineObjectGuard": {
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "isObject3D"
+            ]
+          },
+          {
+            "required": [
+              "isBone"
+            ]
+          },
+          {
+            "required": [
+              "isSkinnedMesh"
+            ]
+          },
+          {
+            "required": [
+              "isBufferGeometry"
+            ]
+          },
+          {
+            "required": [
+              "matrixWorld"
+            ]
+          }
+        ]
+      }
+    },
+    "layer": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/noEngineObjectGuard"
+        },
+        {
+          "type": "object",
+          "required": [
+            "name",
+            "kind",
+            "visible",
+            "placement",
+            "source",
+            "entities",
+            "assets"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "kind": {
+              "enum": [
+                "content",
+                "meaning"
+              ]
+            },
+            "visible": {
+              "type": "boolean"
+            },
+            "placement": {
+              "$ref": "#/$defs/trs"
+            },
+            "source": {
+              "type": "object",
+              "required": [
+                "format"
+              ],
+              "properties": {
+                "uri": {
+                  "type": "string"
+                },
+                "format": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "digest": {
+                  "type": "string"
+                },
+                "header": {
+                  "type": "object"
+                }
+              },
+              "additionalProperties": false
+            },
+            "info": {
+              "type": "object"
+            },
+            "navigation": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "environment": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "defaults": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "importer": {
+              "type": "object"
+            },
+            "entities": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/entity"
+              }
+            },
+            "assets": {
+              "$ref": "#/$defs/layerAssets"
+            },
+            "report": {
+              "type": "object"
+            },
+            "extras": {
+              "allOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/$defs/noEngineObjectGuard"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "layerAssets": {
+      "type": "object",
+      "properties": {
+        "geometries": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/geometryAsset"
+          }
+        },
+        "materials": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/materialAsset"
+          }
+        },
+        "textures": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "images": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "bodies": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/legacyBodyAsset"
+          }
+        },
+        "skeletons": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/skeletonAsset"
+          }
+        },
+        "splats": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/splatAsset"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "legacyBodyAsset": {
+      "type": "object",
+      "required": [
+        "schema",
+        "jointIds",
+        "parentJointIds",
+        "bindLocalMatrices",
+        "resources"
+      ],
+      "properties": {
+        "schema": {
+          "const": "avatar-render/1"
+        },
+        "jointIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "parentJointIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "bindLocalMatrices": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/mat4"
+          }
+        },
+        "resources": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    },
+    "skeletonAsset": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/noEngineObjectGuard"
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "roleSet",
+            "jointIds",
+            "parentJointIds",
+            "bindLocalMatrices",
+            "inverseBindMatrices"
+          ],
+          "properties": {
+            "type": {
+              "const": "skeleton"
+            },
+            "roleSet": {
+              "type": "string",
+              "minLength": 1
+            },
+            "structure": {
+              "enum": [
+                "actionforge",
+                "mixamo",
+                "unreal",
+                "vrm",
+                "procedural",
+                "custom-mapped"
+              ]
+            },
+            "jointFrame": {
+              "const": "nearest-mapped-parent-or-holder"
+            },
+            "matrixOrder": {
+              "const": "column-major"
+            },
+            "units": {
+              "const": "metres"
+            },
+            "jointIds": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "parentJointIds": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "roleMap": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/vrmHumanoidRole"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "bindLocalMatrices": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/mat4"
+              }
+            },
+            "inverseBindMatrices": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/mat4"
+              }
+            },
+            "dynamicBind": {
+              "type": "boolean"
+            },
+            "source": {
+              "type": "object"
+            },
+            "extras": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "morphTargetDelta": {
+      "type": "object",
+      "required": [
+        "name",
+        "POSITION"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "POSITION": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "type": "number"
+          }
+        },
+        "NORMAL": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "geometryAsset": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/noEngineObjectGuard"
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "type",
+                "attributes",
+                "mode"
+              ],
+              "properties": {
+                "type": {
+                  "const": "mesh"
+                },
+                "dynamic": {
+                  "type": "boolean"
+                },
+                "mode": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 6
+                },
+                "attributes": {
+                  "type": "object",
+                  "required": [
+                    "POSITION"
+                  ],
+                  "properties": {
+                    "POSITION": {
+                      "type": "array",
+                      "minItems": 3,
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "NORMAL": {
+                      "type": "array",
+                      "minItems": 3,
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "TANGENT": {
+                      "type": "array",
+                      "minItems": 4,
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "TEXCOORD_0": {
+                      "type": "array",
+                      "minItems": 2,
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "TEXCOORD_1": {
+                      "type": "array",
+                      "minItems": 2,
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "COLOR_0": {
+                      "type": "array",
+                      "minItems": 3,
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "JOINTS_0": {
+                      "type": "array",
+                      "minItems": 4,
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "WEIGHTS_0": {
+                      "type": "array",
+                      "minItems": 4,
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "indices": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "triangleRegions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/wearRegion"
+                  }
+                },
+                "morphTargets": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/morphTargetDelta"
+                  }
+                },
+                "morphWeights": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "source": {
+                  "type": "object"
+                },
+                "extras": {
+                  "type": "object"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "enum": [
+                    "box",
+                    "sphere",
+                    "cylinder",
+                    "cone"
+                  ]
+                },
+                "size": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "radius": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "height": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "additionalProperties": true
+            }
+          ]
+        }
+      ]
+    },
+    "materialAsset": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/noEngineObjectGuard"
+        },
+        {
+          "type": "object",
+          "required": [
+            "model"
+          ],
+          "properties": {
+            "model": {
+              "enum": [
+                "pbr",
+                "classic",
+                "unlit"
+              ]
+            },
+            "colorSpace": {
+              "enum": [
+                "linear",
+                "srgb"
+              ]
+            },
+            "baseColorFactor": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "metallicFactor": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "roughnessFactor": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "emissiveFactor": {
+              "$ref": "#/$defs/vec3"
+            },
+            "doubleSided": {
+              "type": "boolean"
+            },
+            "alphaMode": {
+              "enum": [
+                "OPAQUE",
+                "MASK",
+                "BLEND"
+              ]
+            },
+            "alphaCutoff": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "source": {
+              "type": "object"
+            },
+            "extras": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": true
+        }
+      ]
+    },
+    "splatBinding": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "mode",
+            "skeleton",
+            "JOINTS_0",
+            "WEIGHTS_0"
+          ],
+          "properties": {
+            "mode": {
+              "const": "joint-weights"
+            },
+            "skeleton": {
+              "type": "string",
+              "minLength": 1
+            },
+            "JOINTS_0": {
+              "type": "array",
+              "minItems": 4,
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "WEIGHTS_0": {
+              "type": "array",
+              "minItems": 4,
+              "items": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "mode",
+            "proxyIds",
+            "proxyRoles",
+            "PROXY_INDEX"
+          ],
+          "properties": {
+            "mode": {
+              "const": "rigid-proxies"
+            },
+            "roleSet": {
+              "const": "vrm-humanoid/1"
+            },
+            "proxyIds": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "proxyRoles": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "$ref": "#/$defs/vrmHumanoidRole"
+              }
+            },
+            "PROXY_INDEX": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "proxyRestInverseMatrices": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/mat4"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "mode",
+            "cageGeometry",
+            "weightsPerSplat",
+            "CAGE_INDICES",
+            "CAGE_WEIGHTS"
+          ],
+          "properties": {
+            "mode": {
+              "const": "cage-deform"
+            },
+            "cageGeometry": {
+              "type": "string",
+              "minLength": 1
+            },
+            "weightsPerSplat": {
+              "enum": [
+                4,
+                8
+              ]
+            },
+            "CAGE_INDICES": {
+              "type": "array",
+              "minItems": 4,
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "CAGE_WEIGHTS": {
+              "type": "array",
+              "minItems": 4,
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "splatAsset": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/noEngineObjectGuard"
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "kernel",
+            "colorSpace",
+            "scaleSpace",
+            "count",
+            "attributes",
+            "binding"
+          ],
+          "properties": {
+            "type": {
+              "const": "splat"
+            },
+            "kernel": {
+              "const": "ellipse"
+            },
+            "colorSpace": {
+              "enum": [
+                "srgb_rec709_display",
+                "lin_rec709_display"
+              ]
+            },
+            "scaleSpace": {
+              "enum": [
+                "linear",
+                "log"
+              ]
+            },
+            "projection": {
+              "const": "perspective"
+            },
+            "sortingMethod": {
+              "const": "cameraDistance"
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "dynamic": {
+              "type": "boolean"
+            },
+            "splatRegions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/wearRegion"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "required": [
+                "POSITION",
+                "ROTATION",
+                "SCALE",
+                "OPACITY",
+                "SH_0"
+              ],
+              "properties": {
+                "POSITION": {
+                  "type": "array",
+                  "minItems": 3,
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "ROTATION": {
+                  "type": "array",
+                  "minItems": 4,
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "SCALE": {
+                  "type": "array",
+                  "minItems": 3,
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "OPACITY": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "SH_0": {
+                  "type": "array",
+                  "minItems": 3,
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "SH_1": {
+                  "type": "array",
+                  "minItems": 9,
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "SH_2": {
+                  "type": "array",
+                  "minItems": 15,
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "SH_3": {
+                  "type": "array",
+                  "minItems": 21,
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "binding": {
+              "$ref": "#/$defs/splatBinding"
+            },
+            "source": {
+              "type": "object"
+            },
+            "extras": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "proxyTransformEntry": {
+      "type": "object",
+      "required": [
+        "role",
+        "position_m",
+        "rotation",
+        "scale",
+        "localOrHolderMatrix"
+      ],
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/vrmHumanoidRole"
+        },
+        "position_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "rotation": {
+          "$ref": "#/$defs/quat"
+        },
+        "scale": {
+          "$ref": "#/$defs/vec3"
+        },
+        "localOrHolderMatrix": {
+          "$ref": "#/$defs/mat4"
+        }
+      },
+      "additionalProperties": false
+    },
+    "attachmentPose": {
+      "type": "object",
+      "required": [
+        "itemId",
+        "frame",
+        "units",
+        "matrixOrder",
+        "itemMatrix",
+        "parentMatrix"
+      ],
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "frame": {
+          "const": "avatar-holder"
+        },
+        "units": {
+          "const": "metres"
+        },
+        "matrixOrder": {
+          "const": "column-major"
+        },
+        "attachmentPoint": {
+          "$ref": "#/$defs/vrmHumanoidRole"
+        },
+        "itemMatrix": {
+          "$ref": "#/$defs/mat4"
+        },
+        "parentMatrix": {
+          "$ref": "#/$defs/mat4"
+        }
+      },
+      "additionalProperties": false
+    },
+    "completedPose": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/noEngineObjectGuard"
+        },
+        {
+          "type": "object",
+          "required": [
+            "rootMatrix",
+            "jointIds",
+            "jointLocalMatrices",
+            "attachments"
+          ],
+          "properties": {
+            "schema": {
+              "enum": [
+                "avatar-render/1",
+                "completed-pose/1"
+              ]
+            },
+            "rootMatrix": {
+              "$ref": "#/$defs/mat4"
+            },
+            "rootFrame": {
+              "const": "world"
+            },
+            "frame": {
+              "const": "avatar-holder"
+            },
+            "jointFrame": {
+              "const": "nearest-mapped-parent-or-holder"
+            },
+            "units": {
+              "const": "metres"
+            },
+            "matrixOrder": {
+              "const": "column-major"
+            },
+            "jointIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "parentJointIds": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "jointLocalMatrices": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/mat4"
+              }
+            },
+            "attachments": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/attachmentPose"
+              }
+            },
+            "proxyTransforms": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/proxyTransformEntry"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "triangleHiding": {
+      "type": "object",
+      "required": [
+        "outerMeshSchemaRef",
+        "hidingMode",
+        "hiddenRegions",
+        "triangleVisibilityMask",
+        "activeIndices"
+      ],
+      "properties": {
+        "outerMeshSchemaRef": {
+          "const": "avatar-outer-mesh/0"
+        },
+        "hidingMode": {
+          "const": "triangle-mask"
+        },
+        "hiddenRegions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/wearRegion"
+          }
+        },
+        "triangleVisibilityMask": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              0,
+              1
+            ]
+          }
+        },
+        "activeIndices": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "skinnedMeshEntry": {
+      "type": "object",
+      "required": [
+        "slotId",
+        "role",
+        "primitives"
+      ],
+      "properties": {
+        "slotId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "enum": [
+            "body",
+            "garment"
+          ]
+        },
+        "wearOrder": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "primitives": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "geometry",
+              "material"
+            ],
+            "properties": {
+              "geometry": {
+                "type": "string",
+                "minLength": 1
+              },
+              "material": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "hiding": {
+          "$ref": "#/$defs/triangleHiding"
+        }
+      },
+      "additionalProperties": false
+    },
+    "skinComponent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "body",
+            "pose"
+          ],
+          "properties": {
+            "body": {
+              "type": "string",
+              "minLength": 1
+            },
+            "pose": {
+              "$ref": "#/$defs/completedPose"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "representation",
+            "bodyKind",
+            "skeleton",
+            "meshes",
+            "pose"
+          ],
+          "properties": {
+            "representation": {
+              "enum": [
+                "skinned-mesh",
+                "procedural-mesh"
+              ]
+            },
+            "bodyKind": {
+              "enum": [
+                "glb-body",
+                "procedural-body"
+              ]
+            },
+            "bodyProviderSchemaRef": {
+              "const": "avatar-body-provider/0"
+            },
+            "outerMeshSchemaRef": {
+              "const": "avatar-outer-mesh/0"
+            },
+            "clothingSolverSchemaRef": {
+              "const": "clothing-solver/0"
+            },
+            "garmentOutputMode": {
+              "$ref": "#/$defs/garmentOutputMode"
+            },
+            "skeleton": {
+              "type": "string",
+              "minLength": 1
+            },
+            "meshes": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/skinnedMeshEntry"
+              }
+            },
+            "pose": {
+              "$ref": "#/$defs/completedPose"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "splatComponent": {
+      "type": "object",
+      "required": [
+        "representation",
+        "bodyKind",
+        "asset",
+        "skeletonOrProxy",
+        "pose"
+      ],
+      "properties": {
+        "representation": {
+          "const": "articulated-splat"
+        },
+        "bodyKind": {
+          "const": "ragdoll-splat-body"
+        },
+        "outerMeshSchemaRef": {
+          "const": "avatar-outer-mesh/0"
+        },
+        "asset": {
+          "type": "string",
+          "minLength": 1
+        },
+        "skeletonOrProxy": {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "skeleton",
+                "proxy-set",
+                "cage"
+              ]
+            },
+            "skeleton": {
+              "type": "string",
+              "minLength": 1
+            },
+            "proxyIds": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "cageGeometry": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        "hiding": {
+          "type": "object",
+          "required": [
+            "outerMeshSchemaRef",
+            "hidingMode",
+            "hiddenRegions",
+            "splatVisibilityMask"
+          ],
+          "properties": {
+            "outerMeshSchemaRef": {
+              "const": "avatar-outer-mesh/0"
+            },
+            "hidingMode": {
+              "const": "alpha-or-splat-cull"
+            },
+            "hiddenRegions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/wearRegion"
+              }
+            },
+            "splatVisibilityMask": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "enum": [
+                  0,
+                  1
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "pose": {
+          "$ref": "#/$defs/completedPose"
+        }
+      },
+      "additionalProperties": false
+    },
+    "entity": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/noEngineObjectGuard"
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "parent",
+            "transform",
+            "components"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string"
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "attach": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/ref"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "visible": {
+              "type": "boolean"
+            },
+            "transform": {
+              "$ref": "#/$defs/trs"
+            },
+            "components": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/noEngineObjectGuard"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "skin": {
+                      "$ref": "#/$defs/skinComponent"
+                    },
+                    "splat": {
+                      "$ref": "#/$defs/splatComponent"
+                    },
+                    "mesh": {
+                      "type": "object"
+                    },
+                    "meaning": {
+                      "type": "object"
+                    },
+                    "camera": {
+                      "type": "object"
+                    },
+                    "light": {
+                      "type": "object"
+                    },
+                    "sensor": {
+                      "type": "object"
+                    },
+                    "billboard": {
+                      "type": "object"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "source": {
+              "type": "object"
+            },
+            "extras": {
+              "allOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/$defs/noEngineObjectGuard"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sceneMutation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "call",
+            "changeKind",
+            "layer",
+            "key",
+            "attribute",
+            "values"
+          ],
+          "properties": {
+            "call": {
+              "const": "writeGeometry"
+            },
+            "changeKind": {
+              "const": "geometry"
+            },
+            "inPlace": {
+              "const": true
+            },
+            "layer": {
+              "type": "string",
+              "minLength": 1
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1
+            },
+            "attribute": {
+              "enum": [
+                "POSITION",
+                "NORMAL",
+                "MORPH_WEIGHTS"
+              ]
+            },
+            "values": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "call",
+            "changeKind",
+            "layer",
+            "skeletonKey",
+            "bindLocalMatrices",
+            "inverseBindMatrices"
+          ],
+          "properties": {
+            "call": {
+              "const": "writeSkinBind"
+            },
+            "changeKind": {
+              "const": "skin-bind"
+            },
+            "inPlace": {
+              "const": true
+            },
+            "layer": {
+              "type": "string",
+              "minLength": 1
+            },
+            "skeletonKey": {
+              "type": "string",
+              "minLength": 1
+            },
+            "bindLocalMatrices": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/mat4"
+              }
+            },
+            "inverseBindMatrices": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/mat4"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "call",
+            "changeKind",
+            "ref",
+            "pose"
+          ],
+          "properties": {
+            "call": {
+              "const": "writePose"
+            },
+            "changeKind": {
+              "const": "pose"
+            },
+            "inPlace": {
+              "const": true
+            },
+            "ref": {
+              "$ref": "#/$defs/ref"
+            },
+            "pose": {
+              "$ref": "#/$defs/completedPose"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "call",
+            "changeKind",
+            "ref",
+            "hiddenRegions",
+            "splatVisibilityMask"
+          ],
+          "properties": {
+            "call": {
+              "const": "writeSplatMask"
+            },
+            "changeKind": {
+              "const": "splat-mask"
+            },
+            "inPlace": {
+              "const": true
+            },
+            "ref": {
+              "$ref": "#/$defs/ref"
+            },
+            "hiddenRegions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/wearRegion"
+              }
+            },
+            "splatVisibilityMask": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "enum": [
+                  0,
+                  1
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "call",
+            "changeKind",
+            "ref",
+            "slotId",
+            "hiddenRegions",
+            "triangleVisibilityMask",
+            "activeIndices"
+          ],
+          "properties": {
+            "call": {
+              "const": "writeTriangleMask"
+            },
+            "changeKind": {
+              "const": "triangle-mask"
+            },
+            "inPlace": {
+              "const": true
+            },
+            "ref": {
+              "$ref": "#/$defs/ref"
+            },
+            "slotId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "hiddenRegions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/wearRegion"
+              }
+            },
+            "triangleVisibilityMask": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "enum": [
+                  0,
+                  1
+                ]
+              }
+            },
+            "activeIndices": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "capabilityEntry": {
+      "type": "object",
+      "required": [
+        "status",
+        "level",
+        "reason"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "supported",
+            "limited",
+            "unavailable",
+            "untested"
+          ]
+        },
+        "level": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "limits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "rendererAvatarCapabilities": {
+      "type": "object",
+      "required": [
+        "skinnedMesh",
+        "multiMeshSkeleton",
+        "proceduralGeometry",
+        "articulatedSplat"
+      ],
+      "properties": {
+        "skinnedMesh": {
+          "$ref": "#/$defs/capabilityEntry"
+        },
+        "multiMeshSkeleton": {
+          "$ref": "#/$defs/capabilityEntry"
+        },
+        "proceduralGeometry": {
+          "$ref": "#/$defs/capabilityEntry"
+        },
+        "articulatedSplat": {
+          "$ref": "#/$defs/capabilityEntry"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

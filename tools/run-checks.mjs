@@ -15,6 +15,8 @@
 // Exit code 1 when any step fails.
 //
 // Ports: every step takes its ports from OSL_TEST_PORT_BASE (default 36400) and the 99 numbers after it.
+// Every step runs in a process group of its own (tools/run-step-group.mjs): at its time limit the whole group is stopped,
+// so a child it started (a planted-fault copy, a server) cannot keep a port for the next step.
 // --faults also runs the planted faults of the files in tools/behavior/.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -23,6 +25,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { KNOWN_RED, STEPS } from "./run-checks-lists.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const STEP_GROUP = join(ROOT, "tools", "run-step-group.mjs");
+const TIMED_OUT = 124;
 const OUT_DIR = join(ROOT, "diagnostics", "test");
 const DEFAULT_BASE = 36400;
 const DEFAULT_TIMEOUT_S = 300;
@@ -112,8 +116,10 @@ function spawnStep(step, ctx, env) {
   const logFile = join(ctx.out, `${slug(step)}.log`);
   const fd = openSync(logFile, "w");
   try {
-    const result = spawnSync(argv[0], argv.slice(1), { cwd: ROOT, env, stdio: ["ignore", fd, fd], timeout: limitOf(step, ctx) * 1000 });
-    return { code: result.status, timedOut: result.error?.code === "ETIMEDOUT", logFile };
+    const limitMs = limitOf(step, ctx) * 1000;
+    // The group runner stops the step and everything it started at limitMs; this process's own limit is only a backstop.
+    const result = spawnSync(process.execPath, [STEP_GROUP, String(limitMs), "--", ...argv], { cwd: ROOT, env, stdio: ["ignore", fd, fd], timeout: limitMs + 30000 });
+    return { code: result.status, timedOut: result.status === TIMED_OUT || result.error?.code === "ETIMEDOUT", logFile };
   } finally {
     closeSync(fd);
   }
@@ -173,6 +179,29 @@ export function runSteps(steps, ctx) {
   return { counts, results, exitCode: counts.FAIL ? 1 : 0 };
 }
 
+const CHILD_PID_FILE = join(OUT_DIR, "self-check", "fake-timeout-child.pid");
+// A detached child leads a process group of its own, as Puppeteer's Chrome does, so a signal to the step's group misses it.
+const DETACHED_TIMEOUT_PID_FILE = join(OUT_DIR, "self-check", "fake-timeout-detached.pid");
+const DETACHED_EXIT_PID_FILE = join(OUT_DIR, "self-check", "fake-exit-detached.pid");
+const isRunning = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+/** Gone within 2 s: a killed process the system has not yet reaped still answers signal 0 for a moment. */
+const goneSoon = (pid) => {
+  for (let waited = 0; waited < 2000; waited += 100) {
+    if (!isRunning(pid)) return true;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+  }
+  return !isRunning(pid);
+};
+/** Code for a fake step: start a detached child that would live for 60 s, write its pid to `file`, then run `then`. */
+const detachedChild = (file, then) => `const c = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore", detached: true }); c.unref(); require("node:fs").writeFileSync(${JSON.stringify(file)}, String(c.pid)); ${then}`;
+
 /** The runner's planted fault: a fake list with one of each case, and the exit code each case must earn. */
 function selfCheck() {
   const fake = (name, code, more = {}) => ({ file: name, argv: [process.execPath, "-e", code], ...more });
@@ -185,6 +214,9 @@ function selfCheck() {
     { name: "a known-red step that passes", step: fake("fake-red-passes", "process.exit(0)"), knownRed: red("fake-red-passes"), status: "FAIL", exit: 1, says: "remove it from the list" },
     { name: "a skipped step", step: fake("fake-skip", "process.exit(0)", { browser: true }), status: "SKIP", exit: 0, noPass: true },
     { name: "a step that times out", step: fake("fake-timeout", "setTimeout(() => {}, 20000)", { timeoutS: 0.5 }), status: "FAIL", exit: 1, says: "timed out" },
+    { name: "a step that times out leaves no child running", step: fake("fake-timeout-child", `require("node:fs").writeFileSync(${JSON.stringify(CHILD_PID_FILE)}, String(require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" }).pid)); setTimeout(() => {}, 20000)`, { timeoutS: 1 }), status: "FAIL", exit: 1, says: "timed out", childGone: CHILD_PID_FILE },
+    { name: "a step that times out leaves no detached child running", step: fake("fake-timeout-detached", detachedChild(DETACHED_TIMEOUT_PID_FILE, "setTimeout(() => {}, 20000)"), { timeoutS: 1 }), status: "FAIL", exit: 1, says: "timed out", childGone: DETACHED_TIMEOUT_PID_FILE },
+    { name: "a step that ends leaves no detached child running", step: fake("fake-exit-detached", detachedChild(DETACHED_EXIT_PID_FILE, "process.exit(0)")), status: "PASS", exit: 0, childGone: DETACHED_EXIT_PID_FILE },
   ];
   let wrong = 0;
   for (const group of ["test", "test-fast", "client"]) {
@@ -200,7 +232,8 @@ function selfCheck() {
     const ctx = { base: DEFAULT_BASE, out: join(OUT_DIR, "self-check"), chrome: { path: null, why: "self-check" }, knownRed: c.knownRed || {}, log: () => {} };
     const run = runSteps([c.step], ctx);
     const got = run.results[0];
-    const ok = got.status === c.status && run.exitCode === c.exit && (!c.noPass || run.counts.PASS === 0) && (!c.says || String(got.reason).includes(c.says));
+    const ok = got.status === c.status && run.exitCode === c.exit && (!c.noPass || run.counts.PASS === 0) && (!c.says || String(got.reason).includes(c.says)) &&
+      (!c.childGone || goneSoon(Number(readFileSync(c.childGone, "utf8"))));
     if (!ok) wrong += 1;
     console.log(`${ok ? "ok   " : "WRONG"}  ${c.name}: ${got.status}, exit ${run.exitCode} (wanted ${c.status}, ${c.exit})`);
   }

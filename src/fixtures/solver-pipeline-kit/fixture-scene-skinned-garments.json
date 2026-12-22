@@ -1,0 +1,348 @@
+{
+  "schema": "scene/0",
+  "avatarContract": "scene-avatar/1",
+  "revision": 4,
+  "rendererCapabilities": {
+    "skinnedMesh": {
+      "status": "supported",
+      "level": "UsdSkel/glTF shared skeletons + avatar-render/1",
+      "reason": "Evaluates column-major skinning matrices identically in Three.js and Filament.",
+      "limits": []
+    },
+    "multiMeshSkeleton": {
+      "status": "supported",
+      "level": "multi-mesh shared skeleton + triangleVisibilityMask index sublist",
+      "reason": "Body and modular boned garments share one skeleton; hidden body triangles are skipped via derived index buffer views with zero custom shader patches.",
+      "limits": []
+    },
+    "proceduralGeometry": {
+      "status": "supported",
+      "level": "in-place POSITION/NORMAL/MORPH_WEIGHTS + writeSkinBind",
+      "reason": "Dynamic mesh buffers and skeleton bind matrices update in place during syncScene().",
+      "limits": []
+    },
+    "articulatedSplat": {
+      "status": "supported",
+      "level": "KHR_gaussian_splatting ellipse + joint-weights/rigid-proxies",
+      "reason": "Articulated Gaussians update covariance and opacity mask in place.",
+      "limits": []
+    }
+  },
+  "layers": [
+    {
+      "name": "visitors",
+      "kind": "content",
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "source": {
+        "format": "application"
+      },
+      "entities": [
+        {
+          "id": "visitor:mira-dressed",
+          "name": "Mira Dressed Modular",
+          "parent": null,
+          "transform": {
+            "translation": [0, 0, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "skin": {
+              "representation": "skinned-mesh",
+              "bodyKind": "glb-body",
+              "bodyProviderSchemaRef": "avatar-body-provider/0",
+              "outerMeshSchemaRef": "avatar-outer-mesh/0",
+              "clothingSolverSchemaRef": "clothing-solver/0",
+              "garmentOutputMode": "baked-rigged-garments",
+              "skeleton": "skel-humanoid-16",
+              "meshes": [
+                {
+                  "slotId": "body-base",
+                  "role": "body",
+                  "primitives": [
+                    {
+                      "geometry": "geom-body-base",
+                      "material": "mat-skin"
+                    }
+                  ],
+                  "hiding": {
+                    "outerMeshSchemaRef": "avatar-outer-mesh/0",
+                    "hidingMode": "triangle-mask",
+                    "hiddenRegions": ["upper", "lower"],
+                    "triangleVisibilityMask": [1, 0, 0, 1],
+                    "activeIndices": [0, 1, 2, 3, 4, 5]
+                  }
+                },
+                {
+                  "slotId": "garment-shirt-20",
+                  "role": "garment",
+                  "wearOrder": 20,
+                  "primitives": [
+                    {
+                      "geometry": "geom-shirt-fitted",
+                      "material": "mat-shirt"
+                    }
+                  ]
+                },
+                {
+                  "slotId": "garment-coat-30",
+                  "role": "garment",
+                  "wearOrder": 30,
+                  "primitives": [
+                    {
+                      "geometry": "geom-coat-fitted",
+                      "material": "mat-coat"
+                    }
+                  ]
+                }
+              ],
+              "pose": {
+                "schema": "completed-pose/1",
+                "rootMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1.2, 0, -2.5, 1],
+                "rootFrame": "world",
+                "frame": "avatar-holder",
+                "jointFrame": "nearest-mapped-parent-or-holder",
+                "units": "metres",
+                "matrixOrder": "column-major",
+                "jointIds": [
+                  "root", "pelvis", "spine_01", "Head",
+                  "upperarm_l", "lowerarm_l", "hand_l",
+                  "upperarm_r", "lowerarm_r", "hand_r",
+                  "thigh_l", "calf_l", "foot_l",
+                  "thigh_r", "calf_r", "foot_r"
+                ],
+                "parentJointIds": [
+                  null, "root", "pelvis", "spine_01",
+                  "spine_01", "upperarm_l", "lowerarm_l",
+                  "spine_01", "upperarm_r", "lowerarm_r",
+                  "pelvis", "thigh_l", "calf_l",
+                  "pelvis", "thigh_r", "calf_r"
+                ],
+                "jointLocalMatrices": [
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.94, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.24, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.36, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.18, 0.18, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.27, 0, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.25, 0, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.18, 0.18, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.27, 0, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.25, 0, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, -0.06, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.42, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.41, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, -0.06, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.42, 0, 1],
+                  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.41, 0, 1]
+                ],
+                "attachments": [
+                  {
+                    "itemId": "equip-mug",
+                    "frame": "avatar-holder",
+                    "units": "metres",
+                    "matrixOrder": "column-major",
+                    "attachmentPoint": "rightHand",
+                    "itemMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.7, 1.36, 0.08, 1],
+                    "parentMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.7, 1.36, 0, 1]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "assets": {
+        "skeletons": {
+          "skel-humanoid-16": {
+            "type": "skeleton",
+            "roleSet": "vrm-humanoid/1",
+            "structure": "actionforge",
+            "jointFrame": "nearest-mapped-parent-or-holder",
+            "matrixOrder": "column-major",
+            "units": "metres",
+            "jointIds": [
+              "root", "pelvis", "spine_01", "Head",
+              "upperarm_l", "lowerarm_l", "hand_l",
+              "upperarm_r", "lowerarm_r", "hand_r",
+              "thigh_l", "calf_l", "foot_l",
+              "thigh_r", "calf_r", "foot_r"
+            ],
+            "parentJointIds": [
+              null, "root", "pelvis", "spine_01",
+              "spine_01", "upperarm_l", "lowerarm_l",
+              "spine_01", "upperarm_r", "lowerarm_r",
+              "pelvis", "thigh_l", "calf_l",
+              "pelvis", "thigh_r", "calf_r"
+            ],
+            "roleMap": {
+              "root": "root",
+              "hips": "pelvis",
+              "spine": "spine_01",
+              "head": "Head",
+              "leftUpperArm": "upperarm_l",
+              "leftLowerArm": "lowerarm_l",
+              "leftHand": "hand_l",
+              "rightUpperArm": "upperarm_r",
+              "rightLowerArm": "lowerarm_r",
+              "rightHand": "hand_r",
+              "leftUpperLeg": "thigh_l",
+              "leftLowerLeg": "calf_l",
+              "leftFoot": "foot_l",
+              "rightUpperLeg": "thigh_r",
+              "rightLowerLeg": "calf_r",
+              "rightFoot": "foot_r"
+            },
+            "bindLocalMatrices": [
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.94, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.24, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.36, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.18, 0.18, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.27, 0, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.25, 0, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.18, 0.18, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.27, 0, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.25, 0, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, -0.06, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.42, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.41, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, -0.06, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.42, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.41, 0, 1]
+            ],
+            "inverseBindMatrices": [
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.94, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.18, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.54, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.18, -1.36, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.45, -1.36, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.7, -1.36, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.18, -1.36, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.45, -1.36, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.7, -1.36, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, -0.88, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, -0.46, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, -0.05, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, -0.88, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, -0.46, 0, 1],
+              [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, -0.05, 0, 1]
+            ]
+          }
+        },
+        "geometries": {
+          "geom-body-base": {
+            "type": "mesh",
+            "dynamic": false,
+            "mode": 4,
+            "attributes": {
+              "POSITION": [
+                -0.08, 1.55, 0.08,  0.08, 1.55, 0.08,  0.0, 1.72, 0.06,
+                 0.05, 0.05, 0.10,  0.15, 0.05, 0.10,  0.10, 0.05, -0.05,
+                -0.16, 1.15, 0.10,  0.16, 1.15, 0.10,  0.0, 1.38, 0.10,
+                -0.14, 0.85, 0.09,  0.14, 0.85, 0.09,  0.0, 0.98, 0.09
+              ],
+              "NORMAL": [
+                0, 0, 1,  0, 0, 1,  0, 0, 1,
+                0, 1, 0,  0, 1, 0,  0, 1, 0,
+                0, 0, 1,  0, 0, 1,  0, 0, 1,
+                0, 0, 1,  0, 0, 1,  0, 0, 1
+              ],
+              "JOINTS_0": [
+                3, 0, 0, 0,  3, 0, 0, 0,  3, 0, 0, 0,
+                12, 0, 0, 0, 12, 0, 0, 0, 12, 0, 0, 0,
+                2, 1, 0, 0,  2, 1, 0, 0,  2, 1, 0, 0,
+                1, 10, 0, 0, 1, 13, 0, 0, 1, 0, 0, 0
+              ],
+              "WEIGHTS_0": [
+                1, 0, 0, 0,  1, 0, 0, 0,  1, 0, 0, 0,
+                1, 0, 0, 0,  1, 0, 0, 0,  1, 0, 0, 0,
+                0.8, 0.2, 0, 0,  0.8, 0.2, 0, 0,  0.9, 0.1, 0, 0,
+                0.7, 0.3, 0, 0,  0.7, 0.3, 0, 0,  1, 0, 0, 0
+              ]
+            },
+            "indices": [0, 1, 2, 6, 7, 8, 9, 10, 11, 3, 4, 5],
+            "triangleRegions": ["head", "upper", "lower", "foot_l"]
+          },
+          "geom-shirt-fitted": {
+            "type": "mesh",
+            "dynamic": false,
+            "mode": 4,
+            "attributes": {
+              "POSITION": [-0.18, 1.14, 0.11, 0.18, 1.14, 0.11, 0.0, 1.40, 0.11],
+              "NORMAL": [0, 0, 1, 0, 0, 1, 0, 0, 1],
+              "JOINTS_0": [2, 1, 0, 0, 2, 1, 0, 0, 2, 4, 7, 0],
+              "WEIGHTS_0": [0.8, 0.2, 0, 0, 0.8, 0.2, 0, 0, 0.7, 0.15, 0.15, 0]
+            },
+            "indices": [0, 1, 2]
+          },
+          "geom-coat-fitted": {
+            "type": "mesh",
+            "dynamic": false,
+            "mode": 4,
+            "attributes": {
+              "POSITION": [-0.20, 0.82, 0.12, 0.20, 0.82, 0.12, 0.0, 1.42, 0.12],
+              "NORMAL": [0, 0, 1, 0, 0, 1, 0, 0, 1],
+              "JOINTS_0": [1, 10, 0, 0, 1, 13, 0, 0, 2, 4, 7, 0],
+              "WEIGHTS_0": [0.65, 0.35, 0, 0, 0.65, 0.35, 0, 0, 0.7, 0.15, 0.15, 0]
+            },
+            "indices": [0, 1, 2]
+          }
+        },
+        "materials": {
+          "mat-skin": {
+            "model": "pbr",
+            "colorSpace": "linear",
+            "baseColorFactor": [0.78, 0.58, 0.46, 1.0],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.65,
+            "emissiveFactor": [0, 0, 0],
+            "doubleSided": false,
+            "alphaMode": "OPAQUE"
+          },
+          "mat-shirt": {
+            "model": "pbr",
+            "colorSpace": "linear",
+            "baseColorFactor": [0.92, 0.94, 0.96, 1.0],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.8,
+            "emissiveFactor": [0, 0, 0],
+            "doubleSided": false,
+            "alphaMode": "OPAQUE"
+          },
+          "mat-coat": {
+            "model": "pbr",
+            "colorSpace": "linear",
+            "baseColorFactor": [0.16, 0.22, 0.32, 1.0],
+            "metallicFactor": 0.05,
+            "roughnessFactor": 0.72,
+            "emissiveFactor": [0, 0, 0],
+            "doubleSided": true,
+            "alphaMode": "OPAQUE"
+          }
+        }
+      }
+    }
+  ],
+  "mutations": [
+    {
+      "call": "writeTriangleMask",
+      "changeKind": "triangle-mask",
+      "inPlace": true,
+      "ref": {
+        "layer": "visitors",
+        "id": "visitor:mira-dressed"
+      },
+      "slotId": "body-base",
+      "hiddenRegions": ["upper"],
+      "triangleVisibilityMask": [1, 0, 1, 1],
+      "activeIndices": [0, 1, 2, 9, 10, 11, 3, 4, 5]
+    }
+  ]
+}

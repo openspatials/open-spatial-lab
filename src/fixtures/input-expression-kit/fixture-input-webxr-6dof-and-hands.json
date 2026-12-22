@@ -1,0 +1,96 @@
+{
+  "schema": "input-intent/1",
+  "frameIndex": 240,
+  "timestamp_s": 4.0,
+  "dt_s": 0.01111111,
+  "moverRef": {
+    "layer": "visitors",
+    "id": "visitor-xr-1"
+  },
+  "deviceProfile": {
+    "deviceClass": "webxr-headset",
+    "viewLadderRung": "ar-at-place",
+    "rungIndex": 1,
+    "dof": 6,
+    "modalities": [
+      "xr-6dof-controller",
+      "xr-hand-tracking",
+      "xr-transient-gaze-pinch"
+    ],
+    "companionTransport": "webxr-session",
+    "deviceCapabilityRef": "um:facet:deviceCapability/webxr-immersive-ar"
+  },
+  "focusArbitration": {
+    "activeTarget": "extension-card",
+    "captureStack": [
+      "extension-card",
+      "world"
+    ],
+    "textInputCaptured": false,
+    "pointerCapturedBy": "extension-card",
+    "worldLocomotionAllowed": true,
+    "activePanelRef": {
+      "layer": "extensions",
+      "id": "ext-gate12-coffee-card"
+    }
+  },
+  "privacyEnvelope": {
+    "quietDiscoveryStage": "card",
+    "quietDiscoveryCompliant": true,
+    "hoverOrGazeLeaked": false,
+    "viewerPoseExposedToExtensions": false,
+    "networkSideEffect": "place-neutral-cache",
+    "externalOriginContacted": false,
+    "engageConsentGranted": false,
+    "biometricStreams": [
+      {
+        "signalClass": "hand-skeleton-raw",
+        "consentGranted": true,
+        "sensorToken": "sensor.hand.joints25.intent",
+        "scope": "device-local-only"
+      }
+    ]
+  },
+  "controllerIntents": [
+    {
+      "id": "intent-240-face",
+      "type": "face",
+      "target": {
+        "layer": "world",
+        "id": "DEF:Gate12"
+      },
+      "priority": 10
+    }
+  ],
+  "interactionEvents": [
+    {
+      "eventId": "evt-240-pinch-select",
+      "type": "select",
+      "targetRef": {
+        "layer": "extensions",
+        "id": "ext-gate12-coffee-card"
+      },
+      "targetLayerFormat": "application",
+      "triggerGesture": "xr-pinch-select",
+      "distance_m": 1.25,
+      "point_m": [0.15, 1.48, -1.2],
+      "normal": [0.0, 0.0, 1.0],
+      "uv": [0.42, 0.68],
+      "primitive": 0
+    }
+  ],
+  "uiActions": [
+    {
+      "actionId": "ui-240-card-open",
+      "target": "extension-card",
+      "panelRef": {
+        "layer": "extensions",
+        "id": "ext-gate12-coffee-card"
+      },
+      "kind": "panel-control-activate",
+      "controlId": "btn-view-hours",
+      "uv": [0.42, 0.68]
+    }
+  ],
+  "expressionIntents": []
+}

@@ -265,6 +265,8 @@ function createRuntimePresence(options)
         users : owner.users.bind(owner),
         size : owner.size.bind(owner),
         entries : owner.entries.bind(owner),
+        presenceDepartedRecently : owner.presenceDepartedRecently.bind(owner),
+        recordBlockedResurrection : () => { owner.blocked += 1; return owner.blocked; },
         clear : owner.clear.bind(owner),
         summary : owner.summary.bind(owner),
     };

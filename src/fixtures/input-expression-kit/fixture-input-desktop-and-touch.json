@@ -1,0 +1,91 @@
+{
+  "schema": "input-intent/1",
+  "frameIndex": 120,
+  "timestamp_s": 2.0,
+  "dt_s": 0.01666667,
+  "moverRef": {
+    "layer": "visitors",
+    "id": "visitor-mira-1"
+  },
+  "deviceProfile": {
+    "deviceClass": "desktop-mouse-keyboard",
+    "viewLadderRung": "3d-twin",
+    "rungIndex": 2,
+    "dof": 2,
+    "modalities": [
+      "keyboard",
+      "mouse-pointer"
+    ],
+    "companionTransport": "none",
+    "deviceCapabilityRef": "um:facet:deviceCapability/desktop-webgl2"
+  },
+  "focusArbitration": {
+    "activeTarget": "world",
+    "captureStack": [
+      "world"
+    ],
+    "textInputCaptured": false,
+    "pointerCapturedBy": "world",
+    "worldLocomotionAllowed": true
+  },
+  "privacyEnvelope": {
+    "quietDiscoveryStage": "glance",
+    "quietDiscoveryCompliant": true,
+    "hoverOrGazeLeaked": false,
+    "viewerPoseExposedToExtensions": false,
+    "networkSideEffect": "none",
+    "externalOriginContacted": false,
+    "engageConsentGranted": false,
+    "biometricStreams": []
+  },
+  "controllerIntents": [
+    {
+      "id": "intent-120-move",
+      "type": "move_to",
+      "direction": [0.0, 1.0],
+      "gait": "walk",
+      "speed_mps": 1.42,
+      "priority": 10
+    },
+    {
+      "id": "intent-120-hold",
+      "type": "hold",
+      "item": "equip-lantern",
+      "hand": "right",
+      "priority": 20
+    },
+    {
+      "id": "intent-120-act",
+      "type": "act",
+      "name": "wave",
+      "loop": false,
+      "priority": 15
+    }
+  ],
+  "interactionEvents": [
+    {
+      "eventId": "evt-120-select-portal",
+      "type": "select",
+      "targetRef": {
+        "layer": "world",
+        "id": "DEF:PortalAnchor"
+      },
+      "targetLayerFormat": "x3d-json",
+      "triggerGesture": "click",
+      "distance_m": 3.4,
+      "point_m": [0.0, 1.4, -3.4],
+      "normal": [0.0, 0.0, 1.0],
+      "uv": [0.5, 0.5],
+      "primitive": 0
+    }
+  ],
+  "uiActions": [],
+  "expressionIntents": [
+    {
+      "preset": "happy",
+      "weight": 0.65,
+      "duration_s": 1.5,
+      "source": "user-hotkey"
+    }
+  ]
+}

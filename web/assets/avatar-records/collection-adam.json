@@ -1,0 +1,282 @@
+{
+ "@id": "urn:um:entity:avatar:collection-adam",
+ "@type": [
+  "um:Entity",
+  "um:Avatar"
+ ],
+ "recordSchema": "avatar-record/1",
+ "avatarId": "collection-adam",
+ "kind": "humanoid",
+ "identity": {
+  "displayName": "Adam",
+  "creator": {
+   "id": "https://www.mixamo.com/",
+   "name": "Adobe Mixamo"
+  }
+ },
+ "model": {
+  "files": [
+   {
+    "uri": "/assets/actionforge/characters/adam/adam.glb",
+    "digestSRI": "sha384-2Nj06kKXCajMzNslhet8a0oW1GqyQhhxA4EwbFvp1Pd/fBW3pn9DL4ezdYn8jGDL",
+    "mediaType": "model/gltf-binary",
+    "bytes": 2931092,
+    "use": "model"
+   }
+  ]
+ },
+ "body": {
+  "roleSet": "vrm-humanoid/1",
+  "record": {
+   "uri": "/assets/actionforge/characters/adam/adam.body.json",
+   "digestSRI": "sha384-2HO0KO8XnStIKe2CHPzNsHVuRvqCYx2ENqj0Eqs0QJSce4p40fMA0BUOXZA/sVjh",
+   "mediaType": "application/json",
+   "bytes": 36803
+  },
+  "structure": "actionforge",
+  "drawnHeight_m": 1.78
+ },
+ "motion": {
+  "driver": "humanoid/1",
+  "clipSet": {
+   "uri": "/assets/actionforge/clips/actionforge-clips.glb",
+   "digestSRI": "sha384-bAgExBCarOXeomcd4aTM4VGZIW7UzcXZZhrWSg9Sd9QTX/XR3pOIK7Bw9kBSKgzy",
+   "mediaType": "model/gltf-binary",
+   "bytes": 3330948
+  },
+  "clipSetRig": "actionforge",
+  "slots": {
+   "idle": "idle_loop",
+   "walk": "walk_loop",
+   "jog": "jog_fwd_loop",
+   "sprint": "sprint_loop",
+   "jumpStart": "jump_start",
+   "jumpLoop": "jump_loop",
+   "jumpLand": "jump_land"
+  },
+  "tuning": {
+   "prepared": {
+    "uri": "/assets/actionforge/characters/adam/adam.avatar.json",
+    "digestSRI": "sha384-/iPxAQCcp3pkJuj2+FkZ+cT7uZPlulEjDnqgbk7Fr1SRZXvWqoMDejGZSgCiN7Nl",
+    "mediaType": "application/json",
+    "bytes": 4848
+   }
+  }
+ },
+ "movement": {
+  "model": "humanoid/1",
+  "gaits": {
+   "walk": 0.9541,
+   "jog": 6.1757
+  }
+ },
+ "outfit": {
+  "items": [
+   {
+    "itemId": "glasses",
+    "asset": {
+     "uri": "/assets/actionforge/items/airport/glasses.glb",
+     "digestSRI": "sha384-IuX1drjv+1NguoPjWxdL12G1EfAMtHpf0zDD9gOSbnch+gLG+sMyxvZm3ThRCGlK",
+     "mediaType": "model/gltf-binary",
+     "bytes": 513528
+    },
+    "mode": "worn",
+    "attachmentPoint": "head",
+    "fit": {
+     "kind": "glasses",
+     "label": "Glasses",
+     "bone": "Head",
+     "hands": 0,
+     "scale": 1,
+     "scale_m_per_unit": 1,
+     "size_m": [
+      0.1849,
+      0.0464,
+      0.155
+     ],
+     "placement": {
+      "anchor": "head",
+      "rule": "face",
+      "rotation": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "attach_point": [
+       0,
+       0,
+       0
+      ],
+      "face": {
+       "clearance_m": 0.003,
+       "max_scale_x": 2,
+       "frame": [
+        [
+         0,
+         0.005,
+         0.005,
+         0.0156,
+         0.0025
+        ],
+        [
+         0.005,
+         0.01,
+         -0.0059,
+         0.0175,
+         0.0009
+        ],
+        [
+         0.01,
+         0.015,
+         -0.0159,
+         0.0209,
+         0.0001
+        ],
+        [
+         0.015,
+         0.02,
+         -0.0206,
+         0.0219,
+         -0.0003
+        ],
+        [
+         0.02,
+         0.025,
+         -0.0219,
+         0.0226,
+         -0.0005
+        ],
+        [
+         0.025,
+         0.03,
+         -0.0227,
+         0.0231,
+         -0.0007
+        ],
+        [
+         0.03,
+         0.035,
+         -0.0231,
+         0.0232,
+         -0.0009
+        ],
+        [
+         0.035,
+         0.04,
+         -0.023,
+         0.0231,
+         -0.0012
+        ],
+        [
+         0.04,
+         0.045,
+         -0.0232,
+         0.0231,
+         -0.0008
+        ],
+        [
+         0.045,
+         0.05,
+         -0.023,
+         0.0228,
+         -0.0016
+        ],
+        [
+         0.05,
+         0.055,
+         -0.0223,
+         0.0222,
+         -0.0023
+        ],
+        [
+         0.055,
+         0.06,
+         -0.0214,
+         0.0216,
+         -0.0037
+        ],
+        [
+         0.06,
+         0.065,
+         -0.0169,
+         0.0209,
+         -0.0061
+        ],
+        [
+         0.065,
+         0.07,
+         -0.0036,
+         0.0198,
+         -0.0056
+        ]
+       ],
+       "arm": {
+        "inner_half_m": 0.0828,
+        "y": [
+         0.006,
+         0.017
+        ],
+        "z": [
+         -0.0216,
+         -0.145
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "itemId": "backpack",
+    "asset": {
+     "uri": "/assets/actionforge/items/airport/backpack.glb",
+     "digestSRI": "sha384-D3PE7MA+DMLqoth3RmFr56CHR++D50PUjo5AXMlZlI//hOxWkFm584HCdgCtUmWu",
+     "mediaType": "model/gltf-binary",
+     "bytes": 1530772
+    },
+    "mode": "worn",
+    "attachmentPoint": "upperChest",
+    "fit": {
+     "kind": "backpack",
+     "label": "Backpack",
+     "bone": "spine_03",
+     "hands": 0,
+     "scale": 1,
+     "scale_m_per_unit": 1,
+     "size_m": [
+      0.308,
+      0.45,
+      0.177
+     ],
+     "placement": {
+      "anchor": "back",
+      "rotation": [
+       0,
+       1,
+       0,
+       0
+      ],
+      "attach_point": [
+       0,
+       0,
+       0
+      ],
+      "back": {
+       "parts": [
+        "upperChest",
+        "chest"
+       ],
+       "clearance_m": 0.01
+      }
+     }
+    }
+   }
+  ]
+ },
+ "ownerPrefers": {
+  "mayBeScaled": true,
+  "mayHaveItemsHidden": true,
+  "mayBeReplaced": false,
+  "ifKindMissing": "world-avatar"
+ }
+}

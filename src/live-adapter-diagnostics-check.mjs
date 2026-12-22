@@ -178,8 +178,8 @@ await check("combined-optional-diagnostics", "Actual traversal diagnostics remai
           assert.equal(complete.state, "complete");
           assert.equal(Object.keys(complete.surfaces).length, 13);
           assert.equal(complete.handoff_id, first.packet.handoff_id);
-          assert.equal(complete.manifest_id, first.packet.avatar_context.um_manifest_v04["@id"]);
-          assert.equal(complete.signature_value, first.packet.avatar_context.um_manifest_v04.signature.value);
+          assert.equal(complete.manifest_id, first.packet.avatar_context.um_session_v07.manifest["@id"]);
+          assert.equal(complete.signature_value, first.packet.avatar_context.um_session_v07.manifest.signature.value);
         } else {
           if (outcome === "reset") traversal.controller.reset({ startsEmbodied: true });
           if (outcome === "cancel") traversal.controller.cancel();

@@ -37,11 +37,26 @@
 // the `um_conformance` flag which this module does NOT flip). The validators below check
 // SHAPE only; they do not verify signatures, consent semantics, or tier logic.
 
-// The v0.4 canonical constants these interfaces are pinned to.
+// Universal Manifest v0.6.0 / v0.7 interface contracts (with legacy v0.4 compatibility forwards).
+export const UM_V07_CONTEXT = "https://universalmanifest.net/ns/v0.7";
+export const UM_V06_CONTEXT = "https://universalmanifest.net/ns/v0.6";
+export const UM_V07_MANIFEST_VERSION = "0.7";
+export const UM_V06_MANIFEST_VERSION = "0.6";
+export const CONTEXT_SHA256_V06_V07 = "67091f7f1db101b9007a91991c8ae973664db05604f74f94d2e3caa5492718bf";
+
+// Deprecated v0.4 constants kept as compatibility forwards for archived demo checks only.
 export const UM_V04_CONTEXT = "https://universalmanifest.net/ns/v0.4";
 export const UM_V04_MANIFEST_VERSION = "0.4";
 export const UM_FACET_TYPE = "um:Facet";
 export const UM_ENTITY_TYPE = "um:Entity";
+export const UM_STATUS_AUTHORITY_TYPE = "um:statusAuthority";
+export const UM_CONSENT_TYPE = "um:Consent";
+export const AVATAR_RECORD_SCHEMA_V1 = "avatar-record/1";
+export const BODY_KIND_TO_SCENE_REP = Object.freeze({
+  "glb-body": "skinned-mesh",
+  "procedural-body": "procedural-mesh",
+  "ragdoll-splat-body": "articulated-splat",
+});
 // The v0.4 pointer @type the demo uses for a loading-content pointer. A plain
 // (non-delegation) pointer's @type is a free string (schema.json $defs/pointer only
 // requires it be a non-empty string). We use a stable, namespaced token so it reads
@@ -266,4 +281,222 @@ function isIsoDateTime(v) {
   if (typeof v !== "string" || v.length === 0) return false;
   const t = Date.parse(v);
   return Number.isFinite(t);
+}
+
+// ---------------------------------------------------------------------------
+// UM v0.6 / v0.7 facet, consent, statusAuthority & deviceCapability builders
+// ---------------------------------------------------------------------------
+
+/** Build an avatar-record/1 um:AvatarFacet (AVATAR-RECORD-V0.md v0.4; poseRef moved to um:Continuity). */
+export function makeAvatarRecordFacet({
+  facetId,
+  entityId,
+  avatarId = "avatar-default",
+  kind = "humanoid",
+  displayName = "Visitor",
+  creator = "did:web:studio.openspatial.example",
+  modelFiles = [],
+  body = {},
+  motion = { driver: "humanoid/1" },
+  movement = { model: "character-ground/1", gaits: { walk: 1.45, jog: 3.5 } },
+  outfit,
+  ownerPrefers,
+  shareBodyDetails = "none",
+  name,
+  requiredTrustTier,
+} = {}) {
+  const bodyKind = body.bodyKind || "glb-body";
+  const sceneRepresentation = body.sceneRepresentation || BODY_KIND_TO_SCENE_REP[bodyKind] || "skinned-mesh";
+  const sanitizedBody = {
+    roleSet: body.roleSet || "vrm-humanoid/1",
+    bodyKind,
+    sceneRepresentation,
+    structure: body.structure || "vrm",
+    drawnHeight_m: Number.isFinite(Number(body.drawnHeight_m)) ? Number(body.drawnHeight_m) : 1.68,
+  };
+  if (shareBodyDetails !== "none") {
+    if (body.record) sanitizedBody.record = body.record;
+    if (body.outerMesh) sanitizedBody.outerMesh = body.outerMesh;
+  }
+  const entity = {
+    "@id": entityId || `urn:um:entity:avatar:${avatarId}`,
+    "@type": [UM_ENTITY_TYPE, "um:Avatar"],
+    recordSchema: AVATAR_RECORD_SCHEMA_V1,
+    avatarId: String(avatarId),
+    kind,
+    identity: { displayName: String(displayName), creator: String(creator) },
+    ...(Array.isArray(modelFiles) && modelFiles.length > 0 ? { model: { files: modelFiles } } : {}),
+    body: sanitizedBody,
+    motion,
+    movement,
+    ...(outfit ? { outfit } : {}),
+    ...(ownerPrefers ? { ownerPrefers } : {}),
+  };
+  return {
+    "@id": facetId || `urn:um:facet:avatar:${avatarId}`,
+    "@type": [UM_FACET_TYPE, "um:AvatarFacet"],
+    ...(isNonEmptyString(name) ? { name } : {}),
+    ...(isTier(requiredTrustTier) ? { requiredTrustTier } : {}),
+    entity,
+  };
+}
+
+/** Build a portable um:UserPreferencesFacet (shareBodyDetails defaults to "none"). */
+export function makeUserPreferencesFacet({
+  facetId,
+  entityId,
+  displayName = "Visitor",
+  preferredHeight_m = 1.68,
+  shareBodyDetails = "none",
+  preferredViewRung,
+  language,
+  name = "preferences",
+} = {}) {
+  const entity = {
+    "@id": entityId || "urn:um:entity:preferences:portable",
+    "@type": [UM_ENTITY_TYPE, "um:UserPreferences"],
+    displayName: String(displayName),
+    preferredHeight_m: Number.isFinite(Number(preferredHeight_m)) ? Number(preferredHeight_m) : 1.68,
+    shareBodyDetails: ["none", "measures", "mesh"].includes(shareBodyDetails) ? shareBodyDetails : "none",
+    ...(isNonEmptyString(preferredViewRung) ? { preferredViewRung } : {}),
+    ...(isNonEmptyString(language) ? { language } : {}),
+  };
+  return {
+    "@id": facetId || "urn:um:facet:preferences:portable",
+    "@type": [UM_FACET_TYPE, "um:UserPreferencesFacet"],
+    ...(isNonEmptyString(name) ? { name } : {}),
+    entity,
+  };
+}
+
+/** Build a dedicated um:BodyRecordFacet (only disclosed when explicitly requested + consented). */
+export function makeBodyRecordFacet({
+  facetId,
+  entityId,
+  bodySchema = "osl-fitting-body/1",
+  record,
+  name,
+} = {}) {
+  return {
+    "@id": facetId || "urn:um:facet:body:record",
+    "@type": [UM_FACET_TYPE, "um:BodyRecordFacet"],
+    ...(isNonEmptyString(name) ? { name } : {}),
+    entity: {
+      "@id": entityId || "urn:um:entity:body:record",
+      "@type": [UM_ENTITY_TYPE, "um:BodyRecordRef"],
+      bodySchema,
+      ...(record ? { record } : {}),
+    },
+  };
+}
+
+/** Build a um:ContinuityFacet carrying crossing handoff continuity and poseRef (moved off um:Avatar). */
+export function makeContinuityFacet({
+  facetId,
+  entityId,
+  handoffId,
+  sourceLocationId,
+  targetLocationId,
+  poseRef,
+  name = "continuity",
+} = {}) {
+  const entity = {
+    "@id": entityId || "urn:um:entity:continuity:crossing",
+    "@type": [UM_ENTITY_TYPE, "um:Continuity"],
+    ...(isNonEmptyString(handoffId) ? { handoffId } : {}),
+    ...(isNonEmptyString(sourceLocationId) ? { sourceLocationId } : {}),
+    ...(isNonEmptyString(targetLocationId) ? { targetLocationId } : {}),
+    ...(isNonEmptyString(poseRef) ? { poseRef } : {}),
+  };
+  return {
+    "@id": facetId || "urn:um:facet:continuity:crossing",
+    "@type": [UM_FACET_TYPE, "um:ContinuityFacet"],
+    ...(isNonEmptyString(name) ? { name } : {}),
+    entity,
+  };
+}
+
+/** Build an EXT-OPT §O9.2 session-scoped um:Device entry (deviceCapability + localProvenance, trustWeight: hint). */
+export function makeDeviceCapabilityEntry({
+  deviceId,
+  displayTier = "immersive-3d",
+  computeTopology = "standalone",
+  sensors = [],
+  openxrExtensions = [],
+  positioningTier = "6dof",
+  processingConstraints,
+  privacyModes = [],
+  sessionSigningKey,
+  localProvenance,
+} = {}) {
+  const cap = {
+    displayTier,
+    computeTopology,
+    ...(Array.isArray(sensors) && sensors.length > 0 ? { sensors } : {}),
+    ...(Array.isArray(openxrExtensions) && openxrExtensions.length > 0 ? { openxrExtensions } : {}),
+    ...(isNonEmptyString(positioningTier) ? { positioningTier } : {}),
+    ...(processingConstraints && typeof processingConstraints === "object" ? { processingConstraints } : {}),
+    ...(Array.isArray(privacyModes) && privacyModes.length > 0 ? { privacyModes } : {}),
+    ...(sessionSigningKey && typeof sessionSigningKey === "object" ? { sessionSigningKey } : {}),
+  };
+  return {
+    "@id": deviceId || "urn:um:device:session-device",
+    "@type": ["um:Device"],
+    deviceCapability: cap,
+    ...(localProvenance && typeof localProvenance === "object"
+      ? { localProvenance: { attestedBy: "holder-device", ...localProvenance } }
+      : {}),
+  };
+}
+
+/** Build a signed manifest-level um:statusAuthority pointer (Base §1.6.2, EXT-OPT §O2.8.1). */
+export function makeStatusAuthorityPointer({
+  pointerId,
+  target,
+  algorithm = "Ed25519",
+  publicKeySpkiB64,
+  revocationCursor,
+  keyRef,
+  facetRef,
+  createdAt,
+  expiresAt,
+} = {}) {
+  return {
+    ...(isNonEmptyString(pointerId) ? { "@id": pointerId } : {}),
+    "@type": UM_STATUS_AUTHORITY_TYPE,
+    target: String(target),
+    algorithm,
+    publicKeySpkiB64: String(publicKeySpkiB64),
+    ...(isNonEmptyString(revocationCursor) ? { revocationCursor } : {}),
+    ...(isNonEmptyString(keyRef) ? { keyRef } : {}),
+    ...(isNonEmptyString(facetRef) ? { facetRef } : {}),
+    ...(isNonEmptyString(createdAt) ? { createdAt } : {}),
+    ...(isNonEmptyString(expiresAt) ? { expiresAt } : {}),
+  };
+}
+
+/** Build a per-facet um:Consent entry (Base §1.4.4). */
+export function makeConsentEntry({
+  consentId,
+  facetRef,
+  scope = ["read"],
+  purpose = "world-crossing-arrival",
+  grantedAt,
+  expiresAt,
+  grantor,
+  withdrawnAt,
+  conditions,
+} = {}) {
+  return {
+    "@id": consentId || `urn:um:consent:${facetRef}`,
+    "@type": UM_CONSENT_TYPE,
+    facetRef: String(facetRef),
+    scope: Array.isArray(scope) && scope.length > 0 ? scope.slice() : ["read"],
+    purpose: String(purpose),
+    grantedAt: String(grantedAt),
+    expiresAt: String(expiresAt),
+    ...(isNonEmptyString(grantor) ? { grantor } : {}),
+    ...(isNonEmptyString(withdrawnAt) ? { withdrawnAt } : {}),
+    ...(Array.isArray(conditions) && conditions.length > 0 ? { conditions: conditions.slice() } : {}),
+  };
 }

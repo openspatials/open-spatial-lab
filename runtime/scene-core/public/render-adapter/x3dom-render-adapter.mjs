@@ -500,46 +500,78 @@ export class X3DOMRenderAdapter extends RenderAdapter {
     createInlineAsset(url, options = {}, timeoutMs = 15000, priority = false) {
         // Slot claiming stays synchronous/immediate (unchanged) — only the actual url-swap and
         // load-poll below is queued, so callers still get a real node handle right away.
-        const slot = document.querySelector('inline[data-x3dom-inline-pool-slot="free"]');
+        const freeSlots = Array.from(document.querySelectorAll('inline[data-x3dom-inline-pool-slot="free"]'));
+        const slot = freeSlots.find((candidate) => !candidate._x3domUsedOnce) || freeSlots[0];
         if (!slot)
             throw new Error("X3DOMRenderAdapter.createInlineAsset: Inline slot pool exhausted — all slots are claimed (see x3dom-inline-pool.js)");
+        slot._x3domUsedOnce = true;
         slot.setAttribute("data-x3dom-inline-pool-slot", "claimed");
+        const claimGen = (slot._x3domClaimGen = (slot._x3domClaimGen || 0) + 1);
         const wrapper = slot.parentElement;
         wrapper.userData = wrapper.userData || {};
         wrapper._x3domPoolSlot = slot;
         const namesOf = () => Array.from(slot.children).map((c) => c.getAttribute && c.getAttribute("def")).join(",");
         const ready = this._enqueueInlineLoad(async () => {
-            // Timeout is measured from when this task actually starts running, not from when
-            // createInlineAsset() was called — a load queued behind several others shouldn't
-            // spuriously time out just from waiting its turn.
-            const t0 = performance.now();
-            const pollUntil = (predicate) => new Promise((resolve, reject) => {
-                const poll = () => {
-                    if (predicate())
-                        return resolve();
-                    if (performance.now() - t0 > timeoutMs)
-                        return reject(new Error(`X3DOMRenderAdapter.createInlineAsset: "${url}" did not load within ${timeoutMs}ms`));
-                    setTimeout(poll, 50);
-                };
-                poll();
-            });
-            // With many pool slots primed concurrently at page-parse time, the specific slot
-            // just claimed may not have finished ITS placeholder load yet — swapping url while
-            // that first load is still in flight risks racing it. Wait for real content first.
-            await pollUntil(() => slot.children.length > 0);
-            const namesBefore = namesOf();
-            slot.setAttribute("url", url);
-            await pollUntil(() => slot.children.length > 0 && namesOf() !== namesBefore);
-            // Only flip visible once the slot is actually showing the requested content — doing
-            // this on claim instead (as this used to) left the pool's own placeholder
-            // (equip-crown.glb, see x3dom-inline-pool.js) visibly rendered at the caller's
-            // already-applied target transform for the whole swap-and-load window. That window
-            // was near-instant for small local assets (avatar/equipment), but became a real,
-            // multi-second visible "crown" flash once WoW-negotiated asset fetches (real HTTP
-            // round-trips, with an explicit multi-second timeout on the deliberately-common
-            // 403/404 fallback path) started using this same method.
-            wrapper.setAttribute("render", "true");
-            return wrapper;
+            if (slot._x3domClaimGen !== claimGen)
+                return wrapper;
+            slot._x3domLoading = true;
+            try {
+                // Timeout is measured from when this task actually starts running, not from when
+                // createInlineAsset() was called — a load queued behind several others shouldn't
+                // spuriously time out just from waiting its turn.
+                const t0 = performance.now();
+                const pollUntil = (predicate) => new Promise((resolve, reject) => {
+                    const poll = () => {
+                        if (predicate())
+                            return resolve();
+                        if (performance.now() - t0 > timeoutMs)
+                            return reject(new Error(`X3DOMRenderAdapter.createInlineAsset: "${url}" did not load within ${timeoutMs}ms`));
+                        setTimeout(poll, 50);
+                    };
+                    poll();
+                });
+                // With many pool slots primed concurrently at page-parse time, the specific slot
+                // just claimed may not have finished ITS placeholder load yet — swapping url while
+                // that first load is still in flight risks racing it. Wait for real content first.
+                await pollUntil(() => slot._x3domClaimGen !== claimGen || slot.children.length > 0);
+                if (slot._x3domClaimGen !== claimGen)
+                    return wrapper;
+                // If the slot already holds the exact requested URL (for example equip-crown.glb,
+                // which is also the pool's placeholder asset, or a re-equipped freed slot), skip
+                // the redundant url-swap so namesOf() doesn't stall waiting for identical DEFs to change.
+                const currentUrl = slot.getAttribute("url");
+                let sameAsLoaded = false;
+                if (currentUrl) {
+                    try {
+                        sameAsLoaded = new URL(url, window.location.href).href === new URL(currentUrl, window.location.href).href;
+                    }
+                    catch {
+                        sameAsLoaded = currentUrl === url;
+                    }
+                }
+                if (!sameAsLoaded) {
+                    const namesBefore = namesOf();
+                    slot.setAttribute("url", url);
+                    await pollUntil(() => slot._x3domClaimGen !== claimGen || (slot.children.length > 0 && namesOf() !== namesBefore));
+                    if (slot._x3domClaimGen !== claimGen)
+                        return wrapper;
+                }
+                // Only flip visible once the slot is actually showing the requested content — doing
+                // this on claim instead (as this used to) left the pool's own placeholder
+                // (equip-crown.glb, see x3dom-inline-pool.js) visibly rendered at the caller's
+                // already-applied target transform for the whole swap-and-load window. That window
+                // was near-instant for small local assets (avatar/equipment), but became a real,
+                // multi-second visible "crown" flash once WoW-negotiated asset fetches (real HTTP
+                // round-trips, with an explicit multi-second timeout on the deliberately-common
+                // 403/404 fallback path) started using this same method.
+                wrapper.setAttribute("render", "true");
+                return wrapper;
+            }
+            finally {
+                slot._x3domLoading = false;
+                if (slot.getAttribute("data-x3dom-inline-pool-slot") === "releasing")
+                    slot.setAttribute("data-x3dom-inline-pool-slot", "free");
+            }
         }, { priority });
         return { node: wrapper, ready };
     }
@@ -984,11 +1016,13 @@ export class X3DOMRenderAdapter extends RenderAdapter {
         // the fixed-size pool for good, since a freshly re-created replacement wouldn't load).
         if (node._x3domPoolSlot) {
             const slot = node._x3domPoolSlot;
-            const placeholderUrl = slot.getAttribute("data-x3dom-inline-pool-placeholder-url") || slot.getAttribute("url");
-            slot.setAttribute("url", placeholderUrl);
-            slot.setAttribute("data-x3dom-inline-pool-slot", "free");
-            // Hide it again — a freed slot goes back to being an idle, unclaimed pool member (see
-            // the render="true" set on claim, and x3dom-inline-pool.js's own comment).
+            slot._x3domClaimGen = (slot._x3domClaimGen || 0) + 1;
+            slot.setAttribute("data-x3dom-inline-pool-slot", slot._x3domLoading ? "releasing" : "free");
+            // Hide immediately without firing an unqueued placeholder url-swap: synchronous url
+            // resets outside _enqueueInlineLoad raced active Inline loads and threw inside
+            // X3DOM 1.8.3 addNameSpace ("Cannot read properties of null (reading 'doc')").
+            // If an Inline load is still in flight on this slot, hold it as "releasing" until
+            // the queued load finishes so no new caller can overwrite its url mid-flight.
             node.setAttribute("render", "false");
             delete node._x3domPoolSlot;
             return;

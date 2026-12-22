@@ -1,0 +1,45 @@
+// direction-sign.declare: Rubber-canvas themed Harbor Direction Sign widget (DW-12 + DW-14 shared runtime).
+App [ fill = #121723, textColor = #F2F5FA, scrolls = none,
+    theme = SanFranciscoDark,
+    destIndex: number = 0,
+    guiding: boolean = false,
+    stepFree: boolean = true,
+    isDetail: boolean = { app.height >= 300 || app.width >= 480 },
+    btnW: number = { Math.floor((app.width - 44) / 2) },
+    destLine: string = { destIndex == 0 ? "East Pier · 40 m ahead (1 min)" : (destIndex == 1 ? "Coffee Stand · 25 m left (30 s)" : "Lantern Quay · 120 m right (2 min)") },
+    distRatio: number = { destIndex == 0 ? 0.35 : (destIndex == 1 ? 0.2 : 0.8) },
+    cycleDest() {
+        destIndex = destIndex == 2 ? 0 : destIndex + 1
+        app.postToHost("route", { destination: destLine, guiding: guiding, stepFree: stepFree })
+    },
+    toggleGuide() {
+        guiding = !guiding
+        app.postToHost("route", { destination: destLine, guiding: guiding, stepFree: stepFree })
+    },
+    col: View [ x = 16, y = 14, width = { app.width - 32 },
+        layout: SimpleLayout [ axis = y, spacing = 10 ],
+        Text [ fontSize = 18, fontWeight = bold, textColor = #BFE6CF, text = "Direction sign" ],
+        Text [ fontSize = 14, textColor = #F2F5FA, width = 100%, wrap = true,
+            text = { destLine } ],
+        ProgressBar [ accessibilityLabel = "Relative walking distance", width = 100%, min = 0, max = 1, value = { distRatio } ],
+        Text [ fontSize = 12, textColor = #C4CEDE,
+            text = { guiding ? "Wayfinding active · Follow harbor rail" : (stepFree ? "Step-free boardwalk route" : "Shortest quay path") } ],
+        row: View [ width = 100%, layout: SimpleLayout [ axis = x, spacing = 12 ],
+            Button [ width = { app.btnW }, label = { guiding ? "Stop guide" : "Guide me" }, primary = true, onClick() { app.toggleGuide() } ],
+            Button [ width = { app.btnW }, label = "Next place", onClick() { app.cycleDest() } ]
+        ],
+        detailBox: View [ visible = { app.isDetail }, width = 100%,
+            layout: SimpleLayout [ axis = y, spacing = 10 ],
+            Text [ fontSize = 13, fontWeight = bold, textColor = #BFE6CF, text = "Nearby Landmarks from Quay Plaza" ],
+            Text [ fontSize = 13, textColor = #D7E0EE, width = 100%, wrap = true,
+                text = "-> East Pier (40 m ahead, 1 min) · Ferry boarding and harbor outlook" ],
+            Text [ fontSize = 13, textColor = #D7E0EE, width = 100%, wrap = true,
+                text = "<- Coffee Stand (25 m left, 30 s) · Warm drinks and counter seating" ],
+            Text [ fontSize = 13, textColor = #D7E0EE, width = 100%, wrap = true,
+                text = "-> Lantern Quay (120 m right, 2 min) · Evening launch and brass quartet" ],
+            Switch [ label = "Prefer step-free boardwalk route", checked = { app.stepFree },
+                commit(v: boolean) { app.stepFree = v
+                    app.postToHost("stepFree", { on: v }) } ]
+        ]
+    ]
+]

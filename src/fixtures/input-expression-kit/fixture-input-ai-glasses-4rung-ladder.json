@@ -1,0 +1,107 @@
+{
+  "schema": "input-intent/1",
+  "frameIndex": 360,
+  "timestamp_s": 6.0,
+  "dt_s": 0.02,
+  "moverRef": {
+    "layer": "visitors",
+    "id": "visitor-glasses-1"
+  },
+  "deviceProfile": {
+    "deviceClass": "ai-glasses-audio-ble",
+    "viewLadderRung": "audio-first-glasses",
+    "rungIndex": 4,
+    "dof": 3,
+    "modalities": [
+      "glasses-temple-tap",
+      "glasses-glance-confirm",
+      "voice-command",
+      "ble-gatt-companion",
+      "assistive-aac-symbol"
+    ],
+    "companionTransport": "ble-gatt",
+    "deviceCapabilityRef": "um:facet:deviceCapability/mentra-audio-glasses-ble"
+  },
+  "focusArbitration": {
+    "activeTarget": "extension-card",
+    "captureStack": [
+      "extension-card",
+      "world"
+    ],
+    "textInputCaptured": false,
+    "pointerCapturedBy": "extension-card",
+    "worldLocomotionAllowed": true,
+    "activePanelRef": {
+      "layer": "extensions",
+      "id": "ext-stand-glance-2"
+    }
+  },
+  "privacyEnvelope": {
+    "quietDiscoveryStage": "glance",
+    "quietDiscoveryCompliant": true,
+    "hoverOrGazeLeaked": false,
+    "viewerPoseExposedToExtensions": false,
+    "networkSideEffect": "none",
+    "externalOriginContacted": false,
+    "engageConsentGranted": false,
+    "biometricStreams": [
+      {
+        "signalClass": "voice-transcript-intent",
+        "consentGranted": true,
+        "sensorToken": "sensor.audio.command.intent",
+        "scope": "device-local-only"
+      }
+    ]
+  },
+  "coPilot": {
+    "enabled": true,
+    "mode": "shared-priority",
+    "actorId": "carer-companion-phone-1",
+    "overrideLocomotion": false
+  },
+  "controllerIntents": [
+    {
+      "id": "intent-360-say",
+      "type": "say",
+      "text": "Gate 12 is this way",
+      "to": {
+        "layer": "visitors",
+        "id": "visitor-peer-2"
+      },
+      "priority": 20
+    }
+  ],
+  "interactionEvents": [
+    {
+      "eventId": "evt-360-glasses-tap",
+      "type": "select",
+      "targetRef": {
+        "layer": "extensions",
+        "id": "ext-stand-glance-2"
+      },
+      "targetLayerFormat": "application",
+      "triggerGesture": "glasses-tap-confirm",
+      "distance_m": 4.0
+    }
+  ],
+  "uiActions": [
+    {
+      "actionId": "ui-360-glance-confirm",
+      "target": "extension-card",
+      "panelRef": {
+        "layer": "extensions",
+        "id": "ext-stand-glance-2"
+      },
+      "kind": "panel-control-activate",
+      "controlId": "glance-primary-action"
+    }
+  ],
+  "expressionIntents": [
+    {
+      "preset": "relaxed",
+      "weight": 0.5,
+      "duration_s": 2.0,
+      "source": "assistive-aac"
+    }
+  ]
+}

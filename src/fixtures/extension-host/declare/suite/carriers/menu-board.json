@@ -1,0 +1,117 @@
+{
+  "@context": "https://universalmanifest.net/ns/v0.6",
+  "@id": "urn:uuid:dw12-suite-menu-board",
+  "@type": "um:Manifest",
+  "manifestVersion": "0.6",
+  "subject": "urn:osl:dw12-suite:world-node:menu-board",
+  "issuedAt": "2026-12-01T00:00:00.000Z",
+  "expiresAt": "2027-12-01T00:00:00.000Z",
+  "facets": [
+    {
+      "@id": "urn:osl:dw12-suite:facet:menu-board",
+      "@type": [
+        "um:Facet",
+        "osl:ExtensionFacet"
+      ],
+      "name": "checkExtension",
+      "entity": {
+        "@id": "urn:osl:dw12-suite:facet:menu-board:entity",
+        "@type": [
+          "um:Entity",
+          "osl:Extension"
+        ],
+        "module": {
+          "url": "../menu-board.shared.declare-ui.js",
+          "integrity": "sha256-NILiImcOgkTG9lrVYC59704AJzvmx6hiklu2JDOwiNQ=",
+          "binding": "declare-ui/0",
+          "runtime": "declare-host-runtime/0.7.1"
+        },
+        "interface": "ue:host@0.1.0",
+        "attach": {
+          "kind": "world-node"
+        },
+        "requests": [
+          {
+            "capability": "ue.ui.panel",
+            "purpose": "show the harbor coffee and pastry menu board"
+          }
+        ],
+        "glance": {
+          "line1": "Menu board",
+          "line2": "Harbor counter · until 21:00",
+          "icon": "food",
+          "action": "Order"
+        },
+        "rubberCanvas": {
+          "levels": {
+            "glasses": [
+              "mark",
+              "glance",
+              "detail"
+            ],
+            "headset": [
+              "mark",
+              "glance",
+              "step",
+              "detail"
+            ],
+            "page": [
+              "glance",
+              "step",
+              "detail"
+            ]
+          },
+          "parts": [
+            {
+              "id": "ring",
+              "carryOver": [
+                "mark",
+                "glance",
+                "step",
+                "detail"
+              ]
+            },
+            {
+              "id": "queue-bar",
+              "carryOver": [
+                "step",
+                "detail"
+              ]
+            }
+          ],
+          "sentences": {
+            "glance": [
+              "Harbor counter · until 21:00"
+            ],
+            "detail": [
+              "Hot drinks and fresh harbor pastries."
+            ]
+          },
+          "bindings": [
+            {
+              "key": "orders",
+              "kind": "rolling-count"
+            }
+          ],
+          "people": [],
+          "fillsView": {
+            "minClearancePx": 48,
+            "anchor": "bottom-left"
+          },
+          "gestures": {
+            "primary": "select",
+            "dismiss": "escape"
+          }
+        }
+      }
+    }
+  ],
+  "signature": {
+    "algorithm": "Ed25519",
+    "canonicalization": "JCS-RFC8785",
+    "keyRef": "did:example:check-carrier#key-1",
+    "created": "2026-12-01T00:00:00.000Z",
+    "publicKeySpkiB64": "MCowBQYDK2VwAyEAo5bjPr3DffP5RPIKflhYXI2n9EuK0aUCTwlgQUXVP2U=",
+    "value": "V-se-3DQi7Wx2V9mtbid5i2nUDaMVQ4YV-bAZl70-R1oRTXpfcQDO0kSO8y6epsrJt9ghd6xgt9QuAhDr4BMBg"
+  }
+}

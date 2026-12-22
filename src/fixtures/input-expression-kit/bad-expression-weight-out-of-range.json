@@ -1,0 +1,92 @@
+{
+  "schema": "avatar-expression/1",
+  "avatarId": "mira-vrm-1",
+  "recordSchemaRef": "avatar-record/1",
+  "sceneAvatarSchemaRef": "scene-avatar/1",
+  "solverPipelineSchemaRef": "animation-solver-pipeline/1",
+  "bodyKind": "glb-body",
+  "sceneRepresentation": "skinned-mesh",
+  "fallbackMode": "morph-targets",
+  "targetGeometryKey": "geom-mira-head",
+  "morphTargetNames": [
+    "Fcl_ALL_Joy",
+    "Fcl_EYE_Close"
+  ],
+  "presets": {
+    "happy": {
+      "group": "emotion",
+      "isBinary": false,
+      "mutuallyExclusive": true,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "Fcl_ALL_Joy", "targetIndex": 0, "weight": 1.0 }
+      ]
+    },
+    "blink": {
+      "group": "blink",
+      "isBinary": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "Fcl_EYE_Close", "targetIndex": 1, "weight": 1.0 }
+      ]
+    }
+  },
+  "visemeMap": {
+    "standard": "oculus-openxr-15",
+    "channels": {
+      "sil": { "vrmVowelFallback": {}, "jawOpenRatio": 0.0 },
+      "PP":  { "vrmVowelFallback": {}, "jawOpenRatio": 0.0 },
+      "FF":  { "vrmVowelFallback": {}, "jawOpenRatio": 0.15 },
+      "TH":  { "vrmVowelFallback": {}, "jawOpenRatio": 0.25 },
+      "DD":  { "vrmVowelFallback": {}, "jawOpenRatio": 0.30 },
+      "kk":  { "vrmVowelFallback": {}, "jawOpenRatio": 0.35 },
+      "CH":  { "vrmVowelFallback": {}, "jawOpenRatio": 0.30 },
+      "SS":  { "vrmVowelFallback": {}, "jawOpenRatio": 0.15 },
+      "nn":  { "vrmVowelFallback": {}, "jawOpenRatio": 0.20 },
+      "RR":  { "vrmVowelFallback": {}, "jawOpenRatio": 0.30 },
+      "aa":  { "vrmVowelFallback": {}, "jawOpenRatio": 0.90 },
+      "E":   { "vrmVowelFallback": {}, "jawOpenRatio": 0.55 },
+      "I":   { "vrmVowelFallback": {}, "jawOpenRatio": 0.35 },
+      "O":   { "vrmVowelFallback": {}, "jawOpenRatio": 0.70 },
+      "U":   { "vrmVowelFallback": {}, "jawOpenRatio": 0.40 }
+    }
+  },
+  "lookAt": {
+    "mode": "bone",
+    "stage2SolverId": "ik.look-at",
+    "horizontalLimit_deg": 45.0,
+    "verticalLimit_deg": 25.0
+  },
+  "evaluation": {
+    "frameIndex": 55,
+    "dt_s": 0.01666667,
+    "solverStage": "secondary-deformation",
+    "stageIndex": 4,
+    "solverId": "expr.face-mixer",
+    "inputPresetWeights": {
+      "happy": 1.45,
+      "blink": -0.25
+    },
+    "inputVisemeWeights": {
+      "aa": 1.3
+    },
+    "effectivePresetWeights": {
+      "happy": 1.45,
+      "blink": -0.25
+    },
+    "output": {
+      "sceneWriteCall": "writeGeometry",
+      "layerName": "visitors",
+      "geometryKey": "geom-mira-head",
+      "attribute": "MORPH_WEIGHTS",
+      "morphWeights": [
+        1.45,
+        -0.25
+      ]
+    }
+  }
+}

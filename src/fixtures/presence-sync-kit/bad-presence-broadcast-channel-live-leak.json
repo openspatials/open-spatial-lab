@@ -1,0 +1,146 @@
+{
+  "schema": "presence-sync/1",
+  "fixtureId": "bad-presence-broadcast-channel-live-leak",
+  "description": "Planted-invalid refusal fixture: live-world session illegally leaking same-browser BroadcastChannel transport instead of world-server WebSocket/WebRTC.",
+  "sessionMode": "live-world",
+  "worldContext": {
+    "worldId": "world-lobby-01",
+    "locationId": "loc-lobby-main",
+    "worldOrigin": "https://world-a.openspatials.example",
+    "worldServerRevision": 10,
+    "sceneContractRef": "scene/0",
+    "layersContractRef": "scene-layers/1",
+    "avatarContractRef": "scene-avatar/1",
+    "expressionContractRef": "avatar-expression/1",
+    "moverContractRef": "animation-solver-pipeline/1"
+  },
+  "transport": {
+    "kind": "broadcast-channel",
+    "endpointUri": "broadcast-channel://open-spatial-lab-peer-presence",
+    "channelName": "open-spatial-lab-peer-presence",
+    "authMode": "local-preview-none",
+    "localPreviewOnly": false,
+    "crossMachineVisible": true,
+    "supportsUnreliableDeltas": false
+  },
+  "lifecyclePolicy": {
+    "ttl_ms": 10000,
+    "hiddenTabTtl_ms": 60000,
+    "heartbeatInterval_ms": 3000,
+    "staleReap_ms": 4000,
+    "departTombstone_ms": 5000,
+    "maxConcurrentVisitors": 64,
+    "preventHeartbeatResurrection": true
+  },
+  "quantization": {
+    "positionResolution_mm": 1.0,
+    "quaternionEncoding": "smallest-three-12bit",
+    "expressionWeightBits": 8,
+    "minPositionDelta_m": 0.005,
+    "minYawDelta_rad": 0.005,
+    "minJointDelta_rad": 0.01,
+    "minExpressionWeightDelta": 0.02
+  },
+  "interpolation": {
+    "bufferDelay_ms": 100,
+    "maxExtrapolation_ms": 250,
+    "snapThreshold_m": 3.0,
+    "correctionSmoothing_s": 0.12,
+    "minPlayerSeparation_m": 0.72
+  },
+  "interestManagement": {
+    "mode": "radius-rings",
+    "interestRadius_m": 80.0,
+    "hysteresisMargin_m": 5.0,
+    "maxVisibleVisitors": 64,
+    "uplinkMaxPacketsPerSecond": 15,
+    "downlinkAggregateMaxPacketsPerSecond": 160,
+    "downlinkMaxBytesPerSecond": 65536,
+    "lodTiers": [
+      {
+        "tier": "high",
+        "minDistance_m": 0.0,
+        "maxDistance_m": 80.0,
+        "maxPacketsPerSecond": 15,
+        "jointSubsetMode": "root-locomotion-only",
+        "expressionSyncEnabled": true,
+        "avatarLodTarget": "high"
+      }
+    ]
+  },
+  "privacy": {
+    "visitorIdPolicy": {
+      "mode": "ephemeral-session",
+      "rotatesOnWorldCrossing": true,
+      "exposesGlobalAccountId": false,
+      "exposesHardwareOrDeviceId": false,
+      "permanentCorrelationConsent": {
+        "granted": false
+      }
+    },
+    "targetLayerOnly": "visitors",
+    "viewerPoseLeakedToExtensions": false,
+    "viewerPoseLeakedToExternalOrigins": false,
+    "allowedOutboundOrigins": [
+      "https://world-a.openspatials.example"
+    ],
+    "sharedAvatarItems": [
+      "avatar.model"
+    ],
+    "shareBodyDetails": "none"
+  },
+  "capabilities": {
+    "contract": "presence-sync/1",
+    "moduleId": "engine.net.broken-live-broadcast",
+    "features": {
+      "liveMultiMachine": { "status": "supported" },
+      "webrtcFastPath": { "status": "unavailable", "reason": "not enabled" },
+      "spatialInterestCulling": { "status": "supported" },
+      "quantizedPoseDeltas": { "status": "supported" },
+      "expressionDeltaSync": { "status": "supported" },
+      "pairwiseVisitorPrivacy": { "status": "supported" },
+      "inPlaceVisitorsSync": { "status": "supported" }
+    }
+  },
+  "events": [
+    {
+      "eventIndex": 0,
+      "at_ms": 1000,
+      "direction": "inbound",
+      "kind": "join",
+      "sessionVisitorId": "eph-leak-01",
+      "seq": 1,
+      "serverRevision": 11,
+      "frameStep": 2,
+      "distanceToLocal_m": 3.0,
+      "assignedLodTier": "high",
+      "payload": {
+        "displayName": "Leaked Tab",
+        "bodyKind": "glb-body",
+        "sceneRepresentation": "skinned-mesh"
+      }
+    }
+  ],
+  "sceneWrites": [
+    {
+      "at_ms": 1000,
+      "op": "addEntity",
+      "targetLayer": "visitors",
+      "layerRole": "application",
+      "sourceFormat": "application",
+      "writerKind": "application",
+      "writerId": "app:visitors",
+      "entityId": "visitor-eph-leak-01",
+      "syncKind": "in-place",
+      "worldRebuilds": 0
+    }
+  ],
+  "expectedFinalState": {
+    "activeVisitorIds": ["eph-leak-01"],
+    "tombstonedVisitorIds": [],
+    "culledVisitorIds": [],
+    "visitorsLayerEntityIds": ["visitor-eph-leak-01"],
+    "blockedResurrections": 0,
+    "worldRebuildCount": 0
+  }
+}

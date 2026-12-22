@@ -1,0 +1,115 @@
+{
+  "schema": "animation-solver-pipeline/1",
+  "pipelineId": "bad-pipeline-order",
+  "moverKind": "humanoid",
+  "roleSet": "vrm-humanoid/1",
+  "frameStep": 6,
+  "stages": [
+    {
+      "stageIndex": 3,
+      "stage": "physics-ragdoll",
+      "orderInStage": 0,
+      "solverId": "physics.articulated-ragdoll",
+      "moduleContract": "animation-solver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "ragdoll-3d",
+        "roles": {
+          "hips": { "mode": "pd-motor", "weight": 1.0 }
+        }
+      },
+      "capabilities": {
+        "contract": "animation-solver/1",
+        "id": "physics.articulated-ragdoll",
+        "stage": "physics-ragdoll",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "fullBodyRagdoll": { "status": "supported" }
+        }
+      }
+    },
+    {
+      "stageIndex": 1,
+      "stage": "base-motion",
+      "orderInStage": 0,
+      "solverId": "driver.humanoid-clips",
+      "moduleContract": "mover-driver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "none",
+        "roles": {
+          "hips": { "mode": "slerp-blend", "weight": 1.0 }
+        }
+      },
+      "capabilities": {
+        "contract": "mover-driver/1",
+        "id": "driver.humanoid-clips",
+        "stage": "base-motion",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "locomotionClipBlend": { "status": "supported" }
+        }
+      }
+    },
+    {
+      "stageIndex": 2,
+      "stage": "kinematic-ik",
+      "orderInStage": 10,
+      "solverId": "ik.plant-feet",
+      "moduleContract": "animation-solver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "vertical-dip-only",
+        "roles": {
+          "leftFoot": { "mode": "exclusive", "weight": 1.0 }
+        }
+      },
+      "capabilities": {
+        "contract": "animation-solver/1",
+        "id": "ik.plant-feet",
+        "stage": "kinematic-ik",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "twoBoneLegIk": { "status": "supported" }
+        }
+      }
+    },
+    {
+      "stageIndex": 5,
+      "stage": "pose-output",
+      "orderInStage": 0,
+      "solverId": "core.pose-assembler",
+      "moduleContract": "animation-solver/1",
+      "enabled": true,
+      "authorityClaim": {
+        "roleSet": "vrm-humanoid/1",
+        "rootAuthority": "none",
+        "roles": {}
+      },
+      "capabilities": {
+        "contract": "animation-solver/1",
+        "id": "core.pose-assembler",
+        "stage": "pose-output",
+        "roleSets": ["vrm-humanoid/1"],
+        "supportedBodyKinds": ["glb-body"],
+        "deterministic": true,
+        "zeroRendererHandles": true,
+        "features": {
+          "completedPoseV1": { "status": "supported" }
+        }
+      }
+    }
+  ]
+}

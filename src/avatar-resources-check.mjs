@@ -1,7 +1,9 @@
 // Real distributed-input numerical qualification; browser pixels remain a
 // separate common-application qualification. No listener or browser is started.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -21,10 +23,18 @@ assert.equal(decoder.status, 0, `Avatar resource check requires Python with Pill
 globalThis.self = globalThis;
 // Pillow decodes the actual embedded WebP bytes for this Node fixture. The
 // runtime browser continues to use its native decoder, not this fixture hook.
+// Each image reaches Python as a file, never on stdin: spawnSync with `input` has left node holding the child's stdin
+// open after the write, so Python waited for an end of input that never came and node waited for Python, at no CPU.
+const decodeDir = mkdtempSync(join(tmpdir(), "avatar-webp-"));
+process.on("exit", () => rmSync(decodeDir, { recursive: true, force: true }));
+let decodeCount = 0;
 globalThis.createImageBitmap = async blob => {
-  const bytes = Buffer.from(await blob.arrayBuffer());
-  const decode = spawnSync(process.env.PYTHON || "python3", ["-c", "from PIL import Image; import sys,io,struct; im=Image.open(io.BytesIO(sys.stdin.buffer.read())).convert('RGBA'); sys.stdout.buffer.write(struct.pack('<II',*im.size)+im.tobytes())"], { input: bytes, maxBuffer: 32 * 1024 * 1024 });
-  if (decode.status !== 0) throw new Error(`WebP fixture decoder: ${decode.stderr}`);
+  const file = join(decodeDir, `${decodeCount++}.webp`);
+  writeFileSync(file, Buffer.from(await blob.arrayBuffer()));
+  const decode = spawnSync(process.env.PYTHON || "python3", ["-c", "from PIL import Image; import sys,struct; im=Image.open(sys.argv[1]).convert('RGBA'); sys.stdout.buffer.write(struct.pack('<II',*im.size)+im.tobytes())", file], { stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024, timeout: 60000 });
+  rmSync(file, { force: true });
+  if (decode.error?.code === "ETIMEDOUT") throw new Error("WebP fixture decoder: Python did not finish one image in 60 s");
+  if (decode.status !== 0) throw new Error(`WebP fixture decoder: ${decode.error?.message || decode.stderr}`);
   return { width: decode.stdout.readUInt32LE(0), height: decode.stdout.readUInt32LE(4), data: new Uint8Array(decode.stdout.subarray(8)), close() {} };
 };
 const parse = GLTFLoader.prototype.parse;

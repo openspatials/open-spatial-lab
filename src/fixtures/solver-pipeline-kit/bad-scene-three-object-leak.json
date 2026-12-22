@@ -1,0 +1,61 @@
+{
+  "schema": "scene/0",
+  "avatarContract": "scene-avatar/1",
+  "revision": 1,
+  "layers": [
+    {
+      "name": "visitors",
+      "kind": "content",
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "source": {
+        "format": "application"
+      },
+      "entities": [
+        {
+          "id": "visitor:bad-three-leak",
+          "parent": null,
+          "transform": {
+            "translation": [0, 0, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "skin": {
+              "body": "legacy-body-0",
+              "pose": {
+                "rootMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+                "jointIds": ["hips"],
+                "jointLocalMatrices": [[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.94, 0, 1]],
+                "attachments": []
+              }
+            }
+          },
+          "extras": {
+            "isObject3D": true,
+            "isSkinnedMesh": true,
+            "threeConstructor": "THREE.SkinnedMesh",
+            "matrixWorld": {
+              "elements": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+            }
+          }
+        }
+      ],
+      "assets": {
+        "bodies": {
+          "legacy-body-0": {
+            "schema": "avatar-render/1",
+            "jointIds": ["hips"],
+            "parentJointIds": [null],
+            "bindLocalMatrices": [[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.94, 0, 1]],
+            "resources": {}
+          }
+        }
+      }
+    }
+  ]
+}

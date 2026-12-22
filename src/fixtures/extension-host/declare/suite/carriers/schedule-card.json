@@ -1,0 +1,117 @@
+{
+  "@context": "https://universalmanifest.net/ns/v0.6",
+  "@id": "urn:uuid:dw12-suite-schedule-card",
+  "@type": "um:Manifest",
+  "manifestVersion": "0.6",
+  "subject": "urn:osl:dw12-suite:world-node:schedule-card",
+  "issuedAt": "2026-12-01T00:00:00.000Z",
+  "expiresAt": "2027-12-01T00:00:00.000Z",
+  "facets": [
+    {
+      "@id": "urn:osl:dw12-suite:facet:schedule-card",
+      "@type": [
+        "um:Facet",
+        "osl:ExtensionFacet"
+      ],
+      "name": "checkExtension",
+      "entity": {
+        "@id": "urn:osl:dw12-suite:facet:schedule-card:entity",
+        "@type": [
+          "um:Entity",
+          "osl:Extension"
+        ],
+        "module": {
+          "url": "../schedule-card.shared.declare-ui.js",
+          "integrity": "sha256-6D5wPt27S9XvjBwYujVhauB6usBT1riAaE1PjiQOkms=",
+          "binding": "declare-ui/0",
+          "runtime": "declare-host-runtime/0.7.1"
+        },
+        "interface": "ue:host@0.1.0",
+        "attach": {
+          "kind": "world-node"
+        },
+        "requests": [
+          {
+            "capability": "ue.ui.panel",
+            "purpose": "show the evening harbor event schedule"
+          }
+        ],
+        "glance": {
+          "line1": "Schedule card",
+          "line2": "19:30 Lantern launch",
+          "icon": "music",
+          "action": "Times"
+        },
+        "rubberCanvas": {
+          "levels": {
+            "glasses": [
+              "mark",
+              "glance",
+              "detail"
+            ],
+            "headset": [
+              "mark",
+              "glance",
+              "step",
+              "detail"
+            ],
+            "page": [
+              "glance",
+              "step",
+              "detail"
+            ]
+          },
+          "parts": [
+            {
+              "id": "ring",
+              "carryOver": [
+                "mark",
+                "glance",
+                "step",
+                "detail"
+              ]
+            },
+            {
+              "id": "timeline",
+              "carryOver": [
+                "step",
+                "detail"
+              ]
+            }
+          ],
+          "sentences": {
+            "glance": [
+              "19:30 Lantern launch"
+            ],
+            "detail": [
+              "Tonight at Lamplight Harbor · 3 sessions."
+            ]
+          },
+          "bindings": [
+            {
+              "key": "slotIndex",
+              "kind": "spring-step"
+            }
+          ],
+          "people": [],
+          "fillsView": {
+            "minClearancePx": 48,
+            "anchor": "bottom-left"
+          },
+          "gestures": {
+            "primary": "select",
+            "dismiss": "escape"
+          }
+        }
+      }
+    }
+  ],
+  "signature": {
+    "algorithm": "Ed25519",
+    "canonicalization": "JCS-RFC8785",
+    "keyRef": "did:example:check-carrier#key-1",
+    "created": "2026-12-01T00:00:00.000Z",
+    "publicKeySpkiB64": "MCowBQYDK2VwAyEAo5bjPr3DffP5RPIKflhYXI2n9EuK0aUCTwlgQUXVP2U=",
+    "value": "IZ77lipcRO_sMR3HeeDoYCqiLI5UmwFp7bieT0nPT0UEy6gvwTmwiNi-jDhj-FWFQITOR8lgBM7bqBttSwKECg"
+  }
+}

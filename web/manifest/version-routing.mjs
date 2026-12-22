@@ -57,20 +57,33 @@
 
 import { verifyManifestProfileA } from "../signing/um-signature-profile-a.mjs";
 import { evaluateTrustTiers } from "./trust-tier.mjs";
+import {
+  evaluateLabManifestSession,
+  UM_V07_CONTEXT,
+  UM_V06_CONTEXT,
+  CONTEXT_SHA256_V06_V07,
+} from "#um-lab-evaluator";
 
 // Constants — versioned namespaces + the FORCED backcompat status set.
 
+export const UM_NS_V07 = UM_V07_CONTEXT;
+export const UM_NS_V06 = UM_V06_CONTEXT;
 export const UM_NS_V04 = "https://universalmanifest.net/ns/v0.4";
 export const UM_NS_V03 = "https://universalmanifest.net/ns/v0.3";
 
+export const MANIFEST_VERSION_V07 = "0.7";
+export const MANIFEST_VERSION_V06 = "0.6";
 export const MANIFEST_VERSION_V04 = "0.4";
 export const MANIFEST_VERSION_V03 = "0.3";
+export { CONTEXT_SHA256_V06_V07, evaluateLabManifestSession };
 
 /** The backcompat effective-tier cap (EXT-T1 §T1.6.4 step 5): Tier 0, always. */
 export const BACKCOMPAT_TIER_CAP = 0;
 
 /** The unbound-claims warning code (EXT-T1 §T1.6.4; reference reason registry). */
 export const WARN_UNBOUND_CLAIMS = "um:reason:trust:unbound-claims";
+/** Legacy v0.4 downgrade refusal code on active v0.6/v0.7 Lab runtime. */
+export const WARN_LEGACY_V04_REFUSED = "um:reason:version:legacy-v04-refused";
 /** Version-unsupported reject code (Base §1.3.1 — no processing path). */
 export const WARN_VERSION_UNSUPPORTED = "um:reason:version:unsupported";
 /** Malformed-structure reject code (envelope fails the v0.3 contract). */
@@ -158,41 +171,86 @@ function contextStrings(ctx) {
  *
  * @returns {{ path: "v0.4"|"v0.3-backcompat"|"reject", version: any, reason: string }}
  */
-export function routeByVersion(manifest) {
+export function routeByVersion(manifest, options = {}) {
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
-    return { path: "reject", version: undefined, reason: "manifest is not an object — no processing path (Base §1.3.1)" };
+    return { path: "reject", version: undefined, code: WARN_STRUCTURE_MALFORMED, reason: "manifest is not an object — no processing path (Base §1.3.1)" };
   }
   const version = manifest.manifestVersion;
   const ctx = contextStrings(manifest["@context"]);
 
-  if (version === MANIFEST_VERSION_V04) {
-    if (ctx.includes(UM_NS_V04)) {
-      return { path: "v0.4", version, reason: "manifestVersion 0.4 with the pinned v0.4 context — v0.4 evaluation path" };
+  if (version === MANIFEST_VERSION_V07) {
+    if (ctx.length === 1 && ctx[0] === UM_NS_V07) {
+      return { path: "v0.7", version, reason: "manifestVersion 0.7 with pinned v0.7 context — 6-stage v0.7 evaluation path" };
     }
     return {
       path: "reject",
       version,
-      reason: `manifestVersion "0.4" without the v0.4 context ${JSON.stringify(UM_NS_V04)} — ambiguous envelope, fail closed (Base §1.3.1)`,
+      code: "um:reason:context:untrusted",
+      reason: `manifestVersion "0.7" requires pinned @context [${JSON.stringify(UM_NS_V07)}] — fail closed (Base §1.3.1, §6.10)`,
     };
   }
 
-  if (version === MANIFEST_VERSION_V03) {
+  if (version === MANIFEST_VERSION_V06) {
+    if (ctx.length === 1 && ctx[0] === UM_NS_V06) {
+      return { path: "v0.6", version, reason: "manifestVersion 0.6 with pinned v0.6 context — 6-stage v0.6 evaluation path" };
+    }
+    return {
+      path: "reject",
+      version,
+      code: "um:reason:context:untrusted",
+      reason: `manifestVersion "0.6" requires pinned @context [${JSON.stringify(UM_NS_V06)}] — fail closed (Base §1.3.1, §6.10)`,
+    };
+  }
+
+  if (version === MANIFEST_VERSION_V04 || ctx.includes(UM_NS_V04)) {
+    if (options.allowLegacyV04 === true && version === MANIFEST_VERSION_V04 && ctx.includes(UM_NS_V04)) {
+      return { path: "v0.4", version, reason: "legacy v0.4 path explicitly opted in for archived reference check" };
+    }
+    return {
+      path: "reject",
+      version: version ?? MANIFEST_VERSION_V04,
+      code: WARN_LEGACY_V04_REFUSED,
+      reason: "Legacy Universal Manifest v0.4 is deterministically refused on active v0.6/v0.7 Lab runtime channels",
+    };
+  }
+
+  if (version === MANIFEST_VERSION_V03 && options.allowLegacyV03 === true) {
     if (ctx.includes(UM_NS_V03)) {
       return { path: "v0.3-backcompat", version, reason: "manifestVersion 0.3 with the v0.3 context — EXT-T1 §T1.6.4 backcompat path" };
     }
     return {
       path: "reject",
       version,
+      code: WARN_VERSION_UNSUPPORTED,
       reason: `manifestVersion "0.3" without the v0.3 context ${JSON.stringify(UM_NS_V03)} — ambiguous envelope, fail closed (Base §1.3.1)`,
     };
   }
 
-  // Any other value (0.5, 0.2, missing, non-string): no v0.4 processing path.
   return {
     path: "reject",
     version,
-    reason: `manifestVersion ${JSON.stringify(version)} is supported by no v0.4 processing path — evaluators MUST check version support before processing (Base §1.3.1). v0.3 envelopes instead take the EXT-T1 §T1.6.4 backcompat path.`,
+    code: WARN_VERSION_UNSUPPORTED,
+    reason: `manifestVersion ${JSON.stringify(version)} is not supported by active v0.6/v0.7 evaluation channels (Base §1.3.1)`,
   };
+}
+
+export function v06v07StructuralSchemaVerdict(manifest) {
+  const reasons = [];
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    return { result: "reject", reasons: ["manifest must be an object"] };
+  }
+  if (!hasType(manifest["@type"], "um:Manifest")) reasons.push("@type must include um:Manifest (Base §1.2.3)");
+  const version = manifest.manifestVersion;
+  if (version !== MANIFEST_VERSION_V07 && version !== MANIFEST_VERSION_V06) {
+    reasons.push(`manifestVersion must be "0.7" or "0.6" (got ${JSON.stringify(version)})`);
+  } else {
+    const expected = version === MANIFEST_VERSION_V07 ? UM_NS_V07 : UM_NS_V06;
+    const ctx = contextStrings(manifest["@context"]);
+    if (ctx.length !== 1 || ctx[0] !== expected) {
+      reasons.push(`@context must equal [${JSON.stringify(expected)}] (Base §6.10)`);
+    }
+  }
+  return { result: reasons.length === 0 ? "accept" : "reject", reasons };
 }
 
 // (4a) v0.4 STRUCTURAL SCHEMA HALF — the schema-sweep verdict (the inversion).
@@ -375,16 +433,80 @@ export async function evaluateV03Backcompat(manifest, context = {}) {
  * @returns {{ result: "accept"|"reject"|"route-v0.4", receipt?: object, route: object }}
  */
 export async function evaluateVersionRouted(manifest, context = {}) {
-  const route = routeByVersion(manifest);
+  const route = routeByVersion(manifest, context);
+
+  if (route.path === "v0.7" || route.path === "v0.6") {
+    const evaluated = evaluateLabManifestSession(
+      {
+        encounterRegime: context.encounterRegime || "public-carrier",
+        worldContext: context.worldContext || {
+          worldId: "world-local",
+          worldOrigin: "https://local.world.example",
+          engagementState: context.engagementState || "engaged",
+          externalNetworkFetches: 0,
+          relyingPolicy: {
+            acceptedVersions: ["0.7", "0.6"],
+            intendedPurpose: context.intendedPurpose || "world-session",
+            intendedScope: context.intendedScope || ["read"],
+            requestedItems: context.requestedItems || [],
+            requireActiveStatus: context.requireActiveStatus === true,
+            clock: {
+              now: typeof context.now === "string" ? context.now.replace(/\.\d{3}Z$/, "Z") : new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+              timeStatus: "bounded",
+              maxSkewSeconds: 60,
+            },
+          },
+        },
+        ...(context.relationshipPin ? { relationshipPin: context.relationshipPin } : {}),
+        ...(context.sealedEnvelope ? { sealedEnvelope: context.sealedEnvelope } : {}),
+        ...(context.stapledStatus ? { stapledStatus: context.stapledStatus } : {}),
+        ...(context.statusListSnapshot ? { statusListSnapshot: context.statusListSnapshot } : {}),
+        manifest,
+      },
+      context
+    );
+    return {
+      result: evaluated.ok ? "accept" : "reject",
+      receipt: evaluated.receipt,
+      evalTrace: evaluated.evalTrace,
+      reasonCodes: evaluated.reasonCodes,
+      route,
+    };
+  }
 
   if (route.path === "reject") {
-    const receipt = {
-      "@type": "um:Receipt",
-      manifestId: manifest && isNonEmptyString(manifest["@id"]) ? manifest["@id"] : "(unknown)",
-      outcome: "rejected",
-      warnings: [{ code: WARN_VERSION_UNSUPPORTED, message: `Arrive stage: ${route.reason}` }],
+    const evaluated = evaluateLabManifestSession(
+      {
+        encounterRegime: context.encounterRegime || "public-carrier",
+        worldContext: context.worldContext || {
+          worldId: "world-local",
+          worldOrigin: "https://local.world.example",
+          engagementState: "engaged",
+          externalNetworkFetches: 0,
+          relyingPolicy: {
+            acceptedVersions: ["0.7", "0.6"],
+            intendedPurpose: context.intendedPurpose || "world-session",
+            intendedScope: context.intendedScope || ["read"],
+            requestedItems: [],
+            requireActiveStatus: false,
+            clock: {
+              now: typeof context.now === "string" ? context.now.replace(/\.\d{3}Z$/, "Z") : new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+              timeStatus: "bounded",
+              maxSkewSeconds: 60,
+            },
+          },
+        },
+        manifest,
+      },
+      context
+    );
+    return {
+      result: "reject",
+      receipt: evaluated.receipt,
+      evalTrace: evaluated.evalTrace,
+      reasonCodes: evaluated.reasonCodes,
+      route,
     };
-    return { result: "reject", receipt, route };
   }
 
   if (route.path === "v0.3-backcompat") {
@@ -392,12 +514,10 @@ export async function evaluateVersionRouted(manifest, context = {}) {
     return { result, receipt, route };
   }
 
-  // route.path === "v0.4": hands off to the v0.4 evaluator. None of
-  // owned fixtures reach here; returned as a marker, never as a bare accept.
   return {
     result: "route-v0.4",
     route,
-    reason: "v0.4 envelope — handed to the v0.4 evaluation path (runtime composes the six stages); out of runtime scope",
+    reason: "legacy v0.4 envelope explicitly opted in for archived reference check",
   };
 }
 

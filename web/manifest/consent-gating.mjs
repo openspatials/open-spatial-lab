@@ -66,6 +66,44 @@
 // (web/conformance/run-um-conformance.mjs) is untouched.
 
 import { verifyManifestProfileA } from "../signing/um-signature-profile-a.mjs";
+import { evaluateLabManifestSession } from "#um-lab-evaluator";
+
+export { evaluateLabManifestSession };
+
+const RE_DERIVED_SENSOR_TOKEN = /^sensor\.[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
+
+/**
+ * EXT-OPT §O9.1 most-specific-only sensor stream gating:
+ * derived-variant tokens (e.g. sensor.eye.gaze.roi-derived) never authorize raw streams,
+ * and listing a sensor in deviceCapability.sensors grants zero read access without consent.
+ */
+export function evaluateDerivedSensorScopeV07(consentScopes, requestedScope) {
+  const scopes = Array.isArray(consentScopes) ? consentScopes : [];
+  if (typeof requestedScope !== "string" || !RE_DERIVED_SENSOR_TOKEN.test(requestedScope)) {
+    return { granted: false, reason: "um:reason:consent:scope-mismatch", detail: "sensor scope must be sensor.<class>.<signal>.<derivation>" };
+  }
+  if (requestedScope.endsWith(".raw") && !scopes.includes(requestedScope)) {
+    return { granted: false, reason: "um:reason:consent:scope-mismatch", detail: "derived sensor scope never authorizes raw stream" };
+  }
+  const exact = scopes.includes(requestedScope);
+  return {
+    granted: exact,
+    reason: exact ? null : "um:reason:consent:scope-mismatch",
+    detail: exact ? `exact sensor scope ${requestedScope} granted` : `missing explicit sensor scope ${requestedScope}`,
+  };
+}
+
+/** Run full 6-stage v0.6/v0.7 evaluation and return the non-bypassable Stage-4 consent-policy verdict. */
+export function evaluateConsentPolicyV07(sessionInput, options = {}) {
+  const result = evaluateLabManifestSession(sessionInput, options);
+  return {
+    ok: result.ok,
+    stage: result.evalTrace.stages[3],
+    evalTrace: result.evalTrace,
+    receipt: result.receipt,
+    reasonCodes: result.reasonCodes,
+  };
+}
 
 // Constants (schema.json $defs.consent + CONFORMANCE §36 status set)
 

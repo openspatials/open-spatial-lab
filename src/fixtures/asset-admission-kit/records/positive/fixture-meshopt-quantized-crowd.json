@@ -1,0 +1,130 @@
+{
+  "schema": "asset-admission/1",
+  "recordId": "gltfcomp-meshopt-quantized-crowd-mobile",
+  "milestone": "gltfcomp",
+  "environment": "local-dev",
+  "deviceTier": "mobile",
+  "tierLimits": {
+    "maxCompressedBytes": 16777216,
+    "maxDecompressedBytes": 67108864,
+    "maxExpansionRatio": 16.0,
+    "maxTriangles": 500000,
+    "maxVertices": 1000000,
+    "maxTextureDimension_px": 2048,
+    "maxEstimatedVramBytes": 134217728,
+    "decodeTimeout_ms": 3000,
+    "maxMainThreadSubmit_ms": 1.0
+  },
+  "quietDiscoveryContext": {
+    "stage": "none",
+    "visitorEngaged": false,
+    "worldOrigin": "http://127.0.0.1:4173",
+    "admittedPlaceOrigins": [
+      "http://127.0.0.1:4173"
+    ],
+    "extensionEntityDeferredUntilSelect": true
+  },
+  "admissionRequest": {
+    "sourceUri": "http://127.0.0.1:4173/assets/actionforge/crowd/skyport-travelers-meshopt.glb",
+    "scheme": "http:",
+    "localTestOverride": true,
+    "resolvedIp": "127.0.0.1",
+    "redirectCount": 0,
+    "redirectChain": [
+      "http://127.0.0.1:4173/assets/actionforge/crowd/skyport-travelers-meshopt.glb"
+    ],
+    "originRole": "place",
+    "cacheMode": "network-admitted",
+    "casStoreKey": "sha256-MeshoptQuantCrowd001AbCdEfGhIjKlMnOpQrStUvW.glb",
+    "expectedDigestSRI": "sha256-MeshoptQuantCrowd001AbCdEfGhIjKlMnOpQrStUvW=",
+    "observedDigestSRI": "sha256-MeshoptQuantCrowd001AbCdEfGhIjKlMnOpQrStUvW=",
+    "mediaType": "model/gltf-binary",
+    "importerMode": "strict"
+  },
+  "payloadMetrics": {
+    "compressedBytes": 2097152,
+    "declaredDecompressedBytes": 12582912,
+    "expansionRatio": 6.0,
+    "totalTriangles": 140000,
+    "totalVertices": 92000,
+    "maxTextureWidth_px": 1024,
+    "maxTextureHeight_px": 1024,
+    "estimatedVramBytes": 25165824,
+    "includeDepth": 0
+  },
+  "gltfCompression": {
+    "extensionsUsed": [
+      "EXT_meshopt_compression",
+      "KHR_mesh_quantization",
+      "EXT_texture_webp"
+    ],
+    "extensionsRequired": [
+      "EXT_meshopt_compression",
+      "KHR_mesh_quantization"
+    ],
+    "decoders": [
+      {
+        "extension": "EXT_meshopt_compression",
+        "upstreamProject": "zeux/meshoptimizer",
+        "spdxLicense": "MIT",
+        "localBundlePath": "runtime/scene-core/public/import/gltf/decoders/meshopt/meshopt_decoder.wasm",
+        "binaryDigestSRI": "sha256-MeshoptWasmDecoder01AbCdEfGhIjKlMnOpQrStUvW=",
+        "executionContext": "web-worker-wasm",
+        "lazyLoaded": true,
+        "verifyReleaseAccounted": true,
+        "thirdPartyNoticesAccounted": true,
+        "decodeDuration_ms": 6.8,
+        "mainThreadSubmit_ms": 0.25
+      },
+      {
+        "extension": "KHR_mesh_quantization",
+        "upstreamProject": "builtin/read-accessor-widen",
+        "spdxLicense": "Apache-2.0",
+        "localBundlePath": "runtime/scene-core/public/import/gltf/read.mjs",
+        "binaryDigestSRI": "sha256-ReadAccessorWiden001AbCdEfGhIjKlMnOpQrStUvW=",
+        "executionContext": "inline-typed-array-widen",
+        "lazyLoaded": true,
+        "verifyReleaseAccounted": true,
+        "thirdPartyNoticesAccounted": true,
+        "decodeDuration_ms": 1.1,
+        "mainThreadSubmit_ms": 0.15
+      }
+    ],
+    "transcoding": {
+      "active": false,
+      "rendererTarget": "three-webgpu",
+      "supportedGpuFormats": [
+        "astc-4x4-srgb",
+        "etc2-rgba8-srgb",
+        "rgba8-unorm"
+      ],
+      "selectedFormat": null
+    }
+  },
+  "sceneBridge": {
+    "targetSceneSchemaRef": "scene/0",
+    "targetLayerSchemaRef": "scene-layer/0",
+    "optionalAvatarSchemaRef": "scene-avatar/1",
+    "loadReport": {
+      "translated": {
+        "scene": 1,
+        "node": 64,
+        "mesh": 16,
+        "primitive": 16,
+        "material": 8,
+        "texture": 8,
+        "image": 8
+      },
+      "kept": [],
+      "skipped": [],
+      "refused": [],
+      "claimed": [],
+      "diagnostics": []
+    }
+  },
+  "decision": {
+    "status": "admitted",
+    "refusalCode": null,
+    "reason": null
+  }
+}

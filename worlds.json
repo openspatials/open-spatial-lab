@@ -14,5 +14,38 @@
   "x3d_portals": [
     { "portal_id": "lobby-portal-d", "label": "Soft Body Demo - X3D JSON", "world": "lobby", "x3d_world": "soft-body.x3d.json",
       "position": [4.4, 0, -4.4], "radius_m": 1.25, "color": "#bfd1e5" }
+  ],
+  "scene_worlds": [
+    {
+      "key": "portal-lantern-layers",
+      "name": "Portal Room + Lantern Overlay (X3D + glTF)",
+      "destination": "/w/b/",
+      "layers": [
+        {
+          "name": "world",
+          "role": "world",
+          "source": {
+            "path": "/x3d-worlds/anchor-portal-world.x3d.json",
+            "mediaType": "model/x3d+json",
+            "sha256": "db7491aaa754aa3e33ef409e3812d6803ecb986b07f9f21cbbbe93405b043441"
+          },
+          "placement": { "translation": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1] },
+          "visible": true,
+          "environmentPrecedence": 100
+        },
+        {
+          "name": "props-gltf",
+          "role": "overlay",
+          "source": {
+            "path": "/assets/worlds/Lantern.glb",
+            "mediaType": "model/gltf-binary",
+            "sha256": "a79458c4b02d695187a952f23a63b8bf278e7bc3d316a3c2a314f2d6974181f1"
+          },
+          "placement": { "translation": [2.2, 0, -1.8], "rotation": [0, 0.3826834, 0, 0.9238795], "scale": [0.09, 0.09, 0.09] },
+          "visible": true,
+          "environmentPrecedence": null
+        }
+      ]
+    }
   ]
 }

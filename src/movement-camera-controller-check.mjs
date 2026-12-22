@@ -6,6 +6,7 @@ import { cameraWallTreatment } from "../tools/behavior/camera-wall-check.mjs";
 import { crossingHeldKeys, shiftRunInput } from "../tools/behavior/controller-input-checks.mjs";
 import { controllerFaults } from "../tools/behavior/controller-faults.mjs";
 import { nodeChecks } from "../tools/behavior/node-checks.mjs";
+import { createX3domMovementCameraController } from "../web/x3dom-movement-camera-controller.mjs";
 
 const { check, finish } = nodeChecks("movement-camera-controller");
 
@@ -191,5 +192,75 @@ await check("return-to-lobby-camera", "Returning to the lobby puts the camera ba
 });
 
 await check("camera-wall-treatment", "The camera-wall treatment hides the real blocker and restores exact state across lifecycle boundaries", cameraWallTreatment);
+
+await check("x3dom-camera-skips-own-avatar", "The X3D camera hides a wall in front of the avatar, never the avatar's own body", () => {
+  // X3DOM's pick hits the nearest shape at the view centre. The camera looks at the avatar's chest, so that shape is
+  // often the avatar's own body. Built as x3dom-live-mode.mjs builds it: a picked node is the avatar's when the avatar's
+  // element contains it.
+  const avatar = { contains: (node) => node.owner === avatar };
+  const body = { owner: avatar, name: "Alpha_Body_MAT shape" };
+  const wall = { owner: null, name: "wall" };
+  const shown = new Map();
+  let hit = null;
+  const adapter = {
+    setCameraPose() {},
+    requestRender() {},
+    pickViewCenter: () => hit,
+    setVisible(node, visible) { shown.set(node, visible); },
+  };
+  const camera = createX3domMovementCameraController({
+    adapter, camera: {}, dragEl: null, sceneMount: null,
+    isAvatarNode: (node) => Boolean(node && avatar.contains(node)),
+    windowTarget: new FakeTarget("window"), documentTarget: { createElement: () => new FakeTarget() },
+  });
+  camera.seed({ azimuth: 2.634, polar: 0.16, distance: 2.46, focusPosition: [0, 0, 0] });
+  hit = { node: body, distance: 2.1 };
+  camera.step(0.016, [0, 0, 0], true);
+  assert.notEqual(shown.get(body), false, "the camera hid the avatar's own body as if it were a wall");
+  hit = { node: wall, distance: 1.0 };
+  camera.step(0.016, [0, 0, 0], true);
+  assert.equal(shown.get(wall), false, "a wall between the camera and the avatar stayed visible");
+  hit = { node: body, distance: 2.1 };
+  camera.step(0.016, [0, 0, 0], true);
+  assert.equal(shown.get(wall), true, "the wall stayed hidden once the camera saw the avatar again");
+  assert.notEqual(shown.get(body), false, "the camera hid the avatar's own body as if it were a wall");
+});
+
+await check("x3dom-hidden-wall-stays-hidden", "The X3D camera keeps a hidden wall hidden while it is in the way, and shows it once it is not", () => {
+  // X3DOM's pick cannot see a hidden shape: once the wall is hidden, the next pick passes through it to the avatar.
+  // The wall is Location A's back wall (canonical-room.mjs): 12 m wide, 5 m high, at z = -6.
+  const avatar = { contains: (node) => node.owner === avatar };
+  const body = { owner: avatar }, wall = { owner: null }, backing = { owner: null };
+  const shown = new Map(), changes = [];
+  let hit = null;
+  const adapter = {
+    setCameraPose() {}, requestRender() {}, pickViewCenter: () => hit,
+    setVisible(node, visible) { shown.set(node, visible); changes.push([node === wall ? "wall" : node === backing ? "backing" : "other", visible]); },
+    // Two surfaces at the wall: the pick finds the second only once the first is hidden.
+    measureWorldBounds: (node) => (node === wall ? { min: [-6, 0, -6], max: [6, 5, -6] } : node === backing ? { min: [-6, 0, -6.02], max: [6, 5, -6.02] } : null),
+  };
+  const camera = createX3domMovementCameraController({
+    adapter, camera: {}, dragEl: null, sceneMount: null,
+    isAvatarNode: (node) => Boolean(node && avatar.contains(node)),
+    windowTarget: new FakeTarget("window"), documentTarget: { createElement: () => new FakeTarget() },
+  });
+  // Behind the wall: the avatar at z = -5, the camera 1.8 m behind it at z = -6.8.
+  camera.seed({ azimuth: Math.PI, polar: 0, distance: 1.8, focusPosition: [0, 0, -5] });
+  hit = { node: wall, distance: 0.8 };
+  camera.step(0.016, [0, 0, -5], true);
+  assert.equal(shown.get(wall), false, "the wall between the camera and the avatar stayed visible");
+  hit = { node: backing, distance: 0.78 };
+  camera.step(0.016, [0, 0, -5], true);
+  hit = { node: body, distance: 1.8 };
+  for (let frame = 0; frame < 4; frame += 1) camera.step(0.016, [0, 0, -5], true);
+  assert.equal(shown.get(wall), false, "the hidden wall came back while it was still between the camera and the avatar");
+  assert.equal(shown.get(backing), false, "the surface found behind the hidden wall stayed visible");
+  assert.deepEqual(changes, [["wall", false], ["backing", false]], "a hidden wall flickered");
+  // In front of the wall: the camera now looks from the room side, so the wall is no longer in the way.
+  camera.seed({ azimuth: 0, polar: 0, distance: 1.8, focusPosition: [0, 0, -5] });
+  camera.step(0.016, [0, 0, -5], true);
+  assert.equal(shown.get(wall), true, "the wall stayed hidden after it was no longer in the way");
+  assert.equal(shown.get(backing), true, "the surface behind the wall stayed hidden after it was no longer in the way");
+});
 
 await finish({ checkFile: "src/movement-camera-controller-check.mjs", faults: controllerFaults });

@@ -1,0 +1,104 @@
+{
+  "schema": "asset-admission/1",
+  "recordId": "bad-draco-ktx2-decompression-and-vram-bomb",
+  "milestone": "m4+gltfcomp",
+  "environment": "production",
+  "deviceTier": "desktop",
+  "tierLimits": {
+    "maxCompressedBytes": 67108864,
+    "maxDecompressedBytes": 268435456,
+    "maxExpansionRatio": 32.0,
+    "maxTriangles": 2000000,
+    "maxVertices": 4000000,
+    "maxTextureDimension_px": 4096,
+    "maxEstimatedVramBytes": 536870912,
+    "decodeTimeout_ms": 5000,
+    "maxMainThreadSubmit_ms": 1.0
+  },
+  "quietDiscoveryContext": {
+    "stage": "engage",
+    "visitorEngaged": true,
+    "worldOrigin": "https://worlds.openspatiallab.org",
+    "admittedPlaceOrigins": [
+      "https://worlds.openspatiallab.org"
+    ],
+    "extensionEntityDeferredUntilSelect": true
+  },
+  "admissionRequest": {
+    "sourceUri": "https://worlds.openspatiallab.org/outside/zipbomb-cathedral.glb",
+    "scheme": "https:",
+    "localTestOverride": false,
+    "resolvedIp": "93.184.215.14",
+    "redirectCount": 0,
+    "redirectChain": [
+      "https://worlds.openspatiallab.org/outside/zipbomb-cathedral.glb"
+    ],
+    "originRole": "place",
+    "cacheMode": "network-admitted",
+    "casStoreKey": "sha256-DracoKtx2HeroWorld01AbCdEfGhIjKlMnOpQrStUvW.glb",
+    "expectedDigestSRI": "sha256-DracoKtx2HeroWorld01AbCdEfGhIjKlMnOpQrStUvW=",
+    "observedDigestSRI": "sha256-DracoKtx2HeroWorld01AbCdEfGhIjKlMnOpQrStUvW=",
+    "mediaType": "model/gltf-binary",
+    "importerMode": "report"
+  },
+  "payloadMetrics": {
+    "compressedBytes": 524288,
+    "declaredDecompressedBytes": 1073741824,
+    "expansionRatio": 2048.0,
+    "totalTriangles": 18500000,
+    "totalVertices": 32000000,
+    "maxTextureWidth_px": 8192,
+    "maxTextureHeight_px": 8192,
+    "estimatedVramBytes": 1342177280,
+    "includeDepth": 0
+  },
+  "gltfCompression": {
+    "extensionsUsed": [
+      "KHR_draco_mesh_compression",
+      "KHR_texture_basisu"
+    ],
+    "extensionsRequired": [
+      "KHR_draco_mesh_compression",
+      "KHR_texture_basisu"
+    ],
+    "decoders": [
+      {
+        "extension": "KHR_draco_mesh_compression",
+        "upstreamProject": "google/draco",
+        "spdxLicense": "Apache-2.0",
+        "localBundlePath": "runtime/scene-core/public/import/gltf/decoders/draco/draco_decoder_gltf.wasm",
+        "binaryDigestSRI": "sha256-DracoWasmDecoder0001AbCdEfGhIjKlMnOpQrStUvW=",
+        "executionContext": "web-worker-wasm",
+        "lazyLoaded": true,
+        "verifyReleaseAccounted": true,
+        "thirdPartyNoticesAccounted": true,
+        "decodeDuration_ms": 4800.0,
+        "mainThreadSubmit_ms": 0.4
+      }
+    ],
+    "transcoding": {
+      "active": true,
+      "rendererTarget": "three-webgl2",
+      "supportedGpuFormats": ["rgba8-unorm"],
+      "selectedFormat": "rgba8-unorm"
+    }
+  },
+  "sceneBridge": {
+    "targetSceneSchemaRef": "scene/0",
+    "targetLayerSchemaRef": "scene-layer/0",
+    "optionalAvatarSchemaRef": null,
+    "loadReport": {
+      "translated": {},
+      "kept": [],
+      "skipped": [],
+      "refused": [],
+      "claimed": [],
+      "diagnostics": []
+    }
+  },
+  "decision": {
+    "status": "admitted",
+    "refusalCode": null,
+    "reason": null
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "schema": "asset-admission/1",
+  "recordId": "m4-outside-x3d-elevation-grid-with-gltf-include",
+  "milestone": "m4",
+  "environment": "production",
+  "deviceTier": "desktop",
+  "tierLimits": {
+    "maxCompressedBytes": 67108864,
+    "maxDecompressedBytes": 268435456,
+    "maxExpansionRatio": 32.0,
+    "maxTriangles": 2000000,
+    "maxVertices": 4000000,
+    "maxTextureDimension_px": 4096,
+    "maxEstimatedVramBytes": 536870912,
+    "decodeTimeout_ms": 5000,
+    "maxMainThreadSubmit_ms": 1.0
+  },
+  "quietDiscoveryContext": {
+    "stage": "scan",
+    "visitorEngaged": false,
+    "worldOrigin": "https://worlds.openspatiallab.org",
+    "admittedPlaceOrigins": [
+      "https://worlds.openspatiallab.org"
+    ],
+    "extensionEntityDeferredUntilSelect": true
+  },
+  "admissionRequest": {
+    "sourceUri": "https://worlds.openspatiallab.org/x3d-test-set/ElevationGridNonPlanarQuadrilaterals.x3d",
+    "scheme": "https:",
+    "localTestOverride": false,
+    "resolvedIp": "93.184.215.14",
+    "redirectCount": 0,
+    "redirectChain": [
+      "https://worlds.openspatiallab.org/x3d-test-set/ElevationGridNonPlanarQuadrilaterals.x3d"
+    ],
+    "originRole": "place",
+    "cacheMode": "network-admitted",
+    "casStoreKey": "sha256-X3dOutWrld01AbCdEfGhIjKlMnOpQrStUvWxYz01234.x3d",
+    "expectedDigestSRI": "sha256-X3dOutWrld01AbCdEfGhIjKlMnOpQrStUvWxYz01234=",
+    "observedDigestSRI": "sha256-X3dOutWrld01AbCdEfGhIjKlMnOpQrStUvWxYz01234=",
+    "mediaType": "model/x3d+xml",
+    "importerMode": "report"
+  },
+  "payloadMetrics": {
+    "compressedBytes": 18432,
+    "declaredDecompressedBytes": 73728,
+    "expansionRatio": 4.0,
+    "totalTriangles": 640,
+    "totalVertices": 480,
+    "maxTextureWidth_px": 256,
+    "maxTextureHeight_px": 256,
+    "estimatedVramBytes": 524288,
+    "includeDepth": 1
+  },
+  "gltfCompression": {
+    "extensionsUsed": [],
+    "extensionsRequired": [],
+    "decoders": [],
+    "transcoding": {
+      "active": false,
+      "rendererTarget": "three-webgl2",
+      "supportedGpuFormats": [
+        "astc-4x4-srgb",
+        "bc7-srgb",
+        "rgba8-unorm"
+      ],
+      "selectedFormat": null
+    }
+  },
+  "sceneBridge": {
+    "targetSceneSchemaRef": "scene/0",
+    "targetLayerSchemaRef": "scene-layer/0",
+    "optionalAvatarSchemaRef": null,
+    "loadReport": {
+      "translated": {
+        "Shape": 12,
+        "Transform": 18,
+        "ElevationGrid": 2,
+        "IndexedFaceSet": 4,
+        "Billboard": 4,
+        "Viewpoint": 6,
+        "WorldInfo": 1,
+        "included": 1
+      },
+      "kept": [
+        {
+          "path": "$.X3D.Scene.-children[9].NavigationInfo.transitionType",
+          "type": "field",
+          "reason": "NavigationInfo transitionType kept in layer.extras.x3d; Lab movement policy owns transitions"
+        }
+      ],
+      "skipped": [],
+      "refused": [],
+      "claimed": [],
+      "diagnostics": []
+    }
+  },
+  "decision": {
+    "status": "admitted",
+    "refusalCode": null,
+    "reason": null
+  }
+}

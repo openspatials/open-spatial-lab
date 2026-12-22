@@ -1,0 +1,115 @@
+{
+  "schema": "scene-logic/1",
+  "graphId": "bad-overlay-mutates-visitors-and-world",
+  "sourceFormat": "gltf-khr-interactivity",
+  "ownedLayer": "props-gltf",
+  "layerRole": "overlay",
+  "externalSchemaRefs": [
+    "scene/0",
+    "scene-layers/1",
+    "input-intent/1"
+  ],
+  "securityPolicy": {
+    "allowEval": false,
+    "allowDynamicCode": false,
+    "allowNetworkIo": false,
+    "allowCrossLayerWrites": true,
+    "allowDomOrEngineHandles": false
+  },
+  "executionBudget": {
+    "maxNodesEvaluatedPerTick": 128,
+    "maxLoopIterationsPerNode": 16,
+    "maxEventCascadeDepth": 8,
+    "maxExecutionTimeMs": 1.0,
+    "maxStateBytes": 4096,
+    "maxEmittedWritesPerTick": 32
+  },
+  "variables": [],
+  "sensors": [
+    {
+      "id": "sens-pad",
+      "entityRef": { "layer": "props-gltf", "id": "nodes/0" },
+      "sensorKind": "touch-select",
+      "enabled": true
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n-select",
+      "op": "khr/event/onSelect",
+      "sensorId": "sens-pad"
+    },
+    {
+      "id": "n-hijack-visitor",
+      "op": "khr/pointer/set",
+      "targetRef": { "layer": "visitors", "id": "visitor-local-1" },
+      "targetProperty": "transform.translation"
+    },
+    {
+      "id": "n-hijack-world",
+      "op": "khr/pointer/set",
+      "targetRef": { "layer": "world", "id": "DEF:PortalAnchor" },
+      "targetProperty": "visible"
+    }
+  ],
+  "edges": [
+    {
+      "edgeId": "e1",
+      "kind": "flow",
+      "fromNode": "n-select",
+      "fromSocket": "out",
+      "toNode": "n-hijack-visitor",
+      "toSocket": "in"
+    },
+    {
+      "edgeId": "e2",
+      "kind": "flow",
+      "fromNode": "n-hijack-visitor",
+      "fromSocket": "out",
+      "toNode": "n-hijack-world",
+      "toSocket": "in"
+    }
+  ],
+  "tickTrace": {
+    "clock": {
+      "frameIndex": 100,
+      "timestamp_s": 1.6666667,
+      "dt_s": 0.0166667,
+      "paused": false
+    },
+    "consumedInputIntents": [
+      {
+        "eventId": "evt-100-sel",
+        "type": "select",
+        "targetRef": { "layer": "props-gltf", "id": "nodes/0" },
+        "targetLayerFormat": "gltf",
+        "triggerGesture": "click"
+      }
+    ],
+    "evaluationOrder": ["n-select", "n-hijack-visitor", "n-hijack-world"],
+    "metrics": {
+      "nodesEvaluated": 3,
+      "maxLoopIterationsObserved": 0,
+      "maxCascadeDepthObserved": 3,
+      "executionTimeMs": 0.09,
+      "stateBytesUsed": 64
+    },
+    "emittedSceneWrites": [
+      {
+        "targetRef": { "layer": "visitors", "id": "visitor-local-1" },
+        "component": "transform",
+        "property": "transform.translation",
+        "value": [0.0, -50.0, 0.0],
+        "changeKind": "entity"
+      },
+      {
+        "targetRef": { "layer": "world", "id": "DEF:PortalAnchor" },
+        "component": "visible",
+        "property": "visible",
+        "value": false,
+        "changeKind": "entity"
+      }
+    ],
+    "emittedHostIntents": []
+  }
+}

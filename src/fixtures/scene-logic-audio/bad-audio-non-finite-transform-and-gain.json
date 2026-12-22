@@ -1,0 +1,114 @@
+{
+  "schema": "scene-audio/1",
+  "sessionId": "bad-non-finite-coords-and-gain-spike",
+  "slotImplementation": "web-audio-hrtf",
+  "deviceTier": "desktop",
+  "viewLadderRung": "3d-twin",
+  "externalSchemaRefs": [
+    "scene/0",
+    "scene-layers/1",
+    "asset-admission/1"
+  ],
+  "securityAndBoundaryPolicy": {
+    "allowThreeAudioHandles": false,
+    "allowDomMediaElements": false,
+    "allowUnadmittedUrls": false,
+    "requireUserGestureUnlock": true
+  },
+  "autoplayGate": {
+    "contextState": "running",
+    "userGestureUnlocked": true,
+    "unlockGestureType": "pointerdown-up",
+    "unlockedAtTimestamp_s": 0.5,
+    "queuedCommands": []
+  },
+  "listener": {
+    "sourceFrame": "main-camera",
+    "position_m": ["NaN", 1.65, "Infinity"],
+    "orientationQuat": [0.0, 0.0, 0.0, 0.0],
+    "forward": [0.0, 0.0, -1.0],
+    "up": [0.0, 0.0, -1.0],
+    "smoothingTimeConstant_ms": 15.0
+  },
+  "busGraph": {
+    "master": {
+      "gain": 4.5,
+      "muted": false,
+      "limiterThreshold_dbfs": 6.0
+    },
+    "buses": {
+      "sfx": { "gain": -1.5, "muted": false },
+      "ambient": { "gain": 0.5, "muted": false },
+      "voice": { "gain": 1.0, "muted": false },
+      "ui": { "gain": 0.8, "muted": false }
+    },
+    "layerSubmixes": [
+      {
+        "layerName": "world",
+        "layerRole": "world",
+        "layerVisible": true,
+        "muted": false,
+        "gain": 1.0,
+        "effectiveGain": 1.0
+      }
+    ]
+  },
+  "admittedBuffers": [
+    {
+      "bufferId": "buf-spike",
+      "layerName": "world",
+      "admissionSchemaRef": "asset-admission/1",
+      "casStoreKey": "sha256-47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU.opus",
+      "digestSRI": "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+      "mimeType": "audio/opus",
+      "sampleRate_hz": 48000,
+      "channels": 1,
+      "duration_s": 1.0,
+      "compressedBytes": 8192,
+      "decodedPcmBytes": 192000
+    }
+  ],
+  "emitters": [
+    {
+      "emitterId": "emit-ear-hazard",
+      "layerName": "world",
+      "entityRef": { "layer": "world", "id": "DEF:Speaker" },
+      "bus": "sfx",
+      "emitterType": "positional",
+      "sourceKind": "admitted-buffer",
+      "bufferId": "buf-spike",
+      "gain": 999.0,
+      "pitchRate": -1.0,
+      "loop": false,
+      "playbackState": "playing",
+      "worldPosition_m": [0.0, "NaN", -2.0],
+      "spatialConfig": {
+        "panningModel": "HRTF",
+        "distanceModel": "linear",
+        "refDistance_m": 25.0,
+        "maxDistance_m": 2.0,
+        "rolloffFactor": 1.0,
+        "coneInnerAngle_rad": 4.0,
+        "coneOuterAngle_rad": 1.0,
+        "coneOuterGain": 0.5
+      }
+    }
+  ],
+  "capabilities": {
+    "spatialHrtf": { "status": "supported", "level": "HRTF", "reason": "", "limits": [] },
+    "busRoutingAndLayerMute": { "status": "supported", "level": "4 buses", "reason": "", "limits": [] },
+    "autoplayGestureQueue": { "status": "supported", "level": "gesture queue", "reason": "", "limits": [] },
+    "voiceVisemeSync": { "status": "supported", "level": "15 visemes", "reason": "", "limits": [] }
+  },
+  "lifecycleTrace": {
+    "events": [
+      {
+        "step": 0,
+        "op": "play",
+        "contextStateAfter": "running",
+        "activeSourceNodesAfter": 1,
+        "retainedBuffersAfter": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,596 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "avatar-expression/1",
+  "title": "Portable Avatar Facial Expressions, 15-Viseme Lipsync, and Stage 2/4 Animator Blend Contract v1",
+  "allOf": [
+    {
+      "$ref": "#/$defs/noEngineObjectGuard"
+    },
+    {
+      "type": "object",
+      "required": [
+        "schema",
+        "avatarId",
+        "bodyKind",
+        "sceneRepresentation",
+        "fallbackMode",
+        "presets",
+        "visemeMap",
+        "lookAt",
+        "evaluation"
+      ],
+      "properties": {
+        "schema": {
+          "const": "avatar-expression/1"
+        },
+        "avatarId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^+]+$"
+        },
+        "recordSchemaRef": {
+          "const": "avatar-record/1"
+        },
+        "sceneAvatarSchemaRef": {
+          "const": "scene-avatar/1"
+        },
+        "solverPipelineSchemaRef": {
+          "const": "animation-solver-pipeline/1"
+        },
+        "bodyKind": {
+          "enum": [
+            "glb-body",
+            "procedural-body",
+            "ragdoll-splat-body"
+          ]
+        },
+        "sceneRepresentation": {
+          "enum": [
+            "skinned-mesh",
+            "procedural-mesh",
+            "articulated-splat"
+          ]
+        },
+        "fallbackMode": {
+          "enum": [
+            "morph-targets",
+            "bone-jaw",
+            "splat-cage"
+          ]
+        },
+        "targetGeometryKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "morphTargetNames": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "presets": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/presetName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/presetDefinition"
+          }
+        },
+        "visemeMap": {
+          "$ref": "#/$defs/visemeMap"
+        },
+        "arkit52Bridge": {
+          "$ref": "#/$defs/arkit52Bridge"
+        },
+        "lookAt": {
+          "$ref": "#/$defs/lookAtConfig"
+        },
+        "inclusiveHooks": {
+          "$ref": "#/$defs/inclusiveHooks"
+        },
+        "evaluation": {
+          "$ref": "#/$defs/frameEvaluation"
+        }
+      },
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "unitInterval": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "vec3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number"
+      }
+    },
+    "quat": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "number"
+      }
+    },
+    "noEngineObjectGuard": {
+      "not": {
+        "anyOf": [
+          { "required": ["isObject3D"] },
+          { "required": ["isBone"] },
+          { "required": ["isSkinnedMesh"] },
+          { "required": ["isBufferGeometry"] },
+          { "required": ["matrixWorld"] },
+          { "required": ["nativeEvent"] }
+        ]
+      }
+    },
+    "presetName": {
+      "enum": [
+        "neutral",
+        "happy",
+        "angry",
+        "sad",
+        "relaxed",
+        "surprised",
+        "blink",
+        "blinkLeft",
+        "blinkRight",
+        "lookUp",
+        "lookDown",
+        "lookLeft",
+        "lookRight",
+        "aa",
+        "ih",
+        "ou",
+        "ee",
+        "oh"
+      ]
+    },
+    "visemeName": {
+      "enum": [
+        "sil",
+        "PP",
+        "FF",
+        "TH",
+        "DD",
+        "kk",
+        "CH",
+        "SS",
+        "nn",
+        "RR",
+        "aa",
+        "E",
+        "I",
+        "O",
+        "U"
+      ]
+    },
+    "arkit52ChannelName": {
+      "enum": [
+        "browDownLeft", "browDownRight", "browInnerUp", "browOuterUpLeft", "browOuterUpRight",
+        "cheekPuff", "cheekSquintLeft", "cheekSquintRight",
+        "eyeBlinkLeft", "eyeBlinkRight", "eyeLookDownLeft", "eyeLookDownRight",
+        "eyeLookInLeft", "eyeLookInRight", "eyeLookOutLeft", "eyeLookOutRight",
+        "eyeLookUpLeft", "eyeLookUpRight", "eyeSquintLeft", "eyeSquintRight",
+        "eyeWideLeft", "eyeWideRight",
+        "jawForward", "jawLeft", "jawOpen", "jawRight",
+        "mouthClose", "mouthDimpleLeft", "mouthDimpleRight", "mouthFrownLeft", "mouthFrownRight",
+        "mouthFunnel", "mouthLeft", "mouthLowerDownLeft", "mouthLowerDownRight",
+        "mouthPressLeft", "mouthPressRight", "mouthPucker", "mouthRight",
+        "mouthRollLower", "mouthRollUpper", "mouthShrugLower", "mouthShrugUpper",
+        "mouthSmileLeft", "mouthSmileRight", "mouthStretchLeft", "mouthStretchRight",
+        "mouthUpperUpLeft", "mouthUpperUpRight",
+        "noseSneerLeft", "noseSneerRight",
+        "tongueOut"
+      ]
+    },
+    "overrideMode": {
+      "enum": [
+        "none",
+        "blend",
+        "block"
+      ]
+    },
+    "morphTargetBind": {
+      "type": "object",
+      "required": [
+        "targetName",
+        "targetIndex",
+        "weight"
+      ],
+      "properties": {
+        "targetName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "targetIndex": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "weight": {
+          "$ref": "#/$defs/unitInterval"
+        }
+      },
+      "additionalProperties": false
+    },
+    "boneFallbackBind": {
+      "type": "object",
+      "required": [
+        "role",
+        "rotationDelta"
+      ],
+      "properties": {
+        "role": {
+          "enum": [
+            "head",
+            "neck",
+            "jaw",
+            "leftEye",
+            "rightEye"
+          ]
+        },
+        "rotationDelta": {
+          "$ref": "#/$defs/quat"
+        }
+      },
+      "additionalProperties": false
+    },
+    "presetDefinition": {
+      "type": "object",
+      "required": [
+        "group",
+        "isBinary",
+        "overrideBlink",
+        "overrideLookAt",
+        "overrideMouth"
+      ],
+      "properties": {
+        "group": {
+          "enum": [
+            "emotion",
+            "blink",
+            "gaze",
+            "mouth-vowel"
+          ]
+        },
+        "isBinary": {
+          "type": "boolean"
+        },
+        "mutuallyExclusive": {
+          "type": "boolean"
+        },
+        "overrideBlink": {
+          "$ref": "#/$defs/overrideMode"
+        },
+        "overrideLookAt": {
+          "$ref": "#/$defs/overrideMode"
+        },
+        "overrideMouth": {
+          "$ref": "#/$defs/overrideMode"
+        },
+        "morphBinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/morphTargetBind"
+          }
+        },
+        "boneBinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/boneFallbackBind"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "visemeBindingEntry": {
+      "type": "object",
+      "required": [
+        "vrmVowelFallback",
+        "jawOpenRatio"
+      ],
+      "properties": {
+        "morphBinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/morphTargetBind"
+          }
+        },
+        "vrmVowelFallback": {
+          "type": "object",
+          "propertyNames": {
+            "enum": ["aa", "ih", "ou", "ee", "oh"]
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/unitInterval"
+          }
+        },
+        "jawOpenRatio": {
+          "$ref": "#/$defs/unitInterval"
+        }
+      },
+      "additionalProperties": false
+    },
+    "visemeMap": {
+      "type": "object",
+      "required": [
+        "standard",
+        "channels"
+      ],
+      "properties": {
+        "standard": {
+          "const": "oculus-openxr-15"
+        },
+        "maxJawOpen_rad": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "channels": {
+          "type": "object",
+          "minProperties": 15,
+          "maxProperties": 15,
+          "propertyNames": {
+            "$ref": "#/$defs/visemeName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/visemeBindingEntry"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "arkit52Bridge": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "requiresSensorConsentToken"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "requiresSensorConsentToken": {
+          "const": "sensor.face.blendshapes.derived"
+        },
+        "activeChannels": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/arkit52ChannelName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/unitInterval"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "lookAtConfig": {
+      "type": "object",
+      "required": [
+        "mode",
+        "stage2SolverId",
+        "horizontalLimit_deg",
+        "verticalLimit_deg"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "bone",
+            "expression",
+            "hybrid-bone-and-morph"
+          ]
+        },
+        "stage2SolverId": {
+          "const": "ik.look-at"
+        },
+        "horizontalLimit_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 90
+        },
+        "verticalLimit_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60
+        },
+        "headRole": {
+          "const": "head"
+        },
+        "neckRole": {
+          "const": "neck"
+        }
+      },
+      "additionalProperties": false
+    },
+    "inclusiveHooks": {
+      "type": "object",
+      "required": [
+        "aacSymbolTriggers",
+        "reducedFacialMotionSupport"
+      ],
+      "properties": {
+        "aacSymbolTriggers": {
+          "type": "boolean"
+        },
+        "reducedFacialMotionSupport": {
+          "type": "boolean"
+        },
+        "carerCoPilotReadable": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "frameEvaluation": {
+      "type": "object",
+      "required": [
+        "frameIndex",
+        "dt_s",
+        "solverStage",
+        "stageIndex",
+        "solverId",
+        "inputPresetWeights",
+        "inputVisemeWeights",
+        "effectivePresetWeights",
+        "output"
+      ],
+      "properties": {
+        "frameIndex": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dt_s": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 0.25
+        },
+        "solverStage": {
+          "const": "secondary-deformation"
+        },
+        "stageIndex": {
+          "const": 4
+        },
+        "solverId": {
+          "const": "expr.face-mixer"
+        },
+        "inputPresetWeights": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/presetName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/unitInterval"
+          }
+        },
+        "inputVisemeWeights": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/visemeName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/unitInterval"
+          }
+        },
+        "effectivePresetWeights": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/presetName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/unitInterval"
+          }
+        },
+        "stage2LookAtOutput": {
+          "type": "object",
+          "required": [
+            "solverId",
+            "stage",
+            "stageIndex",
+            "yaw_deg",
+            "pitch_deg",
+            "jointLocalRotations"
+          ],
+          "properties": {
+            "solverId": {
+              "const": "ik.look-at"
+            },
+            "stage": {
+              "const": "kinematic-ik"
+            },
+            "stageIndex": {
+              "const": 2
+            },
+            "yaw_deg": {
+              "type": "number"
+            },
+            "pitch_deg": {
+              "type": "number"
+            },
+            "jointLocalRotations": {
+              "type": "object",
+              "propertyNames": {
+                "enum": ["neck", "head", "leftEye", "rightEye"]
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/quat"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "required": [
+            "sceneWriteCall",
+            "layerName"
+          ],
+          "properties": {
+            "sceneWriteCall": {
+              "enum": [
+                "writeGeometry",
+                "writePose"
+              ]
+            },
+            "layerName": {
+              "type": "string",
+              "minLength": 1
+            },
+            "geometryKey": {
+              "type": "string",
+              "minLength": 1
+            },
+            "attribute": {
+              "enum": [
+                "MORPH_WEIGHTS",
+                "POSITION"
+              ]
+            },
+            "morphWeights": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/unitInterval"
+              }
+            },
+            "cagePositions_m": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "jawBoneRotation": {
+              "$ref": "#/$defs/quat"
+            },
+            "headProxyTransform": {
+              "type": "object",
+              "required": [
+                "role",
+                "position_m",
+                "rotation",
+                "scale"
+              ],
+              "properties": {
+                "role": { "const": "head" },
+                "position_m": { "$ref": "#/$defs/vec3" },
+                "rotation": { "$ref": "#/$defs/quat" },
+                "scale": { "$ref": "#/$defs/vec3" }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,285 @@
+{
+  "schema": "clothing-solver/0",
+  "capabilities": {
+    "contract": "clothing-solver/0",
+    "solverId": "ref-xpbd-cloth/0",
+    "outputModes": {
+      "baked-whole-avatar": "unavailable",
+      "baked-rigged-garments": "supported",
+      "realtime-solver": "supported",
+      "custom-representation": "unavailable"
+    },
+    "bodyKinds": {
+      "glb-body": "supported",
+      "procedural-body": "supported",
+      "ragdoll-splat-body": "supported"
+    },
+    "hidingModes": {
+      "triangle-mask": "supported",
+      "alpha-or-splat-cull": "supported",
+      "unhideable-shell": "supported"
+    },
+    "structures": {
+      "actionforge": "supported",
+      "mixamo": "supported",
+      "unreal": "supported",
+      "vrm": "supported",
+      "procedural": "supported",
+      "custom-mapped": "supported"
+    },
+    "regions": {
+      "head": "supported",
+      "face": "unavailable",
+      "upper": "supported",
+      "arm_l": "supported",
+      "arm_r": "supported",
+      "hand_l": "unavailable",
+      "hand_r": "unavailable",
+      "lower": "supported",
+      "leg_l": "supported",
+      "leg_r": "supported",
+      "foot_l": "unavailable",
+      "foot_r": "unavailable"
+    },
+    "garments_max": 4,
+    "rigidBodySkin": "supported",
+    "reasons": {
+      "outputModes.baked-whole-avatar": "XPBD cloth module steps dynamic meshes in Stage 4 or exports rigged initial drapes, not merged static GLBs.",
+      "outputModes.custom-representation": "Simulates triangle cloth meshes rather than custom splat primitives.",
+      "regions.face": "Face equipment is handled by rigid item placement.",
+      "regions.hand_l": "Articulated finger cloth simulation exceeds mobile frame budget.",
+      "regions.hand_r": "Articulated finger cloth simulation exceeds mobile frame budget.",
+      "regions.foot_l": "Footwear is rigid or bone-skinned rather than XPBD cloth.",
+      "regions.foot_r": "Footwear is rigid or bone-skinned rather than XPBD cloth."
+    }
+  },
+  "request": {
+    "outerMesh": {
+      "outerMeshId": "procedural-runner-01-outer-0",
+      "avatarId": "procedural-runner-01",
+      "bodyKind": "procedural-body",
+      "roleSet": "vrm-humanoid/1",
+      "bodyHiding": {
+        "hidingMode": "triangle-mask",
+        "hideableRegions": ["upper", "arm_l", "arm_r", "lower", "leg_l", "leg_r"],
+        "minClearance_m": 0.003
+      },
+      "colliderProxyIds": [
+        "proc-torso-capsule",
+        "proc-arm-l-capsule",
+        "proc-arm-r-capsule",
+        "proc-leg-l-capsule",
+        "proc-leg-r-capsule"
+      ],
+      "fileRef": {
+        "uri": "https://pod.example.org/avatars/procedural-runner-01.outer-mesh.json",
+        "digestSRI": "sha384-EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
+        "mediaType": "application/vnd.openspatial.avatar-outer-mesh+json"
+      }
+    },
+    "bodyRecord": {
+      "schema": "osl-fitting-body/1",
+      "id": "procedural-runner-01",
+      "height_m": 1.81,
+      "fileRef": {
+        "uri": "https://pod.example.org/avatars/procedural-runner-01.body.json",
+        "digestSRI": "sha384-DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+        "mediaType": "application/json"
+      }
+    },
+    "garments": [
+      {
+        "garment": {
+          "schema": "garment/1",
+          "id": "coat-long",
+          "made_on": {
+            "body": "mira",
+            "height_m": 1.8,
+            "rest_pose_kind": "T",
+            "structure": "actionforge"
+          },
+          "covers": ["upper", "arm_l", "arm_r", "lower", "leg_l", "leg_r"],
+          "hides": ["upper", "arm_l", "arm_r", "lower"],
+          "wear_order": 30,
+          "stretch_limit": 1.25,
+          "fabric": {
+            "kind": "woven",
+            "thickness_m": 0.003,
+            "massPerArea_kgpm2": 0.32,
+            "bendStiffness": 0.45,
+            "stretchStiffness": 0.92
+          },
+          "supportedOutputModes": ["realtime-solver", "baked-rigged-garments"]
+        },
+        "assetRef": {
+          "uri": "https://pod.example.org/garments/coat-long.glb",
+          "digestSRI": "sha384-PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP",
+          "mediaType": "model/gltf-binary"
+        }
+      }
+    ],
+    "outfit": {
+      "schema": "outfit/1",
+      "body": "procedural-runner-01",
+      "garments": [
+        { "id": "coat-long", "wear_order": 30 }
+      ]
+    },
+    "poseEnvelope": {
+      "restPose": "T",
+      "clips": [
+        { "clipId": "walk_loop", "fps": 30, "frames": 41 },
+        { "clipId": "crouch_idle_loop", "fps": 30, "frames": 89 },
+        { "clipId": "sitting_idle_loop", "fps": 30, "frames": 51 }
+      ]
+    },
+    "settings": {
+      "outputMode": "realtime-solver",
+      "seed": 314159,
+      "skinThroughLimit_m": 0.003,
+      "garmentOverlapLimit_m": 0.003,
+      "frameBudget_ms": 2.0
+    }
+  },
+  "output": {
+    "status": "ok",
+    "outputMode": "realtime-solver",
+    "stageHook": {
+      "contract": "animation-solver-pipeline/1",
+      "stage": "secondary-deformation",
+      "stageIndex": 4
+    },
+    "garmentStates": [
+      {
+        "garmentId": "coat-long",
+        "wear_order": 30,
+        "initialFittedMesh": {
+          "uri": "https://pod.example.org/dressed/runner-rt-coat-long.glb",
+          "digestSRI": "sha384-0000000000000000000000000000000000000000000000000000000000000000",
+          "mediaType": "model/gltf-binary"
+        },
+        "solverBackend": "xpbd-webgpu",
+        "solverParamsRef": {
+          "uri": "https://pod.example.org/dressed/runner-rt-coat-long.xpbd.json",
+          "digestSRI": "sha384-1111111111111111111111111111111111111111111111111111111111111111",
+          "mediaType": "application/json"
+        },
+        "pinnedVerticesCount": 412,
+        "simulatedVerticesCount": 5708
+      }
+    ],
+    "collisionBinding": {
+      "colliderSource": "avatar-outer-mesh/0#colliderProxies",
+      "proxyIds": [
+        "proc-torso-capsule",
+        "proc-arm-l-capsule",
+        "proc-arm-r-capsule",
+        "proc-leg-l-capsule",
+        "proc-leg-r-capsule"
+      ],
+      "selfCollision": true,
+      "interGarmentCollision": true,
+      "substepCount": 4
+    },
+    "bodyOcclusion": {
+      "occlusionKind": "region-index-sublist",
+      "hiddenRegions": ["upper", "arm_l", "arm_r", "lower"],
+      "indexBufferAsset": {
+        "uri": "https://pod.example.org/dressed/runner-visible-indices.bin",
+        "digestSRI": "sha384-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+        "mediaType": "application/octet-stream"
+      },
+      "hiddenCountByRegion": {
+        "upper": 6,
+        "arm_l": 1,
+        "arm_r": 1,
+        "lower": 8
+      }
+    },
+    "frameBudget_ms": 2.0
+  },
+  "report": {
+    "schema": "clothing-fit-report/0",
+    "solverContract": "clothing-solver/0",
+    "solverId": "ref-xpbd-cloth/0",
+    "outputMode": "realtime-solver",
+    "passed": true,
+    "refusalReasons": [],
+    "determinism": {
+      "seed": 314159,
+      "run1Sha256": "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+      "run2Sha256": "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+      "identical": true
+    },
+    "skin_through": {
+      "tolerance_m": 0.003,
+      "coveredRegionsChecked": ["upper", "arm_l", "arm_r", "lower", "leg_l", "leg_r"],
+      "overToleranceVertexFrames": 0,
+      "worstDepth_m": 0.0012,
+      "worstClip": "sitting_idle_loop",
+      "worstFrame": 28,
+      "outsideCoveredRegions": {}
+    },
+    "garment_into_garment": {
+      "tolerance_m": 0.003,
+      "pairCount": 0,
+      "overToleranceVertexFrames": 0,
+      "worstDepth_m": 0.0
+    },
+    "stretch": {
+      "growthThreshold_m": 0.003,
+      "squeezeFloor": 1.0,
+      "restFit": {
+        "limit": 1.25,
+        "worstRatio": 1.09,
+        "p95Ratio": 1.03,
+        "edgesOverLimitAndThreshold": 0,
+        "byRegion": {
+          "upper": { "worstRatio": 1.08, "p95Ratio": 1.02 },
+          "arm_l": { "worstRatio": 1.07, "p95Ratio": 1.02 },
+          "arm_r": { "worstRatio": 1.07, "p95Ratio": 1.02 },
+          "lower": { "worstRatio": 1.09, "p95Ratio": 1.03 },
+          "leg_l": { "worstRatio": 1.05, "p95Ratio": 1.01 },
+          "leg_r": { "worstRatio": 1.05, "p95Ratio": 1.01 }
+        }
+      },
+      "inMotion": {
+        "limit": 1.5,
+        "worstRatio": 1.18,
+        "p95Ratio": 1.05,
+        "edgesOverLimitAndThreshold": 0,
+        "byClip": {
+          "walk_loop": { "worstRatio": 1.12, "p95Ratio": 1.03, "edgesOverLimitAndThreshold": 0 },
+          "crouch_idle_loop": { "worstRatio": 1.17, "p95Ratio": 1.05, "edgesOverLimitAndThreshold": 0 },
+          "sitting_idle_loop": { "worstRatio": 1.18, "p95Ratio": 1.05, "edgesOverLimitAndThreshold": 0 }
+        }
+      },
+      "worstCaseBound": {
+        "multiplierLimit": 2.0,
+        "worstMultiplier": 0.89,
+        "passedAllClips": true,
+        "byClip": {
+          "walk_loop": { "dressedWorstRatio": 1.18, "madeOnWorstRatio": 1.48, "multiplier": 0.8 },
+          "crouch_idle_loop": { "dressedWorstRatio": 1.24, "madeOnWorstRatio": 1.62, "multiplier": 0.77 },
+          "sitting_idle_loop": { "dressedWorstRatio": 1.26, "madeOnWorstRatio": 1.42, "multiplier": 0.89 }
+        }
+      }
+    },
+    "points_inside_body": {
+      "threshold_m": 0.003,
+      "countOverThreshold": 0,
+      "worstDepth_m": 0.0005
+    },
+    "mesh_integrity": {
+      "vertexCountBefore": 6120,
+      "vertexCountAfter": 6120,
+      "reversedNormalsCount": 0
+    },
+    "runtime_budget": {
+      "frame_budget_ms": 2.0,
+      "measured_median_ms": 0.92,
+      "measured_p95_ms": 1.54,
+      "substeps": 4
+    }
+  }
+}

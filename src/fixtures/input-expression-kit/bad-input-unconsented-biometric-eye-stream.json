@@ -1,0 +1,47 @@
+{
+  "schema": "input-intent/1",
+  "frameIndex": 205,
+  "timestamp_s": 3.4,
+  "dt_s": 0.01666667,
+  "moverRef": {
+    "layer": "visitors",
+    "id": "visitor-glasses-1"
+  },
+  "deviceProfile": {
+    "deviceClass": "openxr-headset",
+    "viewLadderRung": "ar-at-place",
+    "rungIndex": 1,
+    "dof": 6,
+    "modalities": [
+      "xr-transient-gaze-pinch"
+    ]
+  },
+  "focusArbitration": {
+    "activeTarget": "world",
+    "captureStack": [
+      "world"
+    ],
+    "textInputCaptured": false,
+    "pointerCapturedBy": "world",
+    "worldLocomotionAllowed": true
+  },
+  "privacyEnvelope": {
+    "quietDiscoveryStage": "card",
+    "quietDiscoveryCompliant": true,
+    "hoverOrGazeLeaked": false,
+    "viewerPoseExposedToExtensions": false,
+    "networkSideEffect": "none",
+    "externalOriginContacted": false,
+    "engageConsentGranted": false,
+    "biometricStreams": [
+      {
+        "signalClass": "eye-gaze",
+        "consentGranted": false,
+        "sensorToken": "unconsented-raw-eye-tracker",
+        "scope": "session-consented-world"
+      }
+    ]
+  },
+  "controllerIntents": [],
+  "interactionEvents": []
+}

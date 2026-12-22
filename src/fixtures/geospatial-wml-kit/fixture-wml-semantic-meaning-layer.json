@@ -1,0 +1,241 @@
+{
+  "schema": "world-model-layer/1",
+  "recordId": "fixture-wml-semantic-meaning-layer",
+  "roadmapNode": "wml",
+  "sceneLayersSchemaRef": "scene-layers/1",
+  "layerHeader": {
+    "name": "airport-semantics",
+    "kind": "meaning",
+    "role": "overlay",
+    "order": 300,
+    "visible": true,
+    "placement": {
+      "translation": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0]
+    },
+    "owner": {
+      "writerKind": "scene-manager",
+      "writerId": "engine:scene-host"
+    },
+    "environment": null,
+    "navigation": null,
+    "entities": [],
+    "exportable": true
+  },
+  "immutabilityPolicy": {
+    "readOnlyTargetLayers": true,
+    "targetLayerMutations": [],
+    "importerMetadataPreserved": true,
+    "droppedMetadataKeys": [],
+    "orphanHandlingMode": "retain-inactive-orphan"
+  },
+  "knownTargetLayers": [
+    {
+      "layerName": "world",
+      "present": true,
+      "entityIds": ["DEF:TerminalFloor", "DEF:GateB12Door"]
+    },
+    {
+      "layerName": "props-gltf",
+      "present": true,
+      "entityIds": ["nodes/kiosk-01"]
+    },
+    {
+      "layerName": "temporary-booth",
+      "present": false,
+      "entityIds": []
+    }
+  ],
+  "entries": [
+    {
+      "entryId": "wml:terminal-floor",
+      "target": {
+        "layer": "world",
+        "id": "DEF:TerminalFloor"
+      },
+      "state": "active",
+      "meaning": {
+        "classification": [
+          {
+            "vocabulary": "https://schema.openspatials.org/indoor/v1",
+            "term": "concourse_floor",
+            "label": "Terminal Concourse Floor"
+          }
+        ],
+        "is": [
+          {
+            "vocabulary": "https://schema.openspatials.org/indoor/v1",
+            "term": "concourse_floor"
+          }
+        ],
+        "affordances": [
+          {
+            "action": "walk",
+            "actorKinds": ["visitor", "npc", "service-robot"],
+            "preconditions": ["surface-unobstructed"]
+          }
+        ],
+        "walkable": true,
+        "physical": {
+          "friction": 0.72,
+          "restitution": 0.05
+        },
+        "standsFor": {
+          "uri": "https://airport.openspatials.example/places/terminal-a/floor-1",
+          "geopose": {
+            "position": {
+              "lat": 47.7,
+              "lon": -122.3,
+              "h": 11.5
+            },
+            "angles": {
+              "yaw": 0.0,
+              "pitch": 0.0,
+              "roll": 0.0
+            }
+          },
+          "externalRefSchema": "earth-crs-origin/1"
+        },
+        "provenance": {
+          "capturedBy": "engine:x3d-importer",
+          "capturedAt": "2026-11-26T20:00:00Z",
+          "method": "importer-metadata",
+          "accuracyMetres": 0.01,
+          "sourceFormat": "x3d-json",
+          "sourcePath": "$.X3D.Scene.-children[2].Transform.-metadata",
+          "preservedImporterMetadata": {
+            "x3d:MetadataSet": "IndoorGMLZone",
+            "zoneId": "SEA-CONCOURSE-A",
+            "surfaceMaterial": "terrazzo"
+          }
+        },
+        "confidence": 1.0
+      },
+      "extras": {
+        "navmeshPriority": 1
+      }
+    },
+    {
+      "entryId": "wml:kiosk-01",
+      "target": {
+        "layer": "props-gltf",
+        "id": "nodes/kiosk-01"
+      },
+      "state": "active",
+      "meaning": {
+        "classification": [
+          {
+            "vocabulary": "https://schema.openspatials.org/venue/v1",
+            "term": "check_in_kiosk",
+            "label": "Self-Service Check-In Kiosk"
+          }
+        ],
+        "is": [
+          {
+            "vocabulary": "https://schema.openspatials.org/venue/v1",
+            "term": "check_in_kiosk"
+          }
+        ],
+        "affordances": [
+          {
+            "action": "inspect-manifest",
+            "actorKinds": ["visitor"],
+            "preconditions": ["within-2m"]
+          },
+          {
+            "action": "engage-service",
+            "actorKinds": ["visitor"],
+            "preconditions": ["visitor-selected-glance"]
+          }
+        ],
+        "walkable": false,
+        "physical": {
+          "massKg": 84.5,
+          "friction": 0.5
+        },
+        "standsFor": {
+          "uri": "did:web:venue.openspatials.example:terminals:a?service=spatial-asset&relativeRef=/models/gate-b12-kiosk.glb",
+          "geopose": null,
+          "externalRefSchema": "uri-resolver/1"
+        },
+        "provenance": {
+          "capturedBy": "engine:gltf-importer",
+          "capturedAt": "2026-11-26T20:02:00Z",
+          "method": "importer-metadata",
+          "accuracyMetres": 0.02,
+          "sourceFormat": "gltf",
+          "sourcePath": "$.nodes[0].extras",
+          "preservedImporterMetadata": {
+            "KHR_xmp_json_ld": {
+              "dc:title": "Gate B12 Kiosk",
+              "dc:creator": "Airport Twin Authority"
+            },
+            "assetTag": "KIOSK-B12-01"
+          }
+        },
+        "confidence": 0.98
+      },
+      "extras": {}
+    },
+    {
+      "entryId": "wml:removed-popup-booth",
+      "target": {
+        "layer": "temporary-booth",
+        "id": "nodes/popup-table"
+      },
+      "state": "orphaned",
+      "meaning": {
+        "classification": [
+          {
+            "vocabulary": "https://schema.openspatials.org/venue/v1",
+            "term": "temporary_retail_booth",
+            "label": "Seasonal Pop-Up Booth"
+          }
+        ],
+        "is": [
+          {
+            "vocabulary": "https://schema.openspatials.org/venue/v1",
+            "term": "temporary_retail_booth"
+          }
+        ],
+        "affordances": [
+          {
+            "action": "browse",
+            "actorKinds": ["visitor"]
+          }
+        ],
+        "walkable": false,
+        "provenance": {
+          "capturedBy": "scanner:lidar-twin-v2",
+          "capturedAt": "2026-11-25T14:30:00Z",
+          "method": "lidar-scan",
+          "accuracyMetres": 0.05,
+          "sourceFormat": "meaning-json",
+          "sourcePath": "$.entries[2]",
+          "preservedImporterMetadata": {
+            "scanSessionId": "scan-20261125-a"
+          }
+        },
+        "confidence": 0.87
+      },
+      "extras": {}
+    }
+  ],
+  "orphanedTargets": [
+    {
+      "entryId": "wml:removed-popup-booth",
+      "target": {
+        "layer": "temporary-booth",
+        "id": "nodes/popup-table"
+      },
+      "reason": "target-layer-removed",
+      "retainedInactive": true
+    }
+  ],
+  "decision": {
+    "status": "valid",
+    "refusalCode": null,
+    "reason": null
+  }
+}

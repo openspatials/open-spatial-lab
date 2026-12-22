@@ -1,0 +1,192 @@
+{
+  "spatialID": "declare-dw12-suite-world",
+  "title": "DW-12 Five Signed Rubber-Canvas Widgets",
+  "_note": "DW-12 test world: five signed Declare widgets sharing the host-pinned Declare v0.7.1 runtime (< 50 KB each) on the approved rubber-canvas theme. TEST KEY ONLY.",
+  "root": 0,
+  "nodes": [
+    {
+      "id": 0,
+      "label": "declare-dw12-suite-world",
+      "children": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 1,
+      "label": "room-poll-rc",
+      "parent": 0,
+      "children": [],
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.4,
+        0,
+        -2.4,
+        1
+      ],
+      "webofworlds_extension": {
+        "universal_extension_manifests": [
+          {
+            "url": "carriers/room-poll-rc.json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "label": "menu-board",
+      "parent": 0,
+      "children": [],
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -1.2,
+        0,
+        -2.5,
+        1
+      ],
+      "webofworlds_extension": {
+        "universal_extension_manifests": [
+          {
+            "url": "carriers/menu-board.json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "label": "schedule-card",
+      "parent": 0,
+      "children": [],
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        -2.6,
+        1
+      ],
+      "webofworlds_extension": {
+        "universal_extension_manifests": [
+          {
+            "url": "carriers/schedule-card.json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "label": "harbor-ticket",
+      "parent": 0,
+      "children": [],
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1.2,
+        0,
+        -2.5,
+        1
+      ],
+      "webofworlds_extension": {
+        "universal_extension_manifests": [
+          {
+            "url": "carriers/harbor-ticket.json"
+          }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "label": "direction-sign",
+      "parent": 0,
+      "children": [],
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.4,
+        0,
+        -2.4,
+        1
+      ],
+      "webofworlds_extension": {
+        "universal_extension_manifests": [
+          {
+            "url": "carriers/direction-sign.json"
+          }
+        ]
+      }
+    }
+  ]
+}

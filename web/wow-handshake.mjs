@@ -33,6 +33,12 @@
  */
 
 import { attachSignatureProfileA, generateKeyPair, publicKeyToDidKey, canonicalize, bytesToBase64Url } from "./signing/index.mjs";
+import { buildAndSignSessionV07 } from "./manifest/um-manifest-emitter.mjs";
+import { makeAvatarRecordFacet, makeUserPreferencesFacet } from "./manifest/interfaces.mjs";
+import { mintFreshHandle, toUtcWholeSeconds } from "#um-lab-evaluator";
+
+export const UM_V07_HANDSHAKE_TYPE = "um:Manifest";
+export const UM_V07_TARGET_TYPE = "um:TargetPresentation";
 
 export const CLAIM_NAMES = Object.freeze(["avatar", "display_name", "preferences", "age", "body", "items"]);
 export const OUTCOME = Object.freeze({ PROCEED: "proceed", PART: "proceed-in-part", DENY: "deny" });
@@ -234,3 +240,144 @@ export const LAB_WALLET = Object.freeze({
     age: 99,
   }),
 });
+
+/**
+ * Standard UM v0.7 handshake presentation (paired v2 um:TargetPresentation or
+ * EXT-OPT §O4.6 ephemeral first-contact um:Manifest + did-auth presentationProof + actorState).
+ */
+export async function presentationUmV07({
+  values = {},
+  audience,
+  pilot,
+  regime,
+  relationshipPin,
+  worldId = "world-local",
+  created,
+  keyPair,
+  pqKeyPair,
+  sizeProfileBytes,
+} = {}) {
+  if (!PILOTS.includes(pilot)) {
+    throw new TypeError(`a join carries an actorState.executor.type (human, agent or hybrid), not ${JSON.stringify(pilot)}`);
+  }
+  const effectiveRegime = regime || (relationshipPin ? "pairwise-v2-target" : "ephemeral-first-contact");
+  const worldOrigin = (() => {
+    try {
+      return new URL(baseOf(audience)).origin;
+    } catch {
+      return "https://local.world.example";
+    }
+  })();
+
+  const facets = [];
+  const requestedItems = [];
+  if (values.avatar && typeof values.avatar === "object") {
+    facets.push(
+      makeAvatarRecordFacet({
+        facetId: mintFreshHandle(),
+        entityId: mintFreshHandle(),
+        avatarId: values.avatar.avatarId || values.avatar.label || "visitor-avatar",
+        displayName: values.display_name || values.avatar.label || "Visitor",
+        modelFiles: values.avatar.uri
+          ? [
+              {
+                use: "model",
+                uri: values.avatar.uri,
+                digestSRI: values.avatar.digestSRI || "sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                mediaType: "model/gltf-binary",
+              },
+            ]
+          : [],
+      })
+    );
+    requestedItems.push("avatar.dressed");
+  }
+  if ((values.preferences && typeof values.preferences === "object") || typeof values.display_name === "string") {
+    const prefs = values.preferences && typeof values.preferences === "object" ? values.preferences : {};
+    facets.push(
+      makeUserPreferencesFacet({
+        facetId: mintFreshHandle(),
+        entityId: mintFreshHandle(),
+        displayName: typeof values.display_name === "string" ? values.display_name : "Visitor",
+        preferredHeight_m: prefs.preferred_height_m ?? 1.68,
+        shareBodyDetails: prefs.shareBodyDetails || "none",
+        language: prefs.language,
+      })
+    );
+    requestedItems.push("preferences.portable");
+  }
+
+  const built = await buildAndSignSessionV07(
+    {
+      encounterRegime: effectiveRegime,
+      worldId,
+      worldOrigin,
+      relationshipPin,
+      facets,
+      requestedItems,
+      consentPurpose: effectiveRegime === "pairwise-v2-target" ? "world-session-avatar-presentation" : "world-crossing-arrival",
+      consentScope: ["read", "display"],
+      pilot,
+      issuedAt: toUtcWholeSeconds(created || new Date()),
+      ...(sizeProfileBytes ? { sizeProfileBytes } : {}),
+    },
+    {
+      ...(keyPair ? { keyPair } : {}),
+      ...(pqKeyPair ? { pqKeyPair } : {}),
+      ...(sizeProfileBytes ? { sizeProfileBytes } : {}),
+    }
+  );
+
+  return {
+    um_session_v07: built.session,
+    manifest: built.manifest,
+    actorState: built.manifest.actorState,
+    evalTrace: built.evalTrace,
+    receipt: built.receipt,
+  };
+}
+
+/** Enter a world using a standard UM v0.7 um-lab-session/1 presentation over POST {base}wow/user. */
+export async function enterWorldUmV07(
+  base,
+  { wallet, withhold = [], fetch: f = globalThis.fetch, token, relationshipPin, sizeProfileBytes } = {}
+) {
+  base = baseOf(base);
+  f = authorizedFetch(f, token);
+  const world = await readWorld(base, { fetch: f });
+  const counterpart = checkCounterpart(world, base);
+  const asked = askedOf(world);
+  if (!counterpart.ok) {
+    return { base, world, asked, plan: null, sent: [], pointer: null, status: null, answer: null, refused: counterpart.reason };
+  }
+  const pilot = wallet && wallet.pilot;
+  if (!PILOTS.includes(pilot)) {
+    return { base, world, asked, plan: null, sent: [], pilot: null, pointer: null, status: null, answer: null, refused: "the visitor states no pilot (human, agent or hybrid)" };
+  }
+  const plan = planDisclosure(asked, wallet, { withhold });
+  const values = Object.fromEntries(plan.send.map((claimName) => [claimName, wallet.claims[claimName]]));
+  const body = await presentationUmV07({ values, audience: base, pilot, relationshipPin, sizeProfileBytes });
+  const joinUrl = new URL("wow/user", base).href;
+  const reqHeaders = { Accept: "application/wow+json, application/json", "Content-Type": "application/json" };
+  const response = await f(joinUrl, {
+    method: "POST",
+    headers: reqHeaders,
+    body: JSON.stringify(body),
+    referrerPolicy: "no-referrer",
+  });
+  let answer = null;
+  try { answer = await response.json(); } catch { answer = null; }
+  return {
+    base,
+    world,
+    asked,
+    plan,
+    sent: plan.send.slice(),
+    pilot,
+    pointer: body.manifest.subject,
+    sessionId: body.um_session_v07.sessionId,
+    status: response.status,
+    answer,
+    refused: null,
+  };
+}

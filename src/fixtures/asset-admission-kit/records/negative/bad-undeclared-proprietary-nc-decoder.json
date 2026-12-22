@@ -1,0 +1,102 @@
+{
+  "schema": "asset-admission/1",
+  "recordId": "bad-libktx-ericsson-restricted-and-remote-cdn",
+  "milestone": "gltfcomp",
+  "environment": "production",
+  "deviceTier": "desktop",
+  "tierLimits": {
+    "maxCompressedBytes": 67108864,
+    "maxDecompressedBytes": 268435456,
+    "maxExpansionRatio": 32.0,
+    "maxTriangles": 2000000,
+    "maxVertices": 4000000,
+    "maxTextureDimension_px": 4096,
+    "maxEstimatedVramBytes": 536870912,
+    "decodeTimeout_ms": 5000,
+    "maxMainThreadSubmit_ms": 1.0
+  },
+  "quietDiscoveryContext": {
+    "stage": "engage",
+    "visitorEngaged": true,
+    "worldOrigin": "https://worlds.openspatiallab.org",
+    "admittedPlaceOrigins": [
+      "https://worlds.openspatiallab.org"
+    ],
+    "extensionEntityDeferredUntilSelect": true
+  },
+  "admissionRequest": {
+    "sourceUri": "https://worlds.openspatiallab.org/worlds/ktx2-sample.glb",
+    "scheme": "https:",
+    "localTestOverride": false,
+    "resolvedIp": "93.184.215.14",
+    "redirectCount": 0,
+    "redirectChain": [
+      "https://worlds.openspatiallab.org/worlds/ktx2-sample.glb"
+    ],
+    "originRole": "place",
+    "cacheMode": "network-admitted",
+    "casStoreKey": "sha256-DracoKtx2HeroWorld01AbCdEfGhIjKlMnOpQrStUvW.glb",
+    "expectedDigestSRI": "sha256-DracoKtx2HeroWorld01AbCdEfGhIjKlMnOpQrStUvW=",
+    "observedDigestSRI": "sha256-DracoKtx2HeroWorld01AbCdEfGhIjKlMnOpQrStUvW=",
+    "mediaType": "model/gltf-binary",
+    "importerMode": "strict"
+  },
+  "payloadMetrics": {
+    "compressedBytes": 1048576,
+    "declaredDecompressedBytes": 4194304,
+    "expansionRatio": 4.0,
+    "totalTriangles": 12000,
+    "totalVertices": 8000,
+    "maxTextureWidth_px": 1024,
+    "maxTextureHeight_px": 1024,
+    "estimatedVramBytes": 4194304,
+    "includeDepth": 0
+  },
+  "gltfCompression": {
+    "extensionsUsed": [
+      "KHR_texture_basisu"
+    ],
+    "extensionsRequired": [
+      "KHR_texture_basisu"
+    ],
+    "decoders": [
+      {
+        "extension": "KHR_texture_basisu",
+        "upstreamProject": "KhronosGroup/KTX-Software",
+        "spdxLicense": "LicenseRef-Ericsson-ETC-Restricted-CC-BY-NC-4.0",
+        "localBundlePath": "https://cdn.thirdparty.example/ktx/libktx.wasm",
+        "binaryDigestSRI": "sha256-LibKtxNonOpenSource1AbCdEfGhIjKlMnOpQrStUvW=",
+        "executionContext": "main-thread-blocking",
+        "lazyLoaded": false,
+        "verifyReleaseAccounted": false,
+        "thirdPartyNoticesAccounted": false,
+        "decodeDuration_ms": 95.0,
+        "mainThreadSubmit_ms": 95.0
+      }
+    ],
+    "transcoding": {
+      "active": true,
+      "rendererTarget": "three-webgl2",
+      "supportedGpuFormats": ["etc2-rgba8-srgb", "rgba8-unorm"],
+      "selectedFormat": "etc2-rgba8-srgb"
+    }
+  },
+  "sceneBridge": {
+    "targetSceneSchemaRef": "scene/0",
+    "targetLayerSchemaRef": "scene-layer/0",
+    "optionalAvatarSchemaRef": null,
+    "loadReport": {
+      "translated": {},
+      "kept": [],
+      "skipped": [],
+      "refused": [],
+      "claimed": [],
+      "diagnostics": []
+    }
+  },
+  "decision": {
+    "status": "admitted",
+    "refusalCode": null,
+    "reason": null
+  }
+}

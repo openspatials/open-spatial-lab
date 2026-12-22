@@ -1,0 +1,152 @@
+{
+  "schema": "scene/0",
+  "layersContract": "scene-layers/1",
+  "description": "PLANTED INVALID: post-load host.addIncluded uses inverted ['geometries', 'materials', 'textures', 'images'] asset order, adding textured material before texture and texture before image (must be rejected with bad-add-included-asset-order).",
+  "revision": 2,
+  "layers": [
+    {
+      "name": "world",
+      "kind": "content",
+      "role": "world",
+      "order": 0,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "http://127.0.0.1:41300/world.json",
+        "format": "wow"
+      },
+      "entities": [
+        {
+          "id": "carrier:stand",
+          "name": "Stand",
+          "parent": null,
+          "transform": {
+            "translation": [0, 0, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {},
+          "source": null,
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {},
+        "geometries": {}
+      }
+    },
+    {
+      "name": "extensions",
+      "kind": "content",
+      "role": "extension",
+      "order": 300,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "extension-mount",
+        "writerId": "ext:wow-extension-mount"
+      },
+      "source": {
+        "uri": null,
+        "format": "application"
+      },
+      "entities": [],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {},
+        "geometries": {}
+      }
+    }
+  ],
+  "lifecycleOps": [
+    {
+      "op": "host.addIncluded",
+      "actor": {
+        "writerKind": "extension-mount",
+        "writerId": "ext:wow-extension-mount",
+        "ownedLayer": "extensions"
+      },
+      "layerName": "extensions",
+      "hostEntity": {
+        "id": "ue-node:stand#0:mug",
+        "name": "MugNode",
+        "parent": null,
+        "attach": {
+          "layer": "world",
+          "id": "carrier:stand"
+        },
+        "transform": {
+          "translation": [0, 1, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        },
+        "components": {
+          "include": {
+            "uri": "models/TexturedMug.glb",
+            "mediaType": "model/gltf-binary"
+          }
+        },
+        "source": null,
+        "extras": {}
+      },
+      "admitOrigin": "http://127.0.0.1:41300",
+      "resolvedUri": "http://127.0.0.1:41300/models/TexturedMug.glb",
+      "assetOrder": ["geometries", "materials", "textures", "images"],
+      "graftedAssets": {
+        "images": {
+          "mug#img0": {
+            "dynamic": false,
+            "width": 128,
+            "height": 128,
+            "mimeType": "image/png",
+            "byteLength": 4096
+          }
+        },
+        "textures": {
+          "mug#tex0": {
+            "image": "mug#img0"
+          }
+        },
+        "materials": {
+          "mug#mat0": {
+            "model": "pbr",
+            "colorSpace": "linear",
+            "baseColorFactor": [1, 1, 1, 1],
+            "baseColorTexture": {
+              "texture": "mug#tex0",
+              "texCoord": 0
+            },
+            "metallicFactor": 0.1,
+            "roughnessFactor": 0.6,
+            "emissiveFactor": [0, 0, 0],
+            "doubleSided": false,
+            "alphaMode": "OPAQUE"
+          }
+        },
+        "geometries": {
+          "mug#geom0": {
+            "type": "box",
+            "size": [0.1, 0.12, 0.1]
+          }
+        }
+      },
+      "graftedEntities": [],
+      "syncOutcome": "in-place"
+    }
+  ]
+}

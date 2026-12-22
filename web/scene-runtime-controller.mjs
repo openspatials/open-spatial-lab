@@ -125,9 +125,10 @@ export function createSceneRuntimeController({
   function publishScene(next) {
     currentScene = next || null;
     const renderAdapter = currentScene?._impl?.renderAdapter;
-    if (renderAdapter?.renderer?.domElement) {
-      mount().appendChild(renderAdapter.renderer.domElement);
-      renderAdapter.attach(mount());
+    const domElement = renderAdapter?.renderer?.domElement || renderAdapter?.canvas || null;
+    if (domElement) {
+      if (domElement.parentNode !== mount()) mount().appendChild(domElement);
+      if (typeof renderAdapter.attach === "function") renderAdapter.attach(mount());
     }
     if (currentScene) sceneIdentity += 1;
     if (typeof onSceneChanged === "function") onSceneChanged(currentScene);
@@ -168,23 +169,50 @@ export function createSceneRuntimeController({
         fetchDocument: fetchX3dDocument, loadAmmo: loadX3dAmmo, createPhysics: createX3dPhysics,
         readViewer: readX3dViewer, readPermission: readX3dPermission, dispatchIntent: onX3dIntent,
         lighting: readX3dLighting(), worlds: x3dWorlds,
+        resolvePortalDestination: resolveX3dPortalDestination,
         isCurrent: () => !disposed && (currentScene === previous || currentScene === next),
       }),
       construct: (prepared, assertCurrent) => {
         assertCurrent();
-        const { realization, camera } = prepared.state, renderAdapter = prepared.adapter;
-        next = { _impl: { scene: realization.scene, camera, renderer: renderAdapter.renderer, renderAdapter },
-          world: null, rendererKind: "webgl", document: prepared.state.document,
+        const { realization } = prepared.state, renderAdapter = prepared.adapter;
+        let camera = prepared.state.camera;
+        let syncProxyCamera = null;
+        let evaluatorScene = null;
+        if (!camera && typeof renderAdapter.setCameraRig === "function") {
+          const initial = renderAdapter.getCameraTransform?.() || {};
+          const host = mount();
+          const aspect = (host?.clientWidth || 1100) / Math.max(1, host?.clientHeight || 660);
+          camera = new THREE.PerspectiveCamera(initial.fovDeg ?? 50, aspect, initial.near ?? 0.1, initial.far ?? 1000);
+          if (Array.isArray(initial.position)) camera.position.fromArray(initial.position);
+          if (Array.isArray(initial.quaternion)) camera.quaternion.fromArray(initial.quaternion);
+          camera.updateProjectionMatrix();
+          camera.updateMatrixWorld(true);
+          evaluatorScene = new THREE.Scene();
+          syncProxyCamera = () => {
+            camera.updateMatrixWorld(true);
+            renderAdapter.setCameraRig({
+              position: camera.position.toArray(),
+              quaternion: camera.quaternion.toArray(),
+              fovDeg: camera.fov,
+              near: camera.near,
+              far: camera.far,
+            });
+          };
+        }
+        next = { _impl: { scene: realization.scene, ...(evaluatorScene ? { evaluatorScene } : {}), camera, renderer: renderAdapter.renderer || null, renderAdapter },
+          engineScene: prepared.state.scene, world: null, rendererKind: "webgl", document: prepared.state.document,
           entry: prepared.state.runtime.viewpoints[0], lighting: prepared.lighting,
           x3dPortal: prepared.portal || null, x3dPortalReason: prepared.portalReason ?? null,
+          layerController: prepared.layerController ?? null,
           setPhase() {}, setAvatar() {}, resize() {},
-          evaluateFrame: prepared.evaluateFrame, renderFrame: prepared.renderFrame,
+          evaluateFrame: (delta) => { syncProxyCamera?.(); prepared.evaluateFrame(delta); },
+          renderFrame: (timestamp) => { syncProxyCamera?.(); prepared.renderFrame(timestamp); },
           activateAnchor: prepared.activate, dispose: prepared.dispose };
         disposeCurrent("scene dispose during X3D document adoption failed");
         assertCurrent();
         publishScene(next);
         resize();
-        if (next.x3dPortal) {
+        if (next.x3dPortal && renderAdapter.renderer && realization.scene) {
           // The authored disc is one standard portal: the window binds to the X3D renderer, camera and scene.
           const manager = ensurePreviewManager();
           manager?.bindScene(renderAdapter.renderer, camera, realization.scene, renderAdapter);
@@ -200,7 +228,7 @@ export function createSceneRuntimeController({
     if(disposed)throw Object.assign(new Error("scene runtime disposed"),{name:"AbortError"});
     wowPresentation?.dispose();
     const presentation=createWowScenePresentation({THREE,resolved,loadError,mount:mount(),document:documentTarget,view:windowTarget,motionPreference,
-      buildWowScene,mountAirportTerminalContent,mountWowSceneAssets,loadGltf,cloneScene,cache:destinationAssetCache,
+      mountAirportTerminalContent,mountWowSceneAssets,loadGltf,cloneScene,cache:destinationAssetCache,
       sceneDescription:graph=>applicationState.sceneDescription({graph}),composeRenderer,mountRenderer:mountAlternateRenderer,
       publishTerminal:publishTerminalReadyWorld,hideStageDebugVisuals,visitorPosition:()=>isPlayer && runtime()?.state?.avatar?.transform?.position,logLine});
     wowPresentation=presentation;
@@ -251,6 +279,17 @@ export function createSceneRuntimeController({
       impl.camera.aspect = width / height;
       impl.camera.updateProjectionMatrix();
       if (impl.composer && typeof impl.composer.setSize === "function") impl.composer.setSize(width, height);
+    } else if (impl.renderAdapter && typeof impl.renderAdapter.resize === "function") {
+      impl.renderAdapter.resize({ width, height, pixelRatio });
+      const canvas = impl.renderAdapter.canvas || impl.canvas;
+      if (canvas && canvas.style) {
+        canvas.style.width = "100%";
+        canvas.style.height = "100%";
+      }
+      if (impl.camera && typeof impl.camera.updateProjectionMatrix === "function") {
+        impl.camera.aspect = width / height;
+        impl.camera.updateProjectionMatrix();
+      }
     } else if (impl.renderer && impl.camera && typeof currentScene.resize === "function") {
       // Compatibility for legacy scene adapters without direct renderer sizing APIs.
       currentScene.resize();
@@ -265,14 +304,16 @@ export function createSceneRuntimeController({
     }
 
     viewportApplyCount += 1;
-    if (explicitViewport && previewManager) previewManager.renderActive();
+    if (explicitViewport && currentScene?.x3dPortal && typeof currentScene.x3dPortal.update === "function") {
+      currentScene.x3dPortal.update(impl.camera || null, 0);
+    } else if (explicitViewport && previewManager) previewManager.renderActive();
     return viewportDebug();
   }
 
   function viewportDebug() {
     const impl = currentScene && currentScene._impl;
     const renderer = impl && impl.renderer;
-    const canvas = renderer && renderer.domElement ? renderer.domElement : impl && impl.canvas;
+    const canvas = renderer && renderer.domElement ? renderer.domElement : (impl && (impl.renderAdapter?.canvas || impl.canvas));
     const camera = impl && impl.camera;
     const canvasBounds = canvas && typeof canvas.getBoundingClientRect === "function"
       ? canvas.getBoundingClientRect()
@@ -300,6 +341,7 @@ export function createSceneRuntimeController({
     if (!sceneToDispose || typeof sceneToDispose.dispose !== "function") return;
     const renderer = sceneToDispose._impl?.renderer;
     for (const [model, binding] of skinBindings) if (binding.adapter === sceneToDispose._impl?.renderAdapter) releaseSkinBinding(model, binding);
+    if (sceneToDispose.engineScene) releaseVisitors();
     try {
       sceneToDispose.dispose();
     } catch (error) {
@@ -357,8 +399,9 @@ export function createSceneRuntimeController({
   function sceneHost() {
     if (!sharedAvatarCompositing || !currentScene || currentScene.rendererKind !== "webgl") return null;
     const impl = currentScene._impl;
-    if (!impl || !impl.scene || !impl.camera || !impl.renderer) return null;
-    return { scene: impl.scene, camera: impl.camera, renderer: impl.renderer, externalFrame: true };
+    const hostScene = impl?.evaluatorScene || impl?.scene;
+    if (!impl || !hostScene || !impl.camera || (!impl.renderer && !impl.renderAdapter)) return null;
+    return { scene: hostScene, camera: impl.camera, renderer: impl.renderer || null, externalFrame: true };
   }
 
   function rehostAvatarLayers({ avatar = undefined } = {}) {
@@ -642,8 +685,8 @@ export function createSceneRuntimeController({
     if (typeof applyPlayerCamera === "function") applyPlayerCamera();
     if (typeof setupNavigatorRender === "function") setupNavigatorRender();
     const implementation = next && next._impl;
-    if (implementation?.renderer?.render && implementation.scene && implementation.camera) {
-      implementation.renderAdapter?.requestRender();
+    if (implementation?.renderAdapter && (implementation.renderer?.render || typeof implementation.renderAdapter.requestRender === "function") && implementation.scene && implementation.camera) {
+      implementation.renderAdapter.requestRender();
     }
     metadata.publishWorldHeader(world, capabilities.base);
     if (reason === "return_to_lobby" || reason === "client_scene_load_failed") clearClientScenePublication();
@@ -693,13 +736,40 @@ export function createSceneRuntimeController({
     if (!built || !built.scene || !built.camera) throw new Error("alternate renderer requires a built scene");
     disposeCurrent("scene dispose during alternate mount failed");
     if (!renderAdapter) throw new Error("alternate scene requires an application-prepared renderer");
-    renderAdapter.useScene(built.scene, built.camera);
-    const renderer = renderAdapter.renderer;
-    renderState.renderer_kind = "three-webgl";
+    const usesThreeScene = typeof renderAdapter.useScene === "function";
+    let syncNeutralCamera = null;
+    if (usesThreeScene) {
+      renderAdapter.useScene(built.scene, built.camera);
+    } else if (typeof renderAdapter.attachScene === "function") {
+      if (built.engineScene) {
+        renderAdapter.attachScene(built.engineScene);
+        renderAdapter.syncScene();
+      }
+      if (typeof renderAdapter.setCameraRig === "function") {
+        syncNeutralCamera = () => {
+          built.camera.updateMatrixWorld?.(true);
+          renderAdapter.setCameraRig({
+            position: built.camera.position.toArray(),
+            quaternion: built.camera.quaternion.toArray(),
+            fovDeg: built.camera.fov ?? 50,
+            near: built.camera.near ?? 0.1,
+            far: built.camera.far ?? 1000,
+          });
+        };
+        syncNeutralCamera();
+      }
+    } else {
+      throw new Error("selected render adapter supports neither useScene nor attachScene");
+    }
+    const renderer = renderAdapter.renderer || null;
+    renderState.renderer_kind = usesThreeScene
+      ? "three-webgl"
+      : (renderAdapter.getCapabilities?.().backend || renderAdapter.kind || "webgl");
     let stopped = false;
     const renderOnce = () => {
       if (stopped) return;
       try {
+        syncNeutralCamera?.();
         renderAdapter.requestRender();
         renderState.frames += 1;
       } catch (error) {
@@ -708,12 +778,13 @@ export function createSceneRuntimeController({
     };
     const next = {
       _impl: { scene: built.scene, camera: built.camera, renderer, renderAdapter },
+      ...(built.engineScene ? { engineScene: built.engineScene } : {}),
       world,
       rendererKind: "webgl",
       setPhase() {},
       setAvatar() {},
       resize() {},
-      evaluateFrame: (seconds) => { if (!stopped) built.airport_entity_runtime?.update(seconds, built.camera); },
+      evaluateFrame: (seconds) => { if (!stopped) { built.airport_entity_runtime?.update(seconds, built.camera); writeApplicationMovers(built.application_movers, seconds); } },
       renderFrame: renderOnce,
       dispose() {
         if (stopped) return;
@@ -736,12 +807,131 @@ export function createSceneRuntimeController({
 
   function releaseSkinBinding(model, binding) {
     binding.adapter.disposeSkin?.(binding.skin);
-    for (const [mesh, mask] of binding.hiddenMeshes || []) mesh.layers.mask = mask;
+    restoreEvaluatorMeshes(binding.hiddenMeshes);
     skinBindings.delete(model);
   }
 
+  /**
+   * Keep evaluator transforms and visibility policy intact, but only the independent binding contributes pixels to the
+   * shared depth buffer. An item the layer attached itself (attached-equipment-<itemId>) that the binding does not
+   * carry still draws from the rig; every other mesh draws only through the binding. `hiddenMeshes` keeps each hidden
+   * mesh's own mask.
+   */
+  function hideEvaluatorMeshes(model, pose, hiddenMeshes) {
+    const carried = new Set((pose.attachments || []).map(attachment => attachment.itemId));
+    const uncarriedItem = mesh => { for (let node = mesh.parent; node && node !== model; node = node.parent) {
+      if (node.name?.startsWith("attached-equipment-")) return !carried.has(node.name.slice("attached-equipment-".length)); } return false; };
+    model.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      if (uncarriedItem(mesh)) {
+        if (hiddenMeshes.has(mesh)) { mesh.layers.mask = hiddenMeshes.get(mesh); hiddenMeshes.delete(mesh); }
+        return;
+      }
+      if (!hiddenMeshes.has(mesh)) hiddenMeshes.set(mesh, mesh.layers.mask);
+      mesh.layers.mask = 0;
+    });
+  }
+
+  function restoreEvaluatorMeshes(hiddenMeshes) {
+    for (const [mesh, mask] of hiddenMeshes || []) mesh.layers.mask = mask;
+  }
+
+  // document-route:begin
+  // The document route's pose writer (Scene contract section 12). Each shown avatar is an entity with a `skin` in the
+  // application's content layer `visitors`, and its completed pose goes into the Scene with scene.writePose. The
+  // renderer's scene view builds, poses and frees the bodies; nothing here calls the adapter's skin calls. An avatar the
+  // application hides (first person, a model hidden) is not in the layer; the Scene has no per-entity visibility.
+  const VISITORS = "visitors";
+  const IDENTITY_TRANSFORM = Object.freeze({ translation: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] });
+  const visitorIds = new WeakMap(), visitorsWritten = new WeakMap(), visitorMeshes = new Map();
+  let visitorCount = 0;
+
+  const completedPose = ({ rig, ...pose }) => pose;
+  /**
+   * The application's one mover pose writer (Scene contract sections 12 and 13): each completed pose of a layer the
+   * application owns goes into the Scene with scene.writePose, then the renderer syncs once, before the frame is drawn.
+   * The visitors (writeVisitorPoses) and the Web of Worlds viewer's movers (the airport crowd) both write through it.
+   */
+  function writeMoverPoses(scene, layerName, poses, adapter) {
+    for (const { id, pose } of poses) scene.writePose({ layer: layerName, id }, completedPose(pose));
+    adapter.syncScene();
+  }
+  /** The movers a built world hands its frame: [{ scene, layer, adapter, poses(seconds) -> [{ id, pose }] }]. */
+  function writeApplicationMovers(movers, seconds) {
+    for (const mover of movers || []) writeMoverPoses(mover.scene, mover.layer, mover.poses(seconds), mover.adapter);
+  }
+  function visitorsLayer(shown) {
+    return {
+      kind: "content", source: { uri: null, format: "application" }, info: { title: "Visitors", notes: [] },
+      navigation: null, environment: null,
+      entities: shown.map(({ id, pose }) => ({ id, name: pose.catalogKey ?? id, parent: null, transform: IDENTITY_TRANSFORM,
+        components: { skin: { body: id, pose: structuredClone(completedPose(pose)) } }, source: null, extras: {} })),
+      assets: { geometries: {}, materials: {}, textures: {}, images: {}, bodies: Object.fromEntries(shown.map(({ id, rig }) => [id, rig])) },
+    };
+  }
+
+  function releaseVisitors() {
+    for (const hiddenMeshes of visitorMeshes.values()) restoreEvaluatorMeshes(hiddenMeshes);
+    visitorMeshes.clear();
+  }
+
+  /**
+   * The document route's frame: the layers' completed poses go into the Scene. The `visitors` layer is replaced when the
+   * set of shown avatars (or a body) changes; otherwise each pose is written. An avatar made from its record
+   * (layer.avatarRecord, from the engine's assembly function) is not in that replacement: the layer carries its body,
+   * the assembly's own writer (record.place, record.remove) adds its entity when it is not there and takes it out when
+   * it is no longer shown, and its pose is written each frame. The renderer then syncs, before the frame is drawn, as
+   * the poses were applied before.
+   */
+  function writeVisitorPoses(layers, scene, adapter) {
+    evaluatedPoses = [];
+    const shown = [], records = [], active = new Set();
+    for (const layer of [layers.local, ...layers.peers].filter(Boolean)) {
+      const pose = layer.evaluatedPose?.();
+      if (!pose) continue;
+      evaluatedPoses.push(pose);
+      const model = layer._avatarModel;
+      if (!model || !pose.rig) continue;
+      active.add(model);
+      if (!visitorIds.has(model)) visitorIds.set(model, `visitor-${++visitorCount}`);
+      if (!visitorMeshes.has(model)) visitorMeshes.set(model, new Map());
+      hideEvaluatorMeshes(model, pose, visitorMeshes.get(model));
+      layer.status.avatar_resource_path = "explicit";
+      if (!(model.visible && layer.avatarRig.visible)) continue;
+      const record = layer.avatarRecord ?? null;
+      if (record) records.push({ id: record.entity.id, rig: record.body, pose, record });
+      else shown.push({ id: visitorIds.get(model), rig: pose.rig, pose });
+    }
+    for (const [model, hiddenMeshes] of visitorMeshes) if (!active.has(model)) { restoreEvaluatorMeshes(hiddenMeshes); visitorMeshes.delete(model); }
+    if (adapter.attachedScene !== scene) return;
+    const before = visitorsWritten.get(scene) ?? { shown: [], bodies: [], records: new Map() };
+    const same = before.shown.length === shown.length && shown.every(({ id, rig }, i) => before.shown[i].id === id && before.shown[i].rig === rig)
+      && records.every(({ id, rig }) => before.bodies.some((body) => body.id === id && body.rig === rig));
+    if (!same) {
+      if (scene.layers().includes(VISITORS)) scene.removeLayer(VISITORS);
+      if (shown.length || records.length) {
+        const layer = visitorsLayer(shown);
+        for (const { id, rig } of records) layer.assets.bodies[id] = rig;
+        scene.addLayer(layer, { name: VISITORS });
+      }
+      visitorsWritten.set(scene, { shown: shown.map(({ id, rig }) => ({ id, rig })), bodies: records.map(({ id, rig }) => ({ id, rig })), records: before.records });
+    }
+    const written = same ? shown.map(({ id, pose }) => ({ id, pose })) : [];
+    const { records: placed } = visitorsWritten.get(scene) ?? before;
+    const present = new Set(scene.layers().includes(VISITORS) ? scene.find({ layer: VISITORS }).map((ref) => ref.id) : []);
+    for (const [id, record] of placed) if (!records.some((r) => r.id === id)) { if (present.has(id)) record.remove(scene, { layer: VISITORS, id }); placed.delete(id); }
+    for (const { id, pose, record } of records) {
+      if (!present.has(id)) record.place(scene, VISITORS);
+      placed.set(id, record);
+      written.push({ id, pose });
+    }
+    if (!same || shown.length || records.length) writeMoverPoses(scene, VISITORS, written, adapter);
+  }
+  // document-route:end
+
   function publishEvaluatedPoses(layers) {
     const adapter = currentScene?._impl?.renderAdapter;
+    if (currentScene?.engineScene && adapter) return writeVisitorPoses(layers, currentScene.engineScene, adapter);
     evaluatedPoses = [];
     const activeModels = new Set();
     for (const layer of [layers.local, ...layers.peers].filter(Boolean)) {
@@ -761,22 +951,7 @@ export function createSceneRuntimeController({
       if (binding.skin.supported) {
         adapter.setSkinPose(binding.skin, explicitAvatarResources ? pose : pose.jointLocalMatrices);
         if (explicitAvatarResources) {
-          // Keep evaluator transforms and visibility policy intact, but only the
-          // independent binding contributes pixels to the shared depth buffer.
-          // An item the layer attached itself (attached-equipment-<itemId>) that the binding does not carry still
-          // draws from the rig; every other mesh draws only through the binding.
-          const carried = new Set((pose.attachments || []).map(attachment => attachment.itemId));
-          const uncarriedItem = mesh => { for (let node = mesh.parent; node && node !== model; node = node.parent) {
-            if (node.name?.startsWith("attached-equipment-")) return !carried.has(node.name.slice("attached-equipment-".length)); } return false; };
-          model.traverse(mesh => {
-            if (!mesh.isMesh) return;
-            if (uncarriedItem(mesh)) {
-              if (binding.hiddenMeshes.has(mesh)) { mesh.layers.mask = binding.hiddenMeshes.get(mesh); binding.hiddenMeshes.delete(mesh); }
-              return;
-            }
-            if (!binding.hiddenMeshes.has(mesh)) binding.hiddenMeshes.set(mesh, mesh.layers.mask);
-            mesh.layers.mask = 0;
-          });
+          hideEvaluatorMeshes(model, pose, binding.hiddenMeshes);
           adapter.setVisible(binding.skin.root, model.visible && layer.avatarRig.visible);
         }
         layer.status.avatar_resource_path = explicitAvatarResources ? "explicit" : "shared-three";
@@ -787,8 +962,8 @@ export function createSceneRuntimeController({
 
   function probeVisiblePixels() {
     const renderer = currentScene && currentScene._impl ? currentScene._impl.renderer : null;
-    if (!renderer) return { ok: false, reason: "no_renderer", non_black: 0 };
-    const canvas = renderer.domElement;
+    const canvas = renderer?.domElement || currentScene?._impl?.renderAdapter?.canvas || null;
+    if (!canvas) return { ok: false, reason: "no_renderer", non_black: 0 };
     const width = canvas.width;
     const height = canvas.height;
     try {
@@ -995,8 +1170,12 @@ export function createSceneRuntimeController({
       if (typeof setupNavigatorRender === "function") setupNavigatorRender();
     },
     renderPortalPreviews: (deltaSeconds) => {
-      if (!previewManager) return;
       const portal = currentScene?.x3dPortal;
+      if (portal && typeof portal.update === "function") {
+        portal.update(currentScene._impl?.camera || null, deltaSeconds);
+        return;
+      }
+      if (!previewManager) return;
       if (portal) portal.apply(previewManager.surfaceForPortal(portal.key, null, portal.entry));
       previewManager.renderActive(deltaSeconds);
     },
@@ -1013,8 +1192,8 @@ export function createSceneRuntimeController({
     engagePortalTakeover: (key) => { if (previewManager) previewManager.engageTakeover(key); },
     disengagePortalTakeover: () => { if (previewManager) previewManager.disengageTakeover(); },
     portalTakeoverEngaged: () => !!(previewManager && previewManager.takeover.engaged),
-    portalDebug: () => previewManager ? previewManager.debug() : null,
-    portalPreviewStates: () => previewManager ? previewManager.previewStates() : {},
+    portalDebug: () => currentScene?.x3dPortal?.surfaceDebug?.() ?? (previewManager ? previewManager.debug() : null),
+    portalPreviewStates: () => currentScene?.x3dPortal?.previewStates?.() ?? (previewManager ? previewManager.previewStates() : {}),
     forgetPortalPreview: (entry) => { if (previewManager) previewManager.forgetDestination(entry); },
     destinationAssetCache: () => destinationAssetCache,
     samplePortalApertureTexels: (key, points) => previewManager
@@ -1024,6 +1203,7 @@ export function createSceneRuntimeController({
     cameraSpaceOfPoint,
     clientSceneLoad: () => clientSceneLoadSurface,
     liveAuthoredScene: () => liveAuthoredSceneSurface,
+    layerController: () => currentScene?.layerController ?? null,
     clientSceneLoadInFlight: applicationState.clientSceneLoadInFlight,
     resize,
     viewportDebug,

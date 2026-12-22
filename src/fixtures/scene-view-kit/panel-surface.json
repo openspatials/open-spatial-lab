@@ -1,0 +1,69 @@
+{
+  "schema": "scene-view-kit-fixture/1",
+  "synthetic": true,
+  "description": "A flat surface 2 m wide and 1 m high in the XY plane, facing +Z, centred on its origin, and the size of the dynamic image drawn on it. TEXCOORD_0 is glTF's: [0, 0] at the top left corner, u to the right, v down. Vertices: top left, top right, bottom left, bottom right.",
+  "surface": {
+    "POSITION": {
+      "$typed": "Float32Array",
+      "values": [
+        -1,
+        0.5,
+        0,
+        1,
+        0.5,
+        0,
+        -1,
+        -0.5,
+        0,
+        1,
+        -0.5,
+        0
+      ]
+    },
+    "NORMAL": {
+      "$typed": "Float32Array",
+      "values": [
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1
+      ]
+    },
+    "TEXCOORD_0": {
+      "$typed": "Float32Array",
+      "values": [
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        1,
+        1
+      ]
+    },
+    "indices": {
+      "$typed": "Uint16Array",
+      "values": [
+        0,
+        2,
+        1,
+        1,
+        2,
+        3
+      ]
+    }
+  },
+  "image": {
+    "width": 8,
+    "height": 4
+  }
+}

@@ -7,6 +7,7 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const WEB_ROOT = path.join(ROOT, 'web');
 const SCENE_CORE_ROOT = path.join(ROOT, 'runtime', 'scene-core', 'public');
+const UM_CORE_ROOT = path.join(ROOT, 'runtime', 'um-core', 'public');
 const NODE_MODULES = path.join(ROOT, 'node_modules');
 const { loadWorlds, publicWorlds, withPort } = require('./worlds-config.js');
 const localOnly = require('../runtime/world-server/src/local-only.js');
@@ -27,6 +28,7 @@ const MIME = Object.freeze({
   '.jpg': 'image/jpeg',
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.jsonld': 'application/ld+json; charset=utf-8',
   '.map': 'application/json; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
   '.png': 'image/png',
@@ -126,8 +128,9 @@ function proxyWebSocket(request, clientSocket, head, backendPorts, defaultKey) {
   }
   // The root serves the default world's /wow/ resources, so its event stream answers at the root too: /events, and
   // /wow/events (the World resource's services.events read against the resource's own address).
-  const rootEvents = /^\/(?:wow\/)?events$/.test(parsed.pathname);
-  const match = rootEvents ? [parsed.pathname, defaultKey, 'events'] : parsed.pathname.match(/^\/api\/([a-z0-9-]+)\/(runtime-state|events)$/);
+  const rootEvents = /^\/(?:wow\/)?(events|presence)$/.test(parsed.pathname);
+  const rootMatch = rootEvents ? parsed.pathname.match(/^\/(?:wow\/)?(events|presence)$/) : null;
+  const match = rootMatch ? [parsed.pathname, defaultKey, rootMatch[1]] : parsed.pathname.match(/^\/api\/([a-z0-9-]+)\/(runtime-state|events|presence)$/);
   if (!match || !Object.prototype.hasOwnProperty.call(backendPorts, match[1])) {
     clientSocket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
     return;
@@ -235,6 +238,7 @@ function createFrontendServer(port = 8143, options = {}) {
 
     const staticRoutes = [
       ['/vendor/scene-core/', SCENE_CORE_ROOT],
+      ['/vendor/universal-manifest/', UM_CORE_ROOT],
       ['/vendor-three-examples/', path.join(NODE_MODULES, 'three', 'examples', 'jsm')],
       ['/vendor/extension-host/', path.join(ROOT, 'runtime', 'extension-host')],
       ['/fixtures/extension-host/', path.join(ROOT, 'src', 'fixtures', 'extension-host')],

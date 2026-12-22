@@ -1,0 +1,232 @@
+{
+  "schema": "scene-audio/1",
+  "sessionId": "audio-session-glasses-lifecycle-2",
+  "slotImplementation": "glasses-ble-audio-companion",
+  "deviceTier": "mobile",
+  "viewLadderRung": "audio-first-glasses",
+  "externalSchemaRefs": [
+    "scene/0",
+    "scene-layers/1",
+    "asset-admission/1",
+    "input-intent/1"
+  ],
+  "securityAndBoundaryPolicy": {
+    "allowThreeAudioHandles": false,
+    "allowDomMediaElements": false,
+    "allowUnadmittedUrls": false,
+    "requireUserGestureUnlock": true
+  },
+  "autoplayGate": {
+    "contextState": "suspended",
+    "userGestureUnlocked": false,
+    "unlockGestureType": "none",
+    "unlockedAtTimestamp_s": null,
+    "queuedCommands": [
+      {
+        "commandId": "qcmd-1",
+        "emitterId": "emit-plaza-ambience",
+        "layerName": "world",
+        "action": "play",
+        "queuedAt_s": 0.05,
+        "catchUpPolicy": "sync-to-scene-clock",
+        "maxQueueAge_s": 60.0
+      },
+      {
+        "commandId": "qcmd-2",
+        "emitterId": "emit-glance-earcon",
+        "layerName": "extensions",
+        "action": "play",
+        "queuedAt_s": 0.12,
+        "catchUpPolicy": "drop-if-expired",
+        "maxQueueAge_s": 2.5
+      }
+    ]
+  },
+  "listener": {
+    "sourceFrame": "glasses-head-frame",
+    "position_m": [0.0, 1.7, 0.0],
+    "orientationQuat": [0.0, 0.258819, 0.0, 0.9659258],
+    "forward": [-0.5, 0.0, -0.8660254],
+    "up": [0.0, 1.0, 0.0],
+    "smoothingTimeConstant_ms": 20.0
+  },
+  "busGraph": {
+    "master": {
+      "gain": 0.85,
+      "muted": false,
+      "limiterThreshold_dbfs": -2.0
+    },
+    "buses": {
+      "sfx": { "gain": 0.9, "muted": false },
+      "ambient": { "gain": 0.5, "muted": false },
+      "voice": { "gain": 1.0, "muted": false },
+      "ui": { "gain": 0.9, "muted": false }
+    },
+    "layerSubmixes": [
+      {
+        "layerName": "world",
+        "layerRole": "world",
+        "layerVisible": true,
+        "muted": false,
+        "gain": 1.0,
+        "effectiveGain": 0.85
+      },
+      {
+        "layerName": "extensions",
+        "layerRole": "extension",
+        "layerVisible": true,
+        "muted": false,
+        "gain": 0.8,
+        "effectiveGain": 0.68
+      }
+    ]
+  },
+  "admittedBuffers": [
+    {
+      "bufferId": "buf-plaza-ambience",
+      "layerName": "world",
+      "admissionSchemaRef": "asset-admission/1",
+      "casStoreKey": "sha256-e3b0c44298fc1c149afbf4c8996fb92427ae41e4649.opus",
+      "digestSRI": "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+      "mimeType": "audio/opus",
+      "sampleRate_hz": 48000,
+      "channels": 2,
+      "duration_s": 8.0,
+      "compressedBytes": 98304,
+      "decodedPcmBytes": 3072000
+    },
+    {
+      "bufferId": "buf-glance-earcon",
+      "layerName": "extensions",
+      "admissionSchemaRef": "asset-admission/1",
+      "casStoreKey": "sha256-8f434346648f6b96df89dda901c5176b10a6d83961d.opus",
+      "digestSRI": "sha256-j0NDRmSPa5bfid2pAcUXaxCm2Dlh3T+8Z2P1sK4m8vQ=",
+      "mimeType": "audio/opus",
+      "sampleRate_hz": 48000,
+      "channels": 1,
+      "duration_s": 0.35,
+      "compressedBytes": 6144,
+      "decodedPcmBytes": 67200
+    }
+  ],
+  "emitters": [
+    {
+      "emitterId": "emit-plaza-ambience",
+      "layerName": "world",
+      "entityRef": { "layer": "world", "id": "DEF:PlazaSound" },
+      "bus": "ambient",
+      "emitterType": "global",
+      "sourceKind": "admitted-buffer",
+      "bufferId": "buf-plaza-ambience",
+      "gain": 0.5,
+      "pitchRate": 1.0,
+      "loop": true,
+      "playbackState": "queued-for-unlock",
+      "spatialConfig": null
+    },
+    {
+      "emitterId": "emit-glance-earcon",
+      "layerName": "extensions",
+      "entityRef": { "layer": "extensions", "id": "ue-glance:transit#0" },
+      "bus": "ui",
+      "emitterType": "positional",
+      "sourceKind": "admitted-buffer",
+      "bufferId": "buf-glance-earcon",
+      "gain": 0.75,
+      "pitchRate": 1.0,
+      "loop": false,
+      "playbackState": "queued-for-unlock",
+      "worldPosition_m": [-1.2, 1.6, -2.0],
+      "spatialConfig": {
+        "panningModel": "equalpower",
+        "distanceModel": "inverse",
+        "refDistance_m": 1.0,
+        "maxDistance_m": 12.0,
+        "rolloffFactor": 1.0,
+        "coneInnerAngle_rad": 6.2831853,
+        "coneOuterAngle_rad": 6.2831853,
+        "coneOuterGain": 1.0
+      }
+    }
+  ],
+  "capabilities": {
+    "spatialHrtf": {
+      "status": "limited",
+      "level": "stereo equalpower binaural mix over companion BLE audio link",
+      "reason": "Ultra-light BLE audio glasses run equalpower stereo panning on the companion bridge to conserve battery.",
+      "limits": ["equalpower panning instead of full pinna HRTF convolution"]
+    },
+    "busRoutingAndLayerMute": {
+      "status": "supported",
+      "level": "master limiter + 4 buses + per-layer visibility mute",
+      "reason": "",
+      "limits": []
+    },
+    "autoplayGestureQueue": {
+      "status": "supported",
+      "level": "suspended queue unlocked by glasses-temple-tap or phone tap",
+      "reason": "",
+      "limits": []
+    },
+    "voiceVisemeSync": {
+      "status": "supported",
+      "level": "15-viseme envelope extraction",
+      "reason": "",
+      "limits": []
+    }
+  },
+  "lifecycleTrace": {
+    "events": [
+      {
+        "step": 0,
+        "op": "init",
+        "contextStateAfter": "suspended",
+        "activeSourceNodesAfter": 0,
+        "retainedBuffersAfter": 2
+      },
+      {
+        "step": 1,
+        "op": "enqueue-before-gesture",
+        "contextStateAfter": "suspended",
+        "activeSourceNodesAfter": 0,
+        "retainedBuffersAfter": 2
+      },
+      {
+        "step": 2,
+        "op": "unlock-gesture",
+        "contextStateAfter": "running",
+        "activeSourceNodesAfter": 2,
+        "retainedBuffersAfter": 2
+      },
+      {
+        "step": 3,
+        "op": "pause",
+        "contextStateAfter": "suspended",
+        "activeSourceNodesAfter": 0,
+        "retainedBuffersAfter": 2
+      },
+      {
+        "step": 4,
+        "op": "resume",
+        "contextStateAfter": "running",
+        "activeSourceNodesAfter": 1,
+        "retainedBuffersAfter": 2
+      },
+      {
+        "step": 5,
+        "op": "remove-layer",
+        "layerName": "extensions",
+        "contextStateAfter": "running",
+        "activeSourceNodesAfter": 1,
+        "retainedBuffersAfter": 1
+      },
+      {
+        "step": 6,
+        "op": "dispose",
+        "contextStateAfter": "closed",
+        "activeSourceNodesAfter": 0,
+        "retainedBuffersAfter": 0
+      }
+    ]
+  }
+}

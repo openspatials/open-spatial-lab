@@ -48,8 +48,10 @@ function bannerEl(text) {
 }
 
 const X3DOM_BANNER = "X3DOM preview — environment, avatar, camera (1st/3rd person, C to toggle), " +
-    "movement, jump, portal traversal, equipment (buttons, top right), toast/HUD chrome, and " +
-    "peer avatars (same-browser tabs only) are real; the full inspector panel is not available in this mode.";
+    "movement, jump, portal traversal, equipment (buttons, top right) and toast/HUD chrome " +
+    "are real; the full inspector panel is not available in this mode.";
+// Lab change: said only in a loopback lab, the one session that opens the same-browser channel.
+const SAME_BROWSER_PEERS_NOTE = " Other tabs of this browser show as peer avatars (loopback lab only).";
 
 // Lab change: a /w/{world}/ address selects its own world, as in app.js, and a player with no
 // world named starts in the lobby, as three.js does. His fork defaulted to Location A.
@@ -92,6 +94,11 @@ export async function runX3dLiveMode({ adapter, info, bannerText, dragEl, prepar
     await prepare();
 
     const liveAdapter = new LiveAdapter(role, { active });
+    if (liveAdapter.presenceSessionMode === "local-preview") {
+        const banner = document.getElementById("x3dom-live-mode-banner");
+        if (banner)
+            banner.textContent = bannerText + SAME_BROWSER_PEERS_NOTE;
+    }
     try {
         await liveAdapter.init();
     }
@@ -117,6 +124,8 @@ export async function runX3dLiveMode({ adapter, info, bannerText, dragEl, prepar
             if (avatarPlaced)
                 provider.setVisible(avatarHandle, mode !== "first_person");
         },
+        // Lab change: the camera must not hide a part of the avatar as if it were a wall.
+        isAvatarNode: (node) => Boolean(node && typeof avatarHandle.contains === "function" && avatarHandle.contains(node)),
     });
     camera.seed({ azimuth: 0, polar: ORBIT_CAMERA_DEFAULTS.polar_rad, distance: ORBIT_CAMERA_DEFAULTS.distance_m, focusPosition: startPosition });
 

@@ -1618,7 +1618,7 @@
               <div class="kv"><span class="k">active world</span><span class="v" id="c-active">—</span></div>
               <div class="kv"><span class="k">preview world</span><span class="v" id="c-preview">—</span></div>
               <div class="kv"><span class="k">context marker</span><span class="v" id="c-marker">—</span></div>
-              <div class="kv"><span class="k">player presence</span><span class="v" id="c-presence-scope">same browser only (BroadcastChannel), until live presence is built: other tabs of this browser see your avatar; other browsers and machines do not</span></div>
+              <div class="kv"><span class="k">player presence</span><span class="v" id="c-presence-scope">in a lab served from a loopback host (127.0.0.1, localhost): other tabs of this browser see your avatar, through a BroadcastChannel; a live session opens no such channel</span></div>
               <div class="kv"><span class="k">camera</span><span class="v" id="c-camera">—</span></div>
               <div class="kv"><span class="k">source boundary</span><span class="v" id="c-validation">—</span></div>
               <div class="kv"><span class="k">navigator status</span><span class="v" id="n-status">—</span></div>
@@ -1800,6 +1800,17 @@
       "imports": {
         "three": "./vendor/scene-core/vendor/three/three.module.js",
         "#scene-description": "./vendor/scene-core/scene-description.mjs",
+        "#scene-manager": "./vendor/scene-core/scene/manager.mjs",
+        "@universal-manifest/core": "./vendor/universal-manifest/universal-manifest.mjs",
+        "@universal-manifest/lab-evaluator": "./vendor/universal-manifest/lab-evaluator.mjs",
+        "@universal-manifest/umstatus": "./vendor/universal-manifest/umstatus.mjs",
+        "@universal-manifest/umqd": "./vendor/universal-manifest/umqd.mjs",
+        "@universal-manifest/qdsdk": "./vendor/universal-manifest/qdsdk.mjs",
+        "#universal-manifest": "./vendor/universal-manifest/universal-manifest.mjs",
+        "#um-lab-evaluator": "./vendor/universal-manifest/lab-evaluator.mjs",
+        "#um-status": "./vendor/universal-manifest/umstatus.mjs",
+        "#um-qd": "./vendor/universal-manifest/umqd.mjs",
+        "#um-qdsdk": "./vendor/universal-manifest/qdsdk.mjs",
         "three/addons/": "./vendor-three-examples/"
       }
     }

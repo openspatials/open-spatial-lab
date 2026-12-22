@@ -1,0 +1,1107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "avatar-outer-mesh/0",
+  "title": "Common Avatar Outer-Mesh Surface Contract, version 0",
+  "type": "object",
+  "required": [
+    "schema",
+    "outerMeshId",
+    "avatarId",
+    "bodyKind",
+    "roleSet",
+    "structure",
+    "restPoseKind",
+    "frame",
+    "topology",
+    "geometry",
+    "wearRegionAssignment",
+    "binding",
+    "colliderProxies",
+    "landmarks",
+    "bodyHiding"
+  ],
+  "properties": {
+    "schema": {
+      "const": "avatar-outer-mesh/0"
+    },
+    "outerMeshId": {
+      "$ref": "#/$defs/noPlusId"
+    },
+    "avatarId": {
+      "$ref": "#/$defs/noPlusId"
+    },
+    "bodyKind": {
+      "$ref": "#/$defs/bodyKind"
+    },
+    "roleSet": {
+      "type": "string",
+      "minLength": 1
+    },
+    "structure": {
+      "$ref": "#/$defs/rigStructure"
+    },
+    "restPoseKind": {
+      "enum": [
+        "T",
+        "A",
+        "standing-neutral"
+      ]
+    },
+    "frame": {
+      "type": "object",
+      "required": [
+        "handedness",
+        "up",
+        "forward",
+        "left",
+        "origin_m",
+        "units"
+      ],
+      "properties": {
+        "handedness": {
+          "const": "right-handed"
+        },
+        "up": {
+          "const": "+Y"
+        },
+        "forward": {
+          "const": "+Z"
+        },
+        "left": {
+          "const": "+X"
+        },
+        "origin_m": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "const": 0
+            },
+            {
+              "const": 0
+            },
+            {
+              "const": 0
+            }
+          ],
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "units": {
+          "type": "object",
+          "required": [
+            "length",
+            "angle",
+            "time"
+          ],
+          "properties": {
+            "length": {
+              "const": "m"
+            },
+            "angle": {
+              "const": "rad"
+            },
+            "time": {
+              "const": "s"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "topology": {
+      "type": "object",
+      "required": [
+        "kind",
+        "vertexCount",
+        "triangleCount",
+        "openBoundaryLoops",
+        "surfaceDigestSRI"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "watertight-manifold",
+            "open-manifold-with-caps",
+            "proxy-cage"
+          ]
+        },
+        "vertexCount": {
+          "type": "integer",
+          "minimum": 4
+        },
+        "triangleCount": {
+          "type": "integer",
+          "minimum": 4
+        },
+        "openBoundaryLoops": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "surfaceDigestSRI": {
+          "$ref": "#/$defs/digestSRI"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "watertight-manifold"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "openBoundaryLoops": {
+                "const": 0
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "geometry": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "encoding",
+            "positions_m",
+            "normals",
+            "triangles"
+          ],
+          "properties": {
+            "encoding": {
+              "const": "inline"
+            },
+            "positions_m": {
+              "type": "array",
+              "minItems": 4,
+              "items": {
+                "$ref": "#/$defs/vec3"
+              }
+            },
+            "normals": {
+              "type": "array",
+              "minItems": 4,
+              "items": {
+                "$ref": "#/$defs/vec3"
+              }
+            },
+            "triangles": {
+              "type": "array",
+              "minItems": 4,
+              "items": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "uv0": {
+              "type": "array",
+              "minItems": 4,
+              "items": {
+                "$ref": "#/$defs/vec2"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "encoding",
+            "positions_m",
+            "normals",
+            "triangles"
+          ],
+          "properties": {
+            "encoding": {
+              "const": "external-buffer"
+            },
+            "positions_m": {
+              "$ref": "#/$defs/bufferSlice"
+            },
+            "normals": {
+              "$ref": "#/$defs/bufferSlice"
+            },
+            "triangles": {
+              "$ref": "#/$defs/bufferSlice"
+            },
+            "uv0": {
+              "$ref": "#/$defs/bufferSlice"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "wearRegionAssignment": {
+      "type": "object",
+      "required": [
+        "regionsPresent",
+        "perVertexRegion",
+        "regionVertexCounts",
+        "regionTriangleCounts"
+      ],
+      "properties": {
+        "regionsPresent": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/wearRegion"
+          }
+        },
+        "perVertexRegion": {
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 4,
+              "items": {
+                "$ref": "#/$defs/wearRegion"
+              }
+            },
+            {
+              "$ref": "#/$defs/bufferSlice"
+            }
+          ]
+        },
+        "regionVertexCounts": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/wearRegion"
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "regionTriangleCounts": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/wearRegion"
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "binding": {
+      "type": "object",
+      "required": [
+        "skinningKind",
+        "roles"
+      ],
+      "properties": {
+        "skinningKind": {
+          "enum": [
+            "linear-blend-skinning",
+            "rigid-segment-binding"
+          ]
+        },
+        "roles": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/roleTransform"
+          }
+        },
+        "influencesPerVertex": {
+          "const": 4
+        },
+        "joints0": {
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 4,
+              "items": {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            {
+              "$ref": "#/$defs/bufferSlice"
+            }
+          ]
+        },
+        "weights0": {
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 4,
+              "items": {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4,
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              }
+            },
+            {
+              "$ref": "#/$defs/bufferSlice"
+            }
+          ]
+        },
+        "rigidPlateShare": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "segmentRolePerVertex": {
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 4,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            {
+              "$ref": "#/$defs/bufferSlice"
+            }
+          ]
+        },
+        "blendSeamVertices": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "skinningKind": {
+                "const": "linear-blend-skinning"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "influencesPerVertex",
+              "joints0",
+              "weights0"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "skinningKind": {
+                "const": "rigid-segment-binding"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "segmentRolePerVertex"
+            ]
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "colliderProxies": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/colliderProxy"
+      }
+    },
+    "landmarks": {
+      "type": "object",
+      "required": [
+        "cervicale_m",
+        "acromion_l_m",
+        "acromion_r_m",
+        "chest_girth_plane_y_m",
+        "waist_girth_plane_y_m",
+        "hip_girth_plane_y_m",
+        "inseam_y_m",
+        "wrist_l_m",
+        "wrist_r_m",
+        "ankle_l_m",
+        "ankle_r_m",
+        "sole_y_m",
+        "measures_m"
+      ],
+      "properties": {
+        "cervicale_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "acromion_l_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "acromion_r_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "chest_girth_plane_y_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "waist_girth_plane_y_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "hip_girth_plane_y_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "inseam_y_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "wrist_l_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "wrist_r_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "ankle_l_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "ankle_r_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "sole_y_m": {
+          "type": "number"
+        },
+        "measures_m": {
+          "type": "object",
+          "required": [
+            "height_m",
+            "shoulder_width_m",
+            "chest_circumference_m",
+            "waist_circumference_m",
+            "hip_circumference_m",
+            "inseam_length_m",
+            "arm_length_m"
+          ],
+          "properties": {
+            "height_m": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "shoulder_width_m": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "chest_circumference_m": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "waist_circumference_m": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "hip_circumference_m": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "inseam_length_m": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "arm_length_m": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "neck_circumference_m": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "thigh_circumference_m": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "head_circumference_m": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "bodyHiding": {
+      "type": "object",
+      "required": [
+        "hidingMode",
+        "hideableRegions",
+        "minClearance_m"
+      ],
+      "properties": {
+        "hidingMode": {
+          "$ref": "#/$defs/hidingMode"
+        },
+        "hideableRegions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/wearRegion"
+          }
+        },
+        "minClearance_m": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "hidingMode": {
+                "const": "unhideable-shell"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "hideableRegions": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "roleSet": {
+            "const": "vrm-humanoid/1"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "binding": {
+            "properties": {
+              "roles": {
+                "required": [
+                  "hips",
+                  "spine",
+                  "head",
+                  "leftUpperArm",
+                  "leftLowerArm",
+                  "leftHand",
+                  "rightUpperArm",
+                  "rightLowerArm",
+                  "rightHand",
+                  "leftUpperLeg",
+                  "leftLowerLeg",
+                  "leftFoot",
+                  "rightUpperLeg",
+                  "rightLowerLeg",
+                  "rightFoot"
+                ],
+                "propertyNames": {
+                  "$ref": "#/$defs/vrmHumanoidRole"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "noPlusId": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^+]+$"
+    },
+    "digestSRI": {
+      "type": "string",
+      "pattern": "^sha(256|384|512)-[A-Za-z0-9+/]+=*$"
+    },
+    "fileRef": {
+      "type": "object",
+      "required": [
+        "uri",
+        "digestSRI",
+        "mediaType"
+      ],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "minLength": 1
+        },
+        "digestSRI": {
+          "$ref": "#/$defs/digestSRI"
+        },
+        "mediaType": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "signature": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "bufferSlice": {
+      "type": "object",
+      "required": [
+        "uri",
+        "digestSRI",
+        "mediaType",
+        "byteOffset",
+        "byteLength",
+        "itemCount",
+        "itemStride"
+      ],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "minLength": 1
+        },
+        "digestSRI": {
+          "$ref": "#/$defs/digestSRI"
+        },
+        "mediaType": {
+          "type": "string",
+          "minLength": 1
+        },
+        "byteOffset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "itemCount": {
+          "type": "integer",
+          "minimum": 4
+        },
+        "itemStride": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "vec2": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "number"
+      }
+    },
+    "vec3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number"
+      }
+    },
+    "quat": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "number"
+      }
+    },
+    "mat4": {
+      "type": "array",
+      "minItems": 16,
+      "maxItems": 16,
+      "items": {
+        "type": "number"
+      }
+    },
+    "bodyKind": {
+      "type": "string",
+      "enum": [
+        "glb-body",
+        "procedural-body",
+        "ragdoll-splat-body"
+      ]
+    },
+    "hidingMode": {
+      "type": "string",
+      "enum": [
+        "triangle-mask",
+        "alpha-or-splat-cull",
+        "unhideable-shell"
+      ]
+    },
+    "rigStructure": {
+      "type": "string",
+      "enum": [
+        "actionforge",
+        "mixamo",
+        "unreal",
+        "vrm",
+        "procedural",
+        "custom-mapped"
+      ]
+    },
+    "wearRegion": {
+      "type": "string",
+      "enum": [
+        "head",
+        "face",
+        "upper",
+        "arm_l",
+        "arm_r",
+        "hand_l",
+        "hand_r",
+        "lower",
+        "leg_l",
+        "leg_r",
+        "foot_l",
+        "foot_r"
+      ]
+    },
+    "vrmHumanoidRole": {
+      "type": "string",
+      "enum": [
+        "root",
+        "hips",
+        "spine",
+        "chest",
+        "upperChest",
+        "neck",
+        "head",
+        "headTip",
+        "leftShoulder",
+        "leftUpperArm",
+        "leftLowerArm",
+        "leftHand",
+        "rightShoulder",
+        "rightUpperArm",
+        "rightLowerArm",
+        "rightHand",
+        "leftUpperLeg",
+        "leftLowerLeg",
+        "leftFoot",
+        "leftToes",
+        "leftToeTip",
+        "rightUpperLeg",
+        "rightLowerLeg",
+        "rightFoot",
+        "rightToes",
+        "rightToeTip",
+        "leftThumbMetacarpal",
+        "leftThumbProximal",
+        "leftThumbDistal",
+        "leftThumbTip",
+        "leftIndexProximal",
+        "leftIndexIntermediate",
+        "leftIndexDistal",
+        "leftIndexTip",
+        "leftMiddleProximal",
+        "leftMiddleIntermediate",
+        "leftMiddleDistal",
+        "leftMiddleTip",
+        "leftRingProximal",
+        "leftRingIntermediate",
+        "leftRingDistal",
+        "leftRingTip",
+        "leftLittleProximal",
+        "leftLittleIntermediate",
+        "leftLittleDistal",
+        "leftLittleTip",
+        "rightThumbMetacarpal",
+        "rightThumbProximal",
+        "rightThumbDistal",
+        "rightThumbTip",
+        "rightIndexProximal",
+        "rightIndexIntermediate",
+        "rightIndexDistal",
+        "rightIndexTip",
+        "rightMiddleProximal",
+        "rightMiddleIntermediate",
+        "rightMiddleDistal",
+        "rightMiddleTip",
+        "rightRingProximal",
+        "rightRingIntermediate",
+        "rightRingDistal",
+        "rightRingTip",
+        "rightLittleProximal",
+        "rightLittleIntermediate",
+        "rightLittleDistal",
+        "rightLittleTip"
+      ]
+    },
+    "roleTransform": {
+      "type": "object",
+      "required": [
+        "jointIndex",
+        "parentRole",
+        "restPosition_m",
+        "restRotation",
+        "restWorldMatrix",
+        "inverseBindMatrix"
+      ],
+      "properties": {
+        "jointIndex": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "parentRole": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "restPosition_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "restRotation": {
+          "$ref": "#/$defs/quat"
+        },
+        "restWorldMatrix": {
+          "$ref": "#/$defs/mat4"
+        },
+        "inverseBindMatrix": {
+          "$ref": "#/$defs/mat4"
+        }
+      },
+      "additionalProperties": false
+    },
+    "colliderProxy": {
+      "type": "object",
+      "required": [
+        "id",
+        "role",
+        "frame",
+        "wearRegions",
+        "shape"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/noPlusId"
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1
+        },
+        "frame": {
+          "const": "role-rest-aligned"
+        },
+        "wearRegions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/wearRegion"
+          }
+        },
+        "shape": {
+          "enum": [
+            "capsule",
+            "sphere",
+            "obb",
+            "sdf-grid"
+          ]
+        },
+        "start_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "end_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "a_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "b_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "center_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "radius_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "halfExtents_m": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "rotation": {
+          "$ref": "#/$defs/quat"
+        },
+        "min_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "max_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "margin_m": {
+          "type": "number",
+          "minimum": 0
+        },
+        "boundsMin_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "boundsMax_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "dims": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "integer",
+            "minimum": 2
+          }
+        },
+        "voxelSize_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "distancesRef": {
+          "$ref": "#/$defs/fileRef"
+        },
+        "distances_m": {
+          "type": "array",
+          "minItems": 8,
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "shape": {
+                "const": "capsule"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "radius_m"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "start_m",
+                  "end_m"
+                ]
+              },
+              {
+                "required": [
+                  "a_m",
+                  "b_m"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "shape": {
+                "const": "sphere"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "center_m",
+              "radius_m"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "shape": {
+                "const": "obb"
+              }
+            }
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "center_m",
+                  "halfExtents_m",
+                  "rotation"
+                ]
+              },
+              {
+                "required": [
+                  "min_m",
+                  "max_m"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "shape": {
+                "const": "sdf-grid"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "boundsMin_m",
+              "boundsMax_m",
+              "dims",
+              "voxelSize_m"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "distancesRef"
+                ]
+              },
+              {
+                "required": [
+                  "distances_m"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "additionalProperties": false
+    }
+  }
+}

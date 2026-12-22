@@ -1,0 +1,404 @@
+{
+  "schema": "scene/0",
+  "layersContract": "scene-layers/1",
+  "description": "Cross-layer attach target withdrawal and deterministic rebind: removing overlay-stage orphans extensions marker (worldMatrix === null, not drawn, zero cross-layer deletion) and re-adding overlay-stage rebinds in place.",
+  "revision": 4,
+  "layerPolicy": {
+    "environmentResolution": "single-active-explicit-precedence",
+    "navigationResolution": "highest-precedence-authored-then-defaults",
+    "crossLayerAttachPolicy": "strict-target-exists-acyclic-orphan-on-withdraw",
+    "postLoadIncludeAssetOrder": ["images", "textures", "materials", "geometries"]
+  },
+  "layers": [
+    {
+      "name": "world",
+      "kind": "content",
+      "role": "world",
+      "order": 0,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "/x3d-worlds/hall.x3d.json",
+        "format": "x3d-json"
+      },
+      "environmentPrecedence": 10,
+      "navigationPrecedence": 10,
+      "exportable": true,
+      "navigation": {
+        "modes": ["WALK"],
+        "speed": 1.5,
+        "avatarSize": [0.25, 1.6, 0.75],
+        "headlight": true
+      },
+      "environment": {
+        "background": {
+          "skyColor": [0.05, 0.07, 0.1]
+        },
+        "color": null,
+        "intensity": 0,
+        "image": null
+      },
+      "entities": [
+        {
+          "id": "DEF:HallFloor",
+          "name": "HallFloor",
+          "parent": null,
+          "transform": {
+            "translation": [0, -0.05, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "mesh": {
+              "primitives": [
+                {
+                  "geometry": "g-hall",
+                  "material": "m-hall"
+                }
+              ]
+            }
+          },
+          "source": null,
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {
+          "m-hall": {
+            "model": "pbr",
+            "colorSpace": "linear",
+            "baseColorFactor": [0.22, 0.24, 0.28, 1.0],
+            "metallicFactor": 0.1,
+            "roughnessFactor": 0.8,
+            "emissiveFactor": [0, 0, 0],
+            "doubleSided": false,
+            "alphaMode": "OPAQUE"
+          }
+        },
+        "geometries": {
+          "g-hall": {
+            "type": "box",
+            "size": [16, 0.1, 16]
+          }
+        }
+      }
+    },
+    {
+      "name": "overlay-stage",
+      "kind": "content",
+      "role": "overlay",
+      "order": 100,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, -3.0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "/assets/worlds/StagePedestal.glb",
+        "format": "gltf"
+      },
+      "environmentPrecedence": null,
+      "navigationPrecedence": null,
+      "exportable": true,
+      "navigation": null,
+      "environment": null,
+      "entities": [
+        {
+          "id": "DEF:Pedestal",
+          "name": "Pedestal",
+          "parent": null,
+          "transform": {
+            "translation": [0, 0.5, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "mesh": {
+              "primitives": [
+                {
+                  "geometry": "g-pedestal",
+                  "material": "m-pedestal"
+                }
+              ]
+            }
+          },
+          "source": null,
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {
+          "m-pedestal": {
+            "model": "pbr",
+            "colorSpace": "linear",
+            "baseColorFactor": [0.82, 0.78, 0.72, 1.0],
+            "metallicFactor": 0.2,
+            "roughnessFactor": 0.5,
+            "emissiveFactor": [0, 0, 0],
+            "doubleSided": false,
+            "alphaMode": "OPAQUE"
+          }
+        },
+        "geometries": {
+          "g-pedestal": {
+            "type": "cylinder",
+            "radius": 0.6,
+            "height": 1.0
+          }
+        }
+      }
+    },
+    {
+      "name": "stage-meaning",
+      "kind": "meaning",
+      "role": "overlay",
+      "order": 120,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host"
+      },
+      "source": {
+        "uri": "/worlds/stage.meaning.json",
+        "format": "meaning-json"
+      },
+      "environmentPrecedence": null,
+      "navigationPrecedence": null,
+      "exportable": true,
+      "navigation": null,
+      "environment": null,
+      "entities": [],
+      "entries": [
+        {
+          "target": {
+            "layer": "overlay-stage",
+            "id": "DEF:Pedestal"
+          },
+          "meaning": {
+            "affords": ["exhibit-item"]
+          },
+          "extras": {}
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {},
+        "geometries": {}
+      }
+    },
+    {
+      "name": "extensions",
+      "kind": "content",
+      "role": "extension",
+      "order": 300,
+      "visible": true,
+      "placement": {
+        "translation": [0, 0, 0],
+        "rotation": [0, 0, 0, 1],
+        "scale": [1, 1, 1]
+      },
+      "owner": {
+        "writerKind": "extension-mount",
+        "writerId": "ext:wow-extension-mount"
+      },
+      "source": {
+        "uri": null,
+        "format": "application"
+      },
+      "environmentPrecedence": null,
+      "navigationPrecedence": null,
+      "exportable": false,
+      "navigation": null,
+      "environment": null,
+      "entities": [
+        {
+          "id": "ue-marker:stage#0",
+          "name": "Stage Exhibit Marker",
+          "parent": null,
+          "attach": {
+            "layer": "overlay-stage",
+            "id": "DEF:Pedestal"
+          },
+          "transform": {
+            "translation": [0, 0.75, 0],
+            "rotation": [0, 0, 0, 1],
+            "scale": [1, 1, 1]
+          },
+          "components": {
+            "mesh": {
+              "primitives": [
+                {
+                  "geometry": "ue-box:0.3",
+                  "material": "ue-marker:ok"
+                }
+              ]
+            },
+            "sensor": {
+              "type": "select",
+              "enabled": true
+            }
+          },
+          "source": null,
+          "extras": {
+            "ue": {
+              "role": "marker",
+              "key": "stage#0"
+            }
+          }
+        }
+      ],
+      "assets": {
+        "images": {},
+        "textures": {},
+        "materials": {
+          "ue-marker:ok": {
+            "model": "unlit",
+            "baseColorFactor": [0.49, 0.88, 0.66, 1.0],
+            "doubleSided": false,
+            "alphaMode": "OPAQUE"
+          }
+        },
+        "geometries": {
+          "ue-box:0.3": {
+            "type": "box",
+            "size": [0.3, 0.3, 0.3]
+          }
+        }
+      }
+    }
+  ],
+  "resolvedState": {
+    "visibleLayers": ["world", "overlay-stage", "stage-meaning", "extensions"],
+    "activeEnvironmentLayer": "world",
+    "activeNavigationLayer": "world",
+    "activeArrivalCamera": null,
+    "orphanedAttachRefs": []
+  },
+  "lifecycleOps": [
+    {
+      "op": "removeLayer",
+      "actor": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host",
+        "ownedLayer": "*"
+      },
+      "layerName": "overlay-stage",
+      "expectedChangeKind": "layer-removed",
+      "syncOutcome": "in-place",
+      "activeEnvironmentLayerAfter": "world",
+      "orphanedAttachRefsAfter": [
+        {
+          "layer": "extensions",
+          "id": "ue-marker:stage#0"
+        }
+      ]
+    },
+    {
+      "op": "addLayer",
+      "actor": {
+        "writerKind": "scene-manager",
+        "writerId": "engine:scene-host",
+        "ownedLayer": "*"
+      },
+      "layer": {
+        "name": "overlay-stage",
+        "kind": "content",
+        "role": "overlay",
+        "order": 100,
+        "visible": true,
+        "placement": {
+          "translation": [1.5, 0, -3.0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        },
+        "owner": {
+          "writerKind": "scene-manager",
+          "writerId": "engine:scene-host"
+        },
+        "source": {
+          "uri": "/assets/worlds/StagePedestal.glb",
+          "format": "gltf"
+        },
+        "environmentPrecedence": null,
+        "navigationPrecedence": null,
+        "exportable": true,
+        "navigation": null,
+        "environment": null,
+        "entities": [
+          {
+            "id": "DEF:Pedestal",
+            "name": "Pedestal",
+            "parent": null,
+            "transform": {
+              "translation": [0, 0.5, 0],
+              "rotation": [0, 0, 0, 1],
+              "scale": [1, 1, 1]
+            },
+            "components": {
+              "mesh": {
+                "primitives": [
+                  {
+                    "geometry": "g-pedestal",
+                    "material": "m-pedestal"
+                  }
+                ]
+              }
+            },
+            "source": null,
+            "extras": {}
+          }
+        ],
+        "assets": {
+          "images": {},
+          "textures": {},
+          "materials": {
+            "m-pedestal": {
+              "model": "pbr",
+              "colorSpace": "linear",
+              "baseColorFactor": [0.82, 0.78, 0.72, 1.0],
+              "metallicFactor": 0.2,
+              "roughnessFactor": 0.5,
+              "emissiveFactor": [0, 0, 0],
+              "doubleSided": false,
+              "alphaMode": "OPAQUE"
+            }
+          },
+          "geometries": {
+            "g-pedestal": {
+              "type": "cylinder",
+              "radius": 0.6,
+              "height": 1.0
+            }
+          }
+        }
+      },
+      "expectedChangeKind": "layer-added",
+      "syncOutcome": "in-place",
+      "activeEnvironmentLayerAfter": "world",
+      "orphanedAttachRefsAfter": []
+    }
+  ]
+}

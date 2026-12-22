@@ -1,0 +1,93 @@
+{
+  "schema": "earth-crs-origin/1",
+  "recordId": "bad-earth-crs-precision-loss-and-nonfinite",
+  "roadmapNode": "originreroot",
+  "companionSchemaRefs": [
+    "scene/0",
+    "scene-layers/1"
+  ],
+  "crs": {
+    "datum": "WGS-84",
+    "epsgMethod": 9837,
+    "semiMajorAxisM": 6378137.0,
+    "inverseFlattening": 298.257223563,
+    "canonicalLocalFrame": "EUS-right-handed-Y-up",
+    "authoritativePrecision": "float32",
+    "gpuVertexPrecision": "float32",
+    "rotationConvention": {
+      "order": "yaw-pitch-roll",
+      "senses": {
+        "yaw": 1,
+        "pitch": 1,
+        "roll": 1
+      },
+      "status": "assumption-pending-geopose-wg-confirmation"
+    }
+  },
+  "renderOriginPolicy": {
+    "originShiftDistanceM": 0.0,
+    "hysteresisMarginM": 0.0,
+    "maxGpuFloat32ErrorM": 0.5,
+    "atomicRtcCommit": false,
+    "preserveSiblingLayerInPlace": false
+  },
+  "earthAnchors": [
+    {
+      "layerName": "world",
+      "geoPose": {
+        "position": {
+          "lat": 95.0,
+          "lon": 210.0,
+          "h": 11.5
+        },
+        "angles": {
+          "yaw": 0.0,
+          "pitch": 0.0,
+          "roll": 0.0
+        }
+      },
+      "ecefM": [-2297958.5, -3635011.0, 4694500.5],
+      "rtcCenterEcefM": [-2297958.5, -3635011.0, 4694500.5]
+    }
+  ],
+  "rerootEvent": {
+    "previousOriginGeo": {
+      "lat": 95.0,
+      "lon": 210.0,
+      "h": 11.5
+    },
+    "previousOriginEcefM": [-2297958.5, -3635011.0, 4694500.5],
+    "cameraWorldGeo": {
+      "lat": 95.0,
+      "lon": 210.0,
+      "h": 11.5
+    },
+    "cameraWorldEcefM": [-2297958.5, -3635011.0, 4694500.5],
+    "cameraDistanceFromPreviousOriginM": 0.0,
+    "rerootTriggered": false,
+    "activeOriginGeo": {
+      "lat": 95.0,
+      "lon": 210.0,
+      "h": 11.5
+    },
+    "activeOriginEcefM": [-2297958.5, -3635011.0, 4694500.5],
+    "cameraRelativeActiveOriginEusM": [0.0, 0.0, 0.0],
+    "layerRtcOffsets": [
+      {
+        "layerName": "world",
+        "rtcOffsetEusM": [0.0, 0.0, 0.0],
+        "sampleLocalVertexM": [12.5, 1.75, -8.25],
+        "gpuFloat32MaxErrorM": 0.35,
+        "unrerootedFloat32ErrorM": 0.35,
+        "vertexBuffersRebuilt": 2
+      }
+    ],
+    "nonFiniteTransformDetected": true,
+    "frameCommitMode": "split-frame-unsynced"
+  },
+  "decision": {
+    "status": "refused",
+    "refusalCode": "precision-loss-or-nonfinite-transform",
+    "reason": "float32 authoritative precision, out-of-range lat/lon (95, 210), and non-finite transform detected"
+  }
+}

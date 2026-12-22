@@ -1,0 +1,119 @@
+{
+  "schema": "earth-crs-origin/1",
+  "recordId": "fixture-earth-crs-origin-reroot-3000km",
+  "roadmapNode": "originreroot",
+  "companionSchemaRefs": [
+    "scene/0",
+    "scene-layers/1",
+    "world-model-layer/1"
+  ],
+  "crs": {
+    "datum": "WGS-84",
+    "epsgMethod": 9837,
+    "semiMajorAxisM": 6378137.0,
+    "inverseFlattening": 298.257223563,
+    "canonicalLocalFrame": "EUS-right-handed-Y-up",
+    "authoritativePrecision": "float64",
+    "gpuVertexPrecision": "float32",
+    "rotationConvention": {
+      "order": "yaw-pitch-roll",
+      "senses": {
+        "yaw": 1,
+        "pitch": 1,
+        "roll": 1
+      },
+      "status": "assumption-pending-geopose-wg-confirmation"
+    }
+  },
+  "renderOriginPolicy": {
+    "originShiftDistanceM": 1000.0,
+    "hysteresisMarginM": 50.0,
+    "maxGpuFloat32ErrorM": 0.001,
+    "atomicRtcCommit": true,
+    "preserveSiblingLayerInPlace": true
+  },
+  "earthAnchors": [
+    {
+      "layerName": "world",
+      "geoPose": {
+        "position": {
+          "lat": 47.7,
+          "lon": -122.3,
+          "h": 11.5
+        },
+        "angles": {
+          "yaw": 0.0,
+          "pitch": 0.0,
+          "roll": 0.0
+        }
+      },
+      "ecefM": [-2297958.500516, -3635010.900639, 4694500.373944],
+      "rtcCenterEcefM": [-2297958.500516, -3635010.900639, 4694500.373944]
+    },
+    {
+      "layerName": "nyc-hall-overlay",
+      "geoPose": {
+        "position": {
+          "lat": 40.7128,
+          "lon": -74.006,
+          "h": 15.0
+        },
+        "angles": {
+          "yaw": 0.0,
+          "pitch": 0.0,
+          "roll": 0.0
+        }
+      },
+      "ecefM": [1334001.588954, -4654055.772443, 4138310.022712],
+      "rtcCenterEcefM": [1334001.588954, -4654055.772443, 4138310.022712]
+    }
+  ],
+  "rerootEvent": {
+    "previousOriginGeo": {
+      "lat": 47.7,
+      "lon": -122.3,
+      "h": 11.5
+    },
+    "previousOriginEcefM": [-2297958.500516, -3635010.900639, 4694500.373944],
+    "cameraWorldGeo": {
+      "lat": 40.7127549747,
+      "lon": -74.0059704141,
+      "h": 16.7000024533
+    },
+    "cameraWorldEcefM": [1334005.245851, -4654059.457396, 4138307.341624],
+    "cameraDistanceFromPreviousOriginM": 3813000.302276,
+    "rerootTriggered": true,
+    "activeOriginGeo": {
+      "lat": 40.7128,
+      "lon": -74.006,
+      "h": 15.0
+    },
+    "activeOriginEcefM": [1334001.588954, -4654055.772443, 4138310.022712],
+    "cameraRelativeActiveOriginEusM": [2.5, 1.7, 5.0],
+    "layerRtcOffsets": [
+      {
+        "layerName": "nyc-hall-overlay",
+        "rtcOffsetEusM": [0.0, 0.0, 0.0],
+        "sampleLocalVertexM": [14.37, 3.25, -22.63],
+        "gpuFloat32MaxErrorM": 0.000000847,
+        "unrerootedFloat32ErrorM": 0.122076,
+        "vertexBuffersRebuilt": 0
+      },
+      {
+        "layerName": "world",
+        "rtcOffsetEusM": [-3210584.679216, -1138287.514232, -1713295.596675],
+        "sampleLocalVertexM": [4.0, 1.5, -3.0],
+        "gpuFloat32MaxErrorM": 0.0,
+        "unrerootedFloat32ErrorM": 0.25,
+        "vertexBuffersRebuilt": 0
+      }
+    ],
+    "nonFiniteTransformDetected": false,
+    "frameCommitMode": "atomic-single-frame"
+  },
+  "decision": {
+    "status": "valid",
+    "refusalCode": null,
+    "reason": null
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "schema": "uri-resolver/1",
+  "recordId": "bad-uri-resolver-scheme-bypass",
+  "roadmapNode": "uriresolv",
+  "environment": "production",
+  "inputUri": "file:///etc/passwd",
+  "inputScheme": "file:",
+  "resolverKind": "unknown",
+  "resolutionTrace": {
+    "didMethod": null,
+    "serviceParam": null,
+    "relativeRef": null,
+    "spatialddsAuthority": null,
+    "spatialddsTopicOrService": null,
+    "spatialddsObjectId": null,
+    "didDocumentOrigin": null,
+    "serviceEndpointRaw": "file:///etc/passwd",
+    "resolvedUrl": "file:///etc/passwd",
+    "resolvedScheme": "file:",
+    "resolvedIp": null,
+    "redirectCount": 0,
+    "resolutionHops": 0,
+    "resolverFetchedRawContent": true
+  },
+  "assetAdmissionHandoff": {
+    "targetSchemaRef": "asset-admission/1",
+    "enforced": false,
+    "localTestOverride": false,
+    "expectedDigestSRI": null,
+    "mediaType": "application/octet-stream",
+    "mediaTypeDispatch": "refuse-unregistered",
+    "quietDiscoveryStage": "engage",
+    "visitorEngaged": true,
+    "admittedPlaceOrigins": [
+      "https://venue.openspatials.example"
+    ],
+    "originRole": "unknown-external"
+  },
+  "failurePlaceholder": {
+    "enabled": true,
+    "label": "Blocked scheme bypass",
+    "fallbackGeometry": "badge-only"
+  },
+  "decision": {
+    "status": "refused",
+    "refusalCode": "scheme-bypass-or-direct-fetch",
+    "reason": "Forbidden file: scheme and direct raw fetch bypassing asset-admission/1"
+  }
+}

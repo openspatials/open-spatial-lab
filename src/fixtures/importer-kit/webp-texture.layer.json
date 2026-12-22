@@ -1,0 +1,286 @@
+{
+ "layer": {
+  "schema": "scene-layer/0",
+  "name": "world",
+  "kind": "content",
+  "visible": true,
+  "placement": {
+   "translation": [
+    0,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  "source": {
+   "uri": "webp-texture.gltf",
+   "format": "gltf",
+   "scene": "scenes/0",
+   "header": {
+    "$sha256": "de65d43411cad8b61b7f7ab75950c2e4d846e56d0c99712f6ddaddd0a6d51ef1"
+   }
+  },
+  "info": null,
+  "navigation": null,
+  "environment": {
+   "background": null,
+   "color": null,
+   "intensity": null,
+   "image": null
+  },
+  "entities": [
+   {
+    "id": "nodes/0",
+    "name": "WebP quad",
+    "parent": null,
+    "transform": {
+     "translation": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {
+     "mesh": {
+      "primitives": [
+       {
+        "geometry": "meshes/0/primitives/0",
+        "material": "materials/0"
+       }
+      ]
+     }
+    },
+    "source": {
+     "path": "nodes/0",
+     "type": "node",
+     "mesh": "meshes/0"
+    },
+    "extras": {}
+   }
+  ],
+  "assets": {
+   "geometries": {
+    "meshes/0/primitives/0": {
+     "type": "mesh",
+     "attributes": {
+      "POSITION": {
+       "$typed": "Float32Array",
+       "length": 12,
+       "sha256": "297dc665b2a99a4727cb08759a59f6c3d218c34ac163f364e9f512f0ad430e60"
+      },
+      "NORMAL": {
+       "$typed": "Float32Array",
+       "length": 12,
+       "sha256": "796f0b940d4268e7d9ccbd67f52dca773c768e372dae64d3c1b1caf59e6c8247"
+      },
+      "TEXCOORD_0": {
+       "$typed": "Float32Array",
+       "length": 8,
+       "sha256": "b8fc5bdd8797cc5adc1f6bbfb148cb733803ff70bc9c23184551cbde5bf93c39"
+      }
+     },
+     "indices": {
+      "$typed": "Uint16Array",
+      "length": 6,
+      "sha256": "4a16b824acb5d55f3f9fcaca42323d856db13089fdde0166ae1699c89a2710b0"
+     },
+     "mode": 4,
+     "dynamic": false,
+     "source": {
+      "path": "meshes/0/primitives/0",
+      "accessors": {
+       "POSITION": "accessors/0",
+       "NORMAL": "accessors/1",
+       "TEXCOORD_0": "accessors/2"
+      },
+      "indices": "accessors/3"
+     },
+     "extras": {}
+    }
+   },
+   "materials": {
+    "materials/0": {
+     "model": "pbr",
+     "colorSpace": "linear",
+     "baseColorFactor": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "metallicFactor": 0,
+     "roughnessFactor": 1,
+     "emissiveFactor": [
+      0,
+      0,
+      0
+     ],
+     "baseColorTexture": {
+      "texture": "textures/0",
+      "texCoord": 0
+     },
+     "metallicRoughnessTexture": null,
+     "normalTexture": null,
+     "occlusionTexture": null,
+     "emissiveTexture": {
+      "texture": "textures/1",
+      "texCoord": 0
+     },
+     "doubleSided": false,
+     "alphaMode": "OPAQUE",
+     "alphaCutoff": 0.5,
+     "source": {
+      "path": "materials/0"
+     },
+     "extras": {
+      "gltf": {
+       "name": "checker"
+      }
+     }
+    }
+   },
+   "textures": {
+    "textures/0": {
+     "image": "images/0",
+     "sampler": {
+      "magFilter": 9728,
+      "minFilter": 9728,
+      "wrapS": 10497,
+      "wrapT": 10497
+     },
+     "source": {
+      "path": "textures/0",
+      "sampler": "samplers/0"
+     },
+     "extras": {}
+    },
+    "textures/1": {
+     "image": "images/0",
+     "sampler": {
+      "magFilter": 9728,
+      "minFilter": 9728,
+      "wrapS": 10497,
+      "wrapT": 10497
+     },
+     "source": {
+      "path": "textures/1",
+      "sampler": "samplers/0"
+     },
+     "extras": {
+      "gltf": {
+       "fallbackImage": "images/1"
+      }
+     }
+    }
+   },
+   "images": {
+    "images/0": {
+     "mimeType": "image/webp",
+     "bytes": {
+      "$typed": "Uint8Array",
+      "length": 50,
+      "sha256": "1296604e0f3b9cf7af7cd3c38af901db7d547d0cbc08eaa0cb6bff0fa766fc66"
+     },
+     "source": {
+      "path": "images/0",
+      "from": "data:"
+     },
+     "extras": {
+      "gltf": {
+       "name": "checker.webp"
+      }
+     }
+    },
+    "images/1": {
+     "mimeType": "image/png",
+     "bytes": {
+      "$typed": "Uint8Array",
+      "length": 69,
+      "sha256": "e5dd92acd7d1f9550a1848c765289b33b408f0f6c002fd935696ac778965182d"
+     },
+     "source": {
+      "path": "images/1",
+      "from": "data:"
+     },
+     "extras": {
+      "gltf": {
+       "name": "fallback.png"
+      }
+     }
+    }
+   }
+  },
+  "report": {
+   "translated": {
+    "image": 2,
+    "texture": 2,
+    "sampler": 1,
+    "material": 1,
+    "primitive": 1,
+    "mesh": 1,
+    "node": 1,
+    "scene": 1,
+    "accessor": 4,
+    "bufferView": 4,
+    "buffer": 1
+   },
+   "kept": [],
+   "skipped": [],
+   "refused": [],
+   "diagnostics": []
+  },
+  "extras": {
+   "gltf": {
+    "scenes": [
+     {
+      "name": null,
+      "nodes": [
+       "nodes/0"
+      ],
+      "extras": null
+     }
+    ]
+   }
+  }
+ },
+ "report": {
+  "translated": {
+   "image": 2,
+   "texture": 2,
+   "sampler": 1,
+   "material": 1,
+   "primitive": 1,
+   "mesh": 1,
+   "node": 1,
+   "scene": 1,
+   "accessor": 4,
+   "bufferView": 4,
+   "buffer": 1
+  },
+  "kept": [],
+  "skipped": [],
+  "refused": [],
+  "diagnostics": []
+ }
+}

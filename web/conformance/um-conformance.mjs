@@ -69,3 +69,20 @@ export const UM_CONFORMANCE = Object.freeze({
 export const UM_CONFORMANCE_LABEL =
   "um_conformance: v0.1-baseline ✓ (UM conformance runner; v0.1 accept/reject matrix) · " +
   "evaluator/v0.4:false · full UM conformance:false";
+
+// Honest measured v0.6.0 / v0.7 Lab runtime conformance descriptor (does NOT claim institutional ratification).
+export const UM_V06_V07_CONFORMANCE = Object.freeze({
+  standard: "Universal Manifest v0.6.0 Published Core + v0.7 Pairwise v2",
+  lab_session_schema: "um-lab-session/1",
+  lab_eval_trace_schema: "um-eval-trace/1",
+  context_sha256_pinned: "67091f7f1db101b9007a91991c8ae973664db05604f74f94d2e3caa5492718bf",
+  vendored_core_bundle: "runtime/um-core/public/universal-manifest.mjs",
+  six_stage_evaluator: "runtime/um-core/public/lab-evaluator.mjs",
+  legacy_v04_refused: true,
+  upstream_v06_suite_entries: 346,
+  upstream_v07_suite_entries: 150,
+  lab_contract_fixtures: 11,
+  institutional_ratification_claimed: false,
+  full_conformance: false,
+  verification_command: "node src/um-lab-v07-kit-check.mjs",
+});

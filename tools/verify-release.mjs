@@ -40,12 +40,21 @@ for (const world of readdirSync(join(ROOT, "web", "worlds"))) {
   if (/https:\/\/raw\.githubusercontent\.com/i.test(text)) throw new Error(`${world} still depends on remote models`);
 }
 
+for (const file of files) {
+  if (!file.path.startsWith("runtime/um-core/public/") && !file.path.startsWith("web/manifest/")) continue;
+  if (![".js", ".mjs"].includes(extname(file.path).toLowerCase())) continue;
+  const text = readFileSync(file.absolute, "utf8");
+  if (/\bfetch\s*\(\s*["']https?:\/\//i.test(text)) {
+    throw new Error(`external context/status fetch literal forbidden in offline UM runtime: ${file.path}`);
+  }
+}
+
 const browserImportMap = new Map();
 const closureQueue = [];
 const closureVisited = new Set();
 const staticExtensions = new Set([
-  ".css", ".glb", ".gltf", ".html", ".jpeg", ".jpg", ".js", ".json",
-  ".mjs", ".png", ".svg", ".vrm", ".wasm", ".woff", ".woff2",
+  ".css", ".filamat", ".glb", ".gltf", ".html", ".jpeg", ".jpg", ".js", ".json",
+  ".ktx2", ".mjs", ".png", ".svg", ".vrm", ".wasm", ".woff", ".woff2", ".x3d",
 ]);
 
 function cleanSpecifier(value) {
@@ -62,6 +71,7 @@ function browserRoute(absolute) {
   const path = relative(ROOT, absolute).split(sep).join("/");
   const routes = [
     ["web/vendor/scene-core/", "runtime/scene-core/public/"],
+    ["web/vendor/universal-manifest/", "runtime/um-core/public/"],
     ["web/vendor-three-examples/", "node_modules/three/examples/jsm/"],
     ["web/vendor/extension-host/", "runtime/extension-host/"],
     ["web/fixtures/extension-host/", "src/fixtures/extension-host/"],
@@ -98,7 +108,13 @@ function localResource(specifier) {
 
 function resolveReference(specifier, referrer, context, kind) {
   const value = cleanSpecifier(specifier);
-  if (!value || /^(?:data|blob|https?|wss?):/i.test(value) || value.startsWith("#")) return null;
+  if (!value || /^(?:data|blob|https?|wss?):/i.test(value)) return null;
+  if (value.startsWith("#")) {
+    if (kind === "module" && browserImportMap.has(value)) {
+      return existingModule(browserRoute(resolve(ROOT, "web", cleanSpecifier(browserImportMap.get(value)))));
+    }
+    return null;
+  }
   if (context === "node") {
     if (!value.startsWith(".") && !value.startsWith("/")) return null;
     return existingModule(resolve(dirname(referrer), value));
@@ -106,6 +122,7 @@ function resolveReference(specifier, referrer, context, kind) {
   if (runtimeRoute(value)) return null;
   if (value.startsWith("/")) {
     if (value.startsWith("/vendor/scene-core/")) return existingModule(join(ROOT, "runtime/scene-core/public", value.slice(19)));
+    if (value.startsWith("/vendor/universal-manifest/")) return existingModule(join(ROOT, "runtime/um-core/public", value.slice(27)));
     if (value.startsWith("/vendor-three-examples/")) return existingModule(join(ROOT, "node_modules/three/examples/jsm", value.slice(23)));
     return existingModule(join(ROOT, "web", value.slice(1)));
   }
@@ -116,8 +133,11 @@ function resolveReference(specifier, referrer, context, kind) {
   if (kind !== "module") return existingModule(browserRoute(resolve(ROOT, "web", value)));
   // A module check under Node reads the list directly; a browser never reaches this import (RUNS_IN_NODE).
   if (value === "node:module" && relative(ROOT, referrer) === join("web", "worlds-list.mjs")) return null;
-  // The extension host loads its Node adapter only under Node (no globalThis.Worker); a page loads sandbox-web.mjs.
-  if (value.startsWith("node:") && relative(ROOT, referrer) === join("runtime", "extension-host", "sandbox-node.mjs")) return null;
+  // The extension host and glTF worker pool load their Node adapters only under Node (no globalThis.Worker); a page loads the web adapter.
+  if (value.startsWith("node:") && (
+    relative(ROOT, referrer) === join("runtime", "extension-host", "sandbox-node.mjs")
+    || relative(ROOT, referrer) === join("runtime", "scene-core", "public", "import", "gltf", "decoder-worker-node.mjs")
+  )) return null;
   const mapped = mappedBrowserImport(value);
   if (!mapped) throw new Error(`unmapped browser import: ${relative(ROOT, referrer)} -> ${value}`);
   return existingModule(browserRoute(resolve(ROOT, "web", cleanSpecifier(mapped))));

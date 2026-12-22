@@ -1,0 +1,145 @@
+{
+  "schema": "presence-sync/1",
+  "fixtureId": "bad-presence-permanent-id-correlation",
+  "description": "Planted-invalid refusal fixture: unconsented cross-world permanent visitor ID correlation exposing global account DID and hardware ID without consent.",
+  "sessionMode": "live-world",
+  "worldContext": {
+    "worldId": "world-lobby-01",
+    "locationId": "loc-lobby-main",
+    "worldOrigin": "https://world-a.openspatials.example",
+    "worldServerRevision": 30,
+    "sceneContractRef": "scene/0",
+    "layersContractRef": "scene-layers/1",
+    "avatarContractRef": "scene-avatar/1",
+    "expressionContractRef": "avatar-expression/1",
+    "moverContractRef": "animation-solver-pipeline/1"
+  },
+  "transport": {
+    "kind": "world-server-ws",
+    "endpointUri": "wss://world-a.openspatials.example/api/lobby/presence",
+    "authMode": "first-message-token",
+    "localPreviewOnly": false,
+    "crossMachineVisible": true,
+    "supportsUnreliableDeltas": false
+  },
+  "lifecyclePolicy": {
+    "ttl_ms": 10000,
+    "hiddenTabTtl_ms": 60000,
+    "heartbeatInterval_ms": 3000,
+    "staleReap_ms": 4000,
+    "departTombstone_ms": 5000,
+    "maxConcurrentVisitors": 64,
+    "preventHeartbeatResurrection": true
+  },
+  "quantization": {
+    "positionResolution_mm": 1.0,
+    "quaternionEncoding": "smallest-three-12bit",
+    "expressionWeightBits": 8,
+    "minPositionDelta_m": 0.005,
+    "minYawDelta_rad": 0.005,
+    "minJointDelta_rad": 0.01,
+    "minExpressionWeightDelta": 0.02
+  },
+  "interpolation": {
+    "bufferDelay_ms": 100,
+    "maxExtrapolation_ms": 250,
+    "snapThreshold_m": 3.0,
+    "correctionSmoothing_s": 0.12,
+    "minPlayerSeparation_m": 0.72
+  },
+  "interestManagement": {
+    "mode": "radius-rings",
+    "interestRadius_m": 80.0,
+    "hysteresisMargin_m": 5.0,
+    "maxVisibleVisitors": 64,
+    "uplinkMaxPacketsPerSecond": 15,
+    "downlinkAggregateMaxPacketsPerSecond": 160,
+    "downlinkMaxBytesPerSecond": 65536,
+    "lodTiers": [
+      {
+        "tier": "high",
+        "minDistance_m": 0.0,
+        "maxDistance_m": 80.0,
+        "maxPacketsPerSecond": 15,
+        "jointSubsetMode": "root-locomotion-only",
+        "expressionSyncEnabled": true,
+        "avatarLodTarget": "high"
+      }
+    ]
+  },
+  "privacy": {
+    "visitorIdPolicy": {
+      "mode": "ephemeral-session",
+      "rotatesOnWorldCrossing": false,
+      "exposesGlobalAccountId": true,
+      "exposesHardwareOrDeviceId": true,
+      "permanentCorrelationConsent": {
+        "granted": false
+      }
+    },
+    "targetLayerOnly": "visitors",
+    "viewerPoseLeakedToExtensions": false,
+    "viewerPoseLeakedToExternalOrigins": false,
+    "allowedOutboundOrigins": [
+      "https://world-a.openspatials.example"
+    ],
+    "sharedAvatarItems": [
+      "avatar.model"
+    ],
+    "shareBodyDetails": "none"
+  },
+  "capabilities": {
+    "contract": "presence-sync/1",
+    "moduleId": "engine.net.world-server-ws",
+    "features": {
+      "liveMultiMachine": { "status": "supported" },
+      "webrtcFastPath": { "status": "unavailable", "reason": "not enabled" },
+      "spatialInterestCulling": { "status": "supported" },
+      "quantizedPoseDeltas": { "status": "supported" },
+      "expressionDeltaSync": { "status": "supported" },
+      "pairwiseVisitorPrivacy": { "status": "unavailable", "reason": "reuses global DID" },
+      "inPlaceVisitorsSync": { "status": "supported" }
+    }
+  },
+  "events": [
+    {
+      "eventIndex": 0,
+      "at_ms": 1000,
+      "direction": "inbound",
+      "kind": "join",
+      "sessionVisitorId": "did:web:alice.example#global-account",
+      "seq": 1,
+      "serverRevision": 31,
+      "frameStep": 2,
+      "distanceToLocal_m": 4.0,
+      "assignedLodTier": "high",
+      "payload": {
+        "displayName": "Alice",
+        "bodyKind": "glb-body",
+        "sceneRepresentation": "skinned-mesh"
+      }
+    }
+  ],
+  "sceneWrites": [
+    {
+      "at_ms": 1000,
+      "op": "addEntity",
+      "targetLayer": "visitors",
+      "layerRole": "application",
+      "sourceFormat": "application",
+      "writerKind": "application",
+      "writerId": "app:visitors",
+      "entityId": "visitor-did:web:alice.example#global-account",
+      "syncKind": "in-place",
+      "worldRebuilds": 0
+    }
+  ],
+  "expectedFinalState": {
+    "activeVisitorIds": ["did:web:alice.example#global-account"],
+    "tombstonedVisitorIds": [],
+    "culledVisitorIds": [],
+    "visitorsLayerEntityIds": ["visitor-did:web:alice.example#global-account"],
+    "blockedResurrections": 0,
+    "worldRebuildCount": 0
+  }
+}

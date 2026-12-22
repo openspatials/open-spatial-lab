@@ -1,0 +1,69 @@
+{
+  "spatialID": "declare-widget-withdrawn-world",
+  "title": "Declare widget withdrawn world",
+  "_note": "Declare withdrawn test world: the Declare test world with a place withdrawn list (declare-withdrawn.json, on its own origin) that names the room poll's carrier manifest as revoked. The widget must be refused at stage status and its module never fetched. Opened only by URL; it is not in the worlds list.",
+  "root": 0,
+  "webofworlds_extension": {
+    "extension_status_list": {
+      "url": "declare-withdrawn.json"
+    }
+  },
+  "nodes": [
+    {
+      "id": 0,
+      "label": "declare-widget-test-world",
+      "children": [
+        1
+      ],
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 1,
+      "label": "room-poll",
+      "parent": 0,
+      "children": [],
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -1.5,
+        0,
+        -2,
+        1
+      ],
+      "webofworlds_extension": {
+        "universal_extension_manifests": [
+          {
+            "url": "carriers/room-poll.json"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -13,12 +13,10 @@ const VRM_ATTACHMENT_POINTS = new Set([
 ]);
 
 /**
- * one catalog item (web/assets/
- * equip-catalog.json, self-authored CC0 GLBs). itemId doubles as the asset
- * file basename. localTransforms are the catalog's tuned on-body fits — the
- * layer's 0.2 asset pre-scale is already accounted for (see the catalog's
- * layer_scale_factor note). assetUri is absolute (the node-side packet
- * validator in src/equipment-foundation.js requires an absolute http(s) URI).
+ * One catalog item from SHARED_CATALOG_ITEMS (generated from spatial-interop
+ * assets.json via site-src/catalog/apply.mjs; web/assets/equip-catalog.json is
+ * retired). assetUri stays an absolute http(s) URI (required by
+ * src/equipment-foundation.js).
  */
 function featureItem(record) {
   const itemId = record.key.replace(/^item-/, "");
@@ -27,10 +25,18 @@ function featureItem(record) {
     "equip-crown": [[0, .12, 0], [0, 0, 0, 1]], "equip-torch": [[0, .02, -.03], [0, 0, 0, 1]],
     "equip-shield": [[0, 0, -.02], [0, .7071068, 0, .7071068]],
     "equip-hammer": [[0, .02, -.04], [.5, 0, 0, .8660254]], "equip-mug": [[0, 0, -.03], [0, 0, 0, 1]],
-  }[itemId];
+    // X3D static-anchor fallback offsets relative to ATTACHMENT_ANCHOR_PRESETS
+    // (head: [0, 1.55, 0.12], upperChest: [0, 1.22, 0.18]); Three.js ignores
+    // localTransform and runs the shared placement evaluator per avatar body.
+    "airport-glasses": [[0, .1, .025], [0, 0, 0, 1]],
+    "airport-badge": [[.095, .155, .022], [0, 0, 0, 1]],
+    "airport-backpack": [[0, .125, -.355], [0, 1, 0, 0]],
+    "airport-tablet": [[0, -.06, .16], [0, .887011, .461749, 0]],
+  }[itemId] || [[0, 0, 0], [0, 0, 0, 1]];
   return {
     itemId,
     catalogKey: record.key,
+    slot: catalogSlotOf(record),
     assetUri: new URL(withBase(record.url), window.location.origin).href,
     attachmentPoint: record.attachment.vrm.humanoid_bone,
     // Retained only for legacy non-evaluator representations. The shared
@@ -41,18 +47,36 @@ function featureItem(record) {
   };
 }
 
+function catalogSlotOf(record) {
+  if (record.slot === "face" || record.attachment?.fit?.placement?.rule === "face") return "face";
+  if (record.slot === "chest" || record.attachment?.fit?.placement?.anchor === "chest") return "chest";
+  if (record.slot === "back" || record.attachment?.fit?.placement?.anchor === "back") return "back";
+  if (record.slot === "twoHands" || record.attachment?.fit?.hands === 2) return "twoHands";
+  return record.attachment.vrm.humanoid_bone;
+}
+
 /**
- * the inventory — per-slot equippable options for the
- * three simultaneous equip slots (HEAD + LEFT hand + RIGHT hand, #11). Each
- * option is a complete equippedItems[] entry (passes validateEquippedItems and
- * attaches to the slot's real VRM humanoid bone). The player UI (app.js
- * inventory panel) swaps the slot's item live; every entry works on ANY avatar
- * variant including the dwarf.
+ * Per-slot equippable options from SHARED_CATALOG_ITEMS across head, hands,
+ * face, chest, back, and two-handed carry slots. Each option is a complete
+ * equippedItems[] entry passing validateEquippedItems().
  */
 export function inventorySlots() {
-  return [["head", "Head"], ["leftHand", "Left hand"], ["rightHand", "Right hand"]].map(([slot, label]) => ({
-    slot, label, options: SHARED_CATALOG_ITEMS.filter(record => record.attachment.vrm.humanoid_bone === slot).map(featureItem),
-  }));
+  const order = [
+    ["head", "Head"],
+    ["leftHand", "Left hand"],
+    ["rightHand", "Right hand"],
+    ["face", "Face"],
+    ["chest", "Chest"],
+    ["back", "Back"],
+    ["twoHands", "Two hands"],
+  ];
+  return order
+    .map(([slot, label]) => ({
+      slot,
+      label,
+      options: SHARED_CATALOG_ITEMS.filter((record) => catalogSlotOf(record) === slot).map(featureItem),
+    }))
+    .filter((group) => group.options.length > 0);
 }
 
 export function defaultEquippedItems() {

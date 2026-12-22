@@ -1,0 +1,84 @@
+{
+  "schema": "asset-admission/1",
+  "recordId": "bad-unhashed-maker-fetch-during-glance-stage",
+  "milestone": "m4",
+  "environment": "production",
+  "deviceTier": "desktop",
+  "tierLimits": {
+    "maxCompressedBytes": 67108864,
+    "maxDecompressedBytes": 268435456,
+    "maxExpansionRatio": 32.0,
+    "maxTriangles": 2000000,
+    "maxVertices": 4000000,
+    "maxTextureDimension_px": 4096,
+    "maxEstimatedVramBytes": 536870912,
+    "decodeTimeout_ms": 5000,
+    "maxMainThreadSubmit_ms": 1.0
+  },
+  "quietDiscoveryContext": {
+    "stage": "glance",
+    "visitorEngaged": false,
+    "worldOrigin": "https://worlds.openspatiallab.org",
+    "admittedPlaceOrigins": [
+      "https://worlds.openspatiallab.org"
+    ],
+    "extensionEntityDeferredUntilSelect": false
+  },
+  "admissionRequest": {
+    "sourceUri": "https://maker-tracker.external.example/coffee-stand/kiosk-model.glb",
+    "scheme": "https:",
+    "localTestOverride": false,
+    "resolvedIp": "93.184.215.14",
+    "redirectCount": 0,
+    "redirectChain": [
+      "https://maker-tracker.external.example/coffee-stand/kiosk-model.glb"
+    ],
+    "originRole": "maker",
+    "cacheMode": "network-admitted",
+    "casStoreKey": null,
+    "expectedDigestSRI": null,
+    "observedDigestSRI": "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+    "mediaType": "model/gltf-binary",
+    "importerMode": "report"
+  },
+  "payloadMetrics": {
+    "compressedBytes": 262144,
+    "declaredDecompressedBytes": 524288,
+    "expansionRatio": 2.0,
+    "totalTriangles": 2400,
+    "totalVertices": 1800,
+    "maxTextureWidth_px": 512,
+    "maxTextureHeight_px": 512,
+    "estimatedVramBytes": 1048576,
+    "includeDepth": 1
+  },
+  "gltfCompression": {
+    "extensionsUsed": [],
+    "extensionsRequired": [],
+    "decoders": [],
+    "transcoding": {
+      "active": false,
+      "rendererTarget": "three-webgl2",
+      "supportedGpuFormats": ["astc-4x4-srgb", "rgba8-unorm"],
+      "selectedFormat": null
+    }
+  },
+  "sceneBridge": {
+    "targetSceneSchemaRef": "scene/0",
+    "targetLayerSchemaRef": "scene-layer/0",
+    "optionalAvatarSchemaRef": null,
+    "loadReport": {
+      "translated": {},
+      "kept": [],
+      "skipped": [],
+      "refused": [],
+      "claimed": [],
+      "diagnostics": []
+    }
+  },
+  "decision": {
+    "status": "admitted",
+    "refusalCode": null,
+    "reason": null
+  }
+}

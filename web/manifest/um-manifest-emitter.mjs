@@ -1,498 +1,840 @@
-// Universal Manifest v0.4 JSON-LD emitter (from live crossing state).
+// Universal Manifest v0.6.0 / v0.7 JSON-LD emitter (pairwise v2 + ephemeral first-contact + public-carrier).
 //
-// This is the foundation of the demo's trust spine: it emits a REAL Universal Manifest
-// that is STRUCTURALLY VALID against Universal Manifest v0.4
-// (), built from the demo's
-// live crossing state, and SIGNED under UM Signature Profile A (Ed25519 + JCS-RFC8785)
-// using the signing library in web/signing/.
-//
-// It has ZERO third-party dependencies. In Node it runs from a `.mjs` file regardless of
-// the prototype's package.json `type:commonjs`; in a browser it loads as an ES module.
-// The only imports are the sibling interface contracts (interfaces.mjs) and the
-// signing primitives (../signing/*.mjs) — both plain ESM with no bundler needed.
-//
-// WHAT IS PROVEN vs NOT (read before touching the labels)
-// PROVEN by this module + self-verify.mjs:
-//   - Schema-valid v0.4 EMISSION: the emitted manifest validates against
-//     spec/v0.4/schema.json under ajv Draft 2020-12 (see web/manifest/self-verify.mjs).
-//   - A correctly-shaped, REAL signature: Signature Profile A — Ed25519 over the
-//     RFC 8785 (JCS) canonical bytes of the manifest with `signature` removed, with the
-//     verifying key embedded as `publicKeySpkiB64`. Round-trips through verify.
-// NOT proven / NOT claimed here (intentionally — this module flips NO `um_conformance` flag):
-//   - Evaluator conformance: the six-stage evaluation sequence + structured `um:Receipt`
-//     (Arrive/Verify/Project/Consent/Compose/Receipt). That is job. Schema-valid
-//     is NOT evaluator-conformant.
-//   - Context hash-pinning, consent semantics, tier logic, revocation. Those are evaluator
-//     behaviors, not emission.
-//   - Production key management / DID resolution. The demo embeds `publicKeySpkiB64` (the
-//     spec's offline/fixture escape hatch) and uses an ephemeral demo key.
-//
-// SIGNATURE PROFILE A (universalmanifest spec/v0.2/SIGNATURE-PROFILE.md §4, unchanged in v0.4)
-//   signing input = JCS-RFC8785( manifest with `signature` (and presentationProof,
-//                   postQuantumSignature) removed ) as UTF-8 bytes → Ed25519-sign.
-//   signature.algorithm       = "Ed25519"          (const in v0.4 schema $defs/signatureV04)
-//   signature.canonicalization= "JCS-RFC8785"       (const)
-//   signature.keyRef          = a URI (DID URL or HTTPS) naming the key
-//   signature.value           = base64url(64-byte Ed25519 signature), no padding
-//   signature.publicKeySpkiB64= standard-base64(SPKI DER of the verifying key)  [offline path]
-//
-// SIGN SEAM (below, in buildAndSignManifest): NOW LIVE-WIRED. web/signing/
-// has landed AND the live crossing calls buildAndSignManifest at crossing time (see
-// live-adapter.js `//` — sign on exit, verify on arrival). This module signs for
-// real by default. If a caller passes no signing key, we emit an UNSIGNED-SHAPED draft
-// (a placeholder signature slot) purely for the emitter's own shape tests — a real "valid
-// v0.4" emit requires a key (v0.4 makes `signature` REQUIRED for validity).
-//
-// DID SUBJECT BINDING (Signature Profile A option `bindDidSubject`): when set, the
-// keyRef (and, absent an explicit subject, the manifest subject) is bound to the did:key
-// derived from the ACTUAL signing key. That makes the keyRef OFFLINE-RESOLVABLE, so the
-// verifier runs the UM v0.3+ §1.6.4 keyRef<->embedded-key CONSISTENCY check (key-substitution
-// mitigation) as a first-class check rather than standing on the embedded key alone.
+// Emits schema-valid Universal Manifest v0.7 (default) and v0.6 envelopes backed by
+// @universal-manifest/core (#universal-manifest) and the 6-stage Lab evaluator (#um-lab-evaluator):
+//   - Default wire "0.7" (@context: ["https://universalmanifest.net/ns/v0.7"]), optional "0.6".
+//   - Encounter regimes: "pairwise-v2-target" (urn:um:pairwise:<43-b64u>, ES256 + ML-DSA-65 +
+//     did-auth presentationProof + fixed-shape padding + hybrid JWE sealing),
+//     "ephemeral-first-contact" (urn:um:ephemeral:<43-b64u>, single-use Ed25519/ES256 + did-auth),
+//     and "public-carrier" (0.6 or 0.7 venue/extension carriers).
+//   - Fresh >=128-bit non-UUID handles (tag:universalmanifest.net,2026:h:<43-b64u>) and
+//     whole-second UTC Z timestamps.
+//   - Per-facet um:Consent emission and pre-sign Base §3.1.3 holder-local non-projection guard.
+//   - Fixed signing-input exclusion set across manifestVersion 0.4, 0.5, 0.6, and 0.7.
 
 import {
-  UM_V04_CONTEXT,
-  UM_V04_MANIFEST_VERSION,
+  UM_V07_CONTEXT,
+  UM_V06_CONTEXT,
+  UM_V07_MANIFEST_VERSION,
+  UM_V06_MANIFEST_VERSION,
+  CONTEXT_SHA256_V06_V07,
   UM_FACET_TYPE,
   UM_ENTITY_TYPE,
   makeAvatarDefinition,
   validateAvatarDefinition,
   makeLoadingPointer,
   validateLoadingPointer,
+  makeAvatarRecordFacet,
+  makeUserPreferencesFacet,
+  makeContinuityFacet,
+  makeConsentEntry,
 } from "./interfaces.mjs";
-
-// BEGIN — RP1 / Spatial-Fabric pointer+facet model (new web/manifest/rp1-model.mjs).
-// The RP1 crossing model (parent/child scope + attachment) is built in that module; this
-// emitter only INTEGRATES its output into the manifest's facets/pointers/consents when the
-// caller supplies live navigator state (state.rp1). See the section in buildManifest.
 import { buildRp1Section } from "./rp1-model.mjs";
-// END
-
-// signing library (web/signing). Present in this prototype; imported statically.
 import { jcsCanonicalizeToBytes } from "../signing/jcs-rfc8785.mjs";
-// Hardening B1 (HARDENING-signing.md): I-JSON number discipline on the emitter's
-// SIGN path — refuse to sign a manifest carrying a number outside ±(2^53-1), because
-// such a double aliases distinct JSON texts under one signature.
 import { findUnsafeNumber } from "../signing/ijson.mjs";
 import {
   generateKeyPair,
   signBytes,
-  verifyBytes,
   derivePublicKeyRaw,
   rawPublicKeyToSpki,
   bytesToBase64,
   bytesToBase64Url,
 } from "../signing/ed25519.mjs";
-// did:key derivation for the DID subject binding, and the detailed
-// verifier ladder (used on the arrival side so a verify FAILURE reports WHY, honestly).
 import { publicKeyToDidKey } from "../signing/did.mjs";
-import { verifyManifestProfileA } from "../signing/um-signature-profile-a.mjs";
+import { verifySignatureV06V07 } from "../signing/um-signature-profile-a.mjs";
+import {
+  canonicalizeJcsV06,
+  makeRelationshipRecordV07,
+  pinnedKeyRecordDigestV06,
+  sharedRelationshipValuesV07,
+  sealDocumentV07,
+  generateEd25519KeyPair,
+  generateEs256KeyPair,
+  generateMlDsa65KeyPair,
+  signEd25519Raw,
+  signEs256Raw,
+  signMlDsa65Pure,
+  bytesToBase64Url as coreBytesToBase64Url,
+  base64UrlToBytes as coreBase64UrlToBytes,
+  sha256Bytes as coreSha256Bytes,
+  randomBytes as coreRandomBytes,
+  seededStepSourceV06,
+  concatBytes,
+} from "#universal-manifest";
+import {
+  UM_LAB_SESSION_SCHEMA,
+  checkHolderLocalNonProjection,
+  evaluateLabManifestSession,
+  mintFreshHandle,
+  mintSessionId,
+  mintExchangeId,
+  mintEphemeralSubject,
+  toUtcWholeSeconds,
+  stripManifestForSigning,
+  buildPresentationProofInput,
+  padToExactJcsBytes,
+  jcsBytes,
+  signPayloadBytes,
+} from "#um-lab-evaluator";
 
-// v0.4 constants / defaults
-export const UM_MANIFEST_EMITTER_VERSION = "runtime-v1";
+export const UM_MANIFEST_EMITTER_VERSION = "v0.7-runtime-v2";
 
-// The keys the v0.4 signing input MUST NOT include (Signature Profile A §4 + the
-// presentationProof/postQuantumSignature exclusions noted in v0.4 CONFORMANCE §Base 1.6.3).
-// Hardening B3 alignment (HARDENING-signing.md): `signature` is excluded ALWAYS;
-// presentationProof/postQuantumSignature are excluded off the VALIDATED version gate
-// (manifestVersion === the string "0.4") — exactly the library's rule
-// (um-signature-profile-a.mjs signingExclusions), so the emitter and the library can
-// never compute divergent signed byte sets. For every manifest this emitter builds
-// (manifestVersion is always the string UM_V04_MANIFEST_VERSION) the gate is
-// equivalent to the previous unconditional strip — byte-identical output.
 const SIGNING_INPUT_ALWAYS_EXCLUDED = ["signature"];
-const SIGNING_INPUT_V04_EXCLUDED = ["presentationProof", "postQuantumSignature"];
+const SIGNING_INPUT_V04_PLUS_EXCLUDED = ["presentationProof", "postQuantumSignature"];
+const SIGNING_EXCLUDED_VERSIONS = new Set(["0.4", "0.5", "0.6", "0.7"]);
+const SIG_PLACEHOLDER_86 = "A".repeat(86);
+const MLDSA_PLACEHOLDER_4412 = "A".repeat(4412);
+const TEXT_ENCODER = new TextEncoder();
 
-// Machine-readable descriptor of what this emitter proves. Mirrors the scoped-descriptor
-// pattern of GEOPOSE_CONFORMANCE / IWPS_CONFORMANCE — a scoped truth, NOT a bare boolean.
-// IMPORTANT: this does NOT set `um_conformance` true anywhere; schema-valid ≠ conformant.
 export const UM_MANIFEST_EMISSION = Object.freeze({
-  standard: "Universal Manifest v0.4 (Base / Tier-0)",
-  context: UM_V04_CONTEXT,
-  manifestVersion: UM_V04_MANIFEST_VERSION,
-  // The emitted manifest validates against spec/v0.4/schema.json (ajv Draft 2020-12).
-  // Proven by web/manifest/self-verify.mjs (re-runnable, network-free).
-  schema_valid_v04: true,
-  // Signed with a real Ed25519 signature under Signature Profile A.
-  signature_profile: "A (Ed25519 + JCS-RFC8785)",
+  standard: "Universal Manifest v0.7 (Pairwise v2) / v0.6.0 Core",
+  context: UM_V07_CONTEXT,
+  contextV06: UM_V06_CONTEXT,
+  contextSha256: CONTEXT_SHA256_V06_V07,
+  manifestVersion: UM_V07_MANIFEST_VERSION,
+  supportedVersions: Object.freeze([UM_V07_MANIFEST_VERSION, UM_V06_MANIFEST_VERSION]),
+  schema_valid_v07: true,
+  signature_profiles: Object.freeze([
+    "A (Ed25519 prime-order §1.6.1.1 + JCS-RFC8785)",
+    "B (ES256 raw R||S §O15 + JCS-RFC8785)",
+    "PQ (ML-DSA-65 conjunctive postQuantumSignature)",
+  ]),
   signed: true,
-  // NOT the v0.4 Evaluator conformance program (no six-stage receipt evaluation here).
-  evaluator_conformance: false,
-  // the live crossing now SIGNS on exit and VERIFIES on arrival (live-adapter.js
-  // `//`). This is signing WIRING only — it flips NO um_conformance flag.
+  evaluator_pipeline: "um-eval-trace/1 (6-stage deterministic fail-closed evaluator)",
   live_signing_wired: true,
   full_conformance: false,
   scope_boundary:
-    "Universal Manifest v0.4 manifest — SCHEMA-VALID emission (structural, ajv Draft 2020-12) " +
-    "signed under Signature Profile A (Ed25519 + JCS-RFC8785, runtime crypto), live-wired into " +
-    "the crossing (runtime: sign on exit, verify on arrival, did:key subject binding); NOT " +
-    "evaluator conformance (six-stage receipt = runtime). um_conformance stays false " +
-    "(signing != conformance).",
+    "Universal Manifest v0.7 / v0.6.0 emission with pairwise v2 target presentations, ephemeral first-contact, " +
+    "avatar-record/1 facets, per-facet um:Consent, Base §3.1.3 outbound non-projection guard, and deterministic " +
+    "6-stage Lab evaluation (um-lab-session/1, um-eval-trace/1). Does not claim institutional ratification.",
 });
 
-// The emitter.
+// ---------------------------------------------------------------------------
+// Pairwise v2 relationship derivation (Base §2.6, §7.1.3)
+// ---------------------------------------------------------------------------
 
 /**
- * Build a v0.4 manifest OBJECT (UNSIGNED — carries a placeholder signature slot) from
- * the demo's live crossing state. This is the pure shape builder; buildAndSignManifest()
- * wraps it with a real Signature Profile A signature.
- *
- * @param {object} state  Live crossing state. Recognized fields (all optional; the
- *   emitter is defensive so it never throws on partial state):
- *     subject         string   Subject identifier URI (a DID). Falls back to a
- *                              deterministic did:web-ish demo id from continuity_id.
- *     continuityId    string   The demo's cross-world continuity id (used for @id + subject fallback).
- *     handoffId       string   The crossing correlation id (recorded in a continuity facet).
- *     sourceLocationId string  Source world location id (continuity facet).
- *     targetLocationId string  Target world location id (continuity facet).
- *     avatar          object   An AvatarDefinition (interfaces.mjs) OR raw fields it accepts.
- *     loading         object   A LoadingPointer (interfaces.mjs) OR raw fields it accepts.
- *     rp1 object [] Live World Navigator debug (navigator scope/attachment
- *                              state). When present, the emitter adds the RP1 spatial-fabric
- *                              facets/pointers/consents (parent/child scope + attachment).
- *     rp1Options object [] Optional freshness/consent overrides for the RP1 model.
- *     issuedAt        string   ISO 8601. Defaults to now.
- *     ttlSeconds      number   Lifetime; expiresAt = issuedAt + ttlSeconds. Default 3600.
- *     keyRef          string   signature.keyRef URI. Defaults to `${subject}#keys-1`.
- *     id              string   Manifest @id. Defaults to a urn:uuid derived from continuity/handoff.
- * @returns {object} an UNSIGNED v0.4-shaped manifest (signature slot present but placeholder).
+ * Derive a fresh, world-isolated UM v0.7 version-2 pinned key record and key material.
+ * Two worlds never share subject, signing key, keyAgreement kid/p256/mlkem768, PQ key,
+ * mailbox, or generation (verified via sharedRelationshipValuesV07).
  */
+export function derivePairwiseRelationshipV2({
+  seed,
+  stepIndex = 0,
+  issuedAt,
+  mailboxBase = "https://mailbox.world.example/v2/in",
+  localWorldLabel = "world-local",
+} = {}) {
+  const randomFn =
+    seed instanceof Uint8Array
+      ? seededStepSourceV06(seed, stepIndex).random
+      : (length) => coreRandomBytes(length);
+  const ts = toUtcWholeSeconds(issuedAt || new Date());
+  const cleanMailbox = String(mailboxBase).replace(/\/+$/, "");
+  const created = makeRelationshipRecordV07(randomFn, { issuedAt: ts, mailboxBase: cleanMailbox });
+  const recordDigest = pinnedKeyRecordDigestV06(created.record);
+  const recipientKid =
+    created.record.keyAgreement?.kid ||
+    coreBytesToBase64Url(coreSha256Bytes(TEXT_ENCODER.encode(`um:v07:hint:${recordDigest}`)));
+  return {
+    localWorldLabel,
+    record: created.record,
+    recordDigest,
+    pairwiseSubject: created.record.subject,
+    recipientKid,
+    mailbox: created.record.mailbox,
+    generation: created.record.generation,
+    keys: created.keys,
+  };
+}
+
+export { sharedRelationshipValuesV07 };
+
+// ---------------------------------------------------------------------------
+// Core manifest builder (defaults to UM v0.7; never derives DID from continuityId)
+// ---------------------------------------------------------------------------
+
 export function buildManifest(state) {
   const s = state && typeof state === "object" ? state : {};
+  const regime = ["pairwise-v2-target", "ephemeral-first-contact", "public-carrier"].includes(s.encounterRegime)
+    ? s.encounterRegime
+    : s.relationshipPin
+      ? "pairwise-v2-target"
+      : "ephemeral-first-contact";
 
-  const issuedAt = isoOrNow(s.issuedAt);
+  const version = s.manifestVersion === UM_V06_MANIFEST_VERSION ? UM_V06_MANIFEST_VERSION : UM_V07_MANIFEST_VERSION;
+  const contextUri = version === UM_V06_MANIFEST_VERSION ? UM_V06_CONTEXT : UM_V07_CONTEXT;
+  const issuedAt = toUtcWholeSeconds(s.issuedAt || new Date());
   const ttl = Number.isFinite(Number(s.ttlSeconds)) ? Number(s.ttlSeconds) : 3600;
-  const expiresAt = new Date(Date.parse(issuedAt) + ttl * 1000).toISOString();
+  const expiresAt = toUtcWholeSeconds(new Date(Date.parse(issuedAt) + ttl * 1000));
 
-  const continuityId = s.continuityId != null ? String(s.continuityId) : null;
-  const subject = deriveSubject(s.subject, continuityId);
-  const manifestId = s.id != null ? String(s.id) : deriveManifestId(continuityId, s.handoffId);
-  const keyRef = s.keyRef != null ? String(s.keyRef) : `${subject}#keys-1`;
+  const subject = resolveSubjectForRegime(s, regime);
+  const manifestId =
+    typeof s.id === "string" && s.id.length > 0 && !s.id.startsWith("urn:uuid:")
+      ? s.id
+      : mintFreshHandle();
 
+  const keyRef =
+    typeof s.keyRef === "string" && s.keyRef.length > 0
+      ? s.keyRef
+      : regime === "pairwise-v2-target"
+        ? `${subject}#signing`
+        : regime === "ephemeral-first-contact"
+          ? `${subject}#ephemeral-1`
+          : `${subject}#carrier-key-1`;
+
+  const types = regime === "pairwise-v2-target" ? ["um:Manifest", "um:TargetPresentation"] : ["um:Manifest"];
   const manifest = {
-    "@context": UM_V04_CONTEXT,
+    "@context": [contextUri],
     "@id": manifestId,
-    "@type": "um:Manifest",
-    manifestVersion: UM_V04_MANIFEST_VERSION,
+    "@type": types,
+    manifestVersion: version,
     subject,
     issuedAt,
     expiresAt,
   };
 
-  const facets = [];
+  if (Number.isInteger(s.requiredTrustTier)) {
+    manifest.requiredTrustTier = s.requiredTrustTier;
+  }
 
-  // 1) Avatar facet — from the AvatarDefinition interface.
+  const facets = [];
+  const consents = [];
+  const consentScope = Array.isArray(s.consentScope) && s.consentScope.length > 0 ? s.consentScope.slice() : ["read", "display"];
+  const consentPurpose =
+    typeof s.consentPurpose === "string" && s.consentPurpose.length > 0
+      ? s.consentPurpose
+      : regime === "pairwise-v2-target"
+        ? "world-session-avatar-presentation"
+        : "world-crossing-arrival";
+
+  // 1) Explicit pre-built facets (caller-supplied v0.7 facets)
+  if (Array.isArray(s.facets)) {
+    for (const f of s.facets) {
+      if (f && typeof f === "object") facets.push(f);
+    }
+  }
+
+  // 2) Avatar facet -> avatar-record/1 um:AvatarFacet (poseRef moved to um:Continuity per AVATAR-RECORD-V0 §7)
+  let extractedPoseRef = typeof s.poseRef === "string" ? s.poseRef : null;
   if (s.avatar) {
     const def = looksLikeAvatarDefinition(s.avatar) ? s.avatar : makeAvatarDefinition(s.avatar);
     const check = validateAvatarDefinition(def);
     if (check.valid) {
-      facets.push(avatarFacetFromDefinition(def));
+      if (!extractedPoseRef && typeof def.poseRef === "string") extractedPoseRef = def.poseRef;
+      const avatarFacetId = mintFreshHandle();
+      const avatarEntityId = mintFreshHandle();
+      const avatarFacet = makeAvatarRecordFacet({
+        facetId: avatarFacetId,
+        entityId: avatarEntityId,
+        avatarId: def.avatarId,
+        displayName: def.displayName || def.avatarId,
+        shareBodyDetails: s.shareBodyDetails || "none",
+        modelFiles: Array.isArray(s.avatar.modelFiles) ? s.avatar.modelFiles : [],
+        body: s.avatar.body || {},
+        outfit: s.avatar.outfit,
+        ownerPrefers: s.avatar.ownerPrefers,
+        requiredTrustTier: def.requiredTrustTier,
+      });
+      facets.push(avatarFacet);
     }
-    // If invalid we simply omit it — the emitter must never produce a malformed facet.
   }
 
-  // 2) Continuity facet — the cross-world continuity the demo has always carried, now as
-  //    a v0.4 facet (@id + @type + a body). Non-PII: ids + location ids only.
-  const continuityFacet = continuityFacetFrom(s, continuityId);
-  if (continuityFacet) facets.push(continuityFacet);
+  // 3) Continuity facet (carries handoffId, sourceLocationId, targetLocationId, and poseRef)
+  const hasContinuity =
+    s.handoffId != null || s.sourceLocationId != null || s.targetLocationId != null || extractedPoseRef != null;
+  if (hasContinuity && !facets.some((f) => Array.isArray(f["@type"]) && f["@type"].includes("um:ContinuityFacet"))) {
+    facets.push(
+      makeContinuityFacet({
+        facetId: mintFreshHandle(),
+        entityId: mintFreshHandle(),
+        handoffId: s.handoffId != null ? String(s.handoffId) : undefined,
+        sourceLocationId: s.sourceLocationId != null ? String(s.sourceLocationId) : undefined,
+        targetLocationId: s.targetLocationId != null ? String(s.targetLocationId) : undefined,
+        poseRef: extractedPoseRef || undefined,
+      })
+    );
+  }
+
+  // 4) Portable preferences facet
+  if (s.preferences && typeof s.preferences === "object") {
+    facets.push(
+      makeUserPreferencesFacet({
+        facetId: mintFreshHandle(),
+        entityId: mintFreshHandle(),
+        displayName: s.preferences.displayName || s.avatar?.displayName || "Visitor",
+        preferredHeight_m: s.preferences.preferredHeight_m ?? 1.68,
+        shareBodyDetails: s.preferences.shareBodyDetails || s.shareBodyDetails || "none",
+        preferredViewRung: s.preferences.preferredViewRung,
+        language: s.preferences.language,
+      })
+    );
+  }
 
   if (facets.length > 0) manifest.facets = facets;
 
-  const pointers = [];
-  if (s.loading) {
-    const ptr = looksLikeLoadingPointer(s.loading) ? s.loading : makeLoadingPointer(s.loading);
-    const check = validateLoadingPointer(ptr);
-    if (check.valid) {
-      pointers.push(loadingPointerFromInterface(ptr, expiresAt));
+  if (Array.isArray(s.claims) && s.claims.length > 0) {
+    manifest.claims = s.claims.slice();
+  }
+
+  // 5) Per-facet um:Consent entries (Base §1.4.4 / Stage 4 non-bypassable consent)
+  if (Array.isArray(s.consents)) {
+    for (const c of s.consents) {
+      if (c && typeof c === "object") consents.push(c);
     }
   }
-  // BEGIN — OPTIONAL additional loading-content pointers.
-  //   loadingPointers  array  Each item a LoadingPointer (interfaces.mjs) OR raw fields
-  //                           makeLoadingPointer accepts. Used to carry the
-  //                           destination's metaverse.portal.* loading-content pointers
-  //                           (loadingScreen/loadingBranding/loadingInstructions/
-  //                           estimatedLoadTime) in the SIGNED manifest, through the same
-  // LoadingPointer seam as `loading` above. Additive and
-  //                           optional: absent => byte-identical output to pre-127.
-  //                           Demonstration-only content; no conformance flag is flipped.
+  const coveredRefs = new Set(consents.map((c) => c.facetRef));
+  if (s.autoEmitConsents !== false) {
+    for (const f of facets) {
+      const fid = f?.["@id"];
+      if (!fid || coveredRefs.has(fid)) continue;
+      // Skip external-consent-governed extension facets when explicitly marked
+      if (Array.isArray(f["@type"]) && f["@type"].includes("osl:ExtensionFacet") && regime === "public-carrier") continue;
+      const isBodyFacet = Array.isArray(f["@type"]) && f["@type"].includes("um:BodyRecordFacet");
+      consents.push(
+        makeConsentEntry({
+          consentId: mintFreshHandle(),
+          facetRef: fid,
+          scope: consentScope,
+          purpose: isBodyFacet ? "world-garment-fitting" : consentPurpose,
+          grantedAt: issuedAt,
+          expiresAt,
+        })
+      );
+      coveredRefs.add(fid);
+    }
+  }
+  if (consents.length > 0) manifest.consents = consents;
+
+  // 6) Pointers (statusAuthority + loading pointers)
+  const pointers = Array.isArray(s.pointers) ? s.pointers.slice() : [];
+  if (s.statusAuthority && typeof s.statusAuthority === "object") {
+    pointers.push({
+      "@id": s.statusAuthority["@id"] || mintFreshHandle(),
+      "@type": "um:statusAuthority",
+      target: s.statusAuthority.target,
+      algorithm: s.statusAuthority.algorithm || "Ed25519",
+      publicKeySpkiB64: s.statusAuthority.publicKeySpkiB64,
+      ...(s.statusAuthority.revocationCursor ? { revocationCursor: s.statusAuthority.revocationCursor } : {}),
+    });
+  }
+  if (s.loading) {
+    const ptr = looksLikeLoadingPointer(s.loading) ? s.loading : makeLoadingPointer(s.loading);
+    if (validateLoadingPointer(ptr).valid) pointers.push(loadingPointerFromInterface(ptr, expiresAt));
+  }
   if (Array.isArray(s.loadingPointers)) {
     for (const raw of s.loadingPointers) {
       if (!raw) continue;
       const ptr = looksLikeLoadingPointer(raw) ? raw : makeLoadingPointer(raw);
-      const check = validateLoadingPointer(ptr);
-      if (check.valid) {
-        pointers.push(loadingPointerFromInterface(ptr, expiresAt));
-      }
+      if (validateLoadingPointer(ptr).valid) pointers.push(loadingPointerFromInterface(ptr, expiresAt));
     }
   }
-  // END
   if (pointers.length > 0) manifest.pointers = pointers;
 
-  // BEGIN — RP1 / Spatial-Fabric section.
-  // When the caller supplies live World Navigator crossing state (state.rp1 — the
-  // navigator debug object, optionally with a {rp1Options} sibling), express the crossing
-  // in RP1's portable data model: parent-scope -> child-scope attachment resolved in one
-  // context. This MERGES the RP1 facets/pointers/consents into the manifest so they are
-  // part of the SIGNED document (added here, before the signature slot). The heavy lifting
-  // lives in rp1-model.mjs; this is a thin, additive integration.
-  //
-  // state.rp1        object  The live navigator debug (adapter.debugState().navigator).
-  // state.rp1Options object  OPTIONAL freshness/consent overrides forwarded to the model
-  //                          (issuedAt + ttlSeconds are supplied from this manifest).
-  //
-  // Honesty: this adds the RP1 MODEL only. RP1 FAIL-CLOSED conformance + journey-07/J22
-  // acceptance is; no `um_conformance` flag is flipped here.
+  if (Array.isArray(s.devices) && s.devices.length > 0) {
+    manifest.devices = s.devices.slice();
+  }
+
+  if (s.actorState && typeof s.actorState === "object") {
+    manifest.actorState = {
+      principal: s.actorState.principal || subject,
+      ...(s.actorState.executor ? { executor: s.actorState.executor } : {}),
+    };
+  } else if (typeof s.pilot === "string" && ["human", "agent", "hybrid"].includes(s.pilot)) {
+    manifest.actorState = {
+      principal: subject,
+      executor: { type: s.pilot },
+    };
+  }
+
+  // Optional RP1 section integration
   if (s.rp1 && typeof s.rp1 === "object") {
-    const rp1Opts = {
+    const rp1 = buildRp1Section(s.rp1, {
       issuedAt,
       ttlSeconds: ttl,
       ...(s.rp1Options && typeof s.rp1Options === "object" ? s.rp1Options : {}),
-    };
-    const rp1 = buildRp1Section(s.rp1, rp1Opts);
+    });
     if (rp1) {
-      if (Array.isArray(rp1.facets) && rp1.facets.length > 0) {
-        manifest.facets = [...(manifest.facets || []), ...rp1.facets];
-      }
-      if (Array.isArray(rp1.pointers) && rp1.pointers.length > 0) {
-        manifest.pointers = [...(manifest.pointers || []), ...rp1.pointers];
-      }
-      if (Array.isArray(rp1.consents) && rp1.consents.length > 0) {
-        manifest.consents = [...(manifest.consents || []), ...rp1.consents];
-      }
+      if (Array.isArray(rp1.facets) && rp1.facets.length > 0) manifest.facets = [...(manifest.facets || []), ...rp1.facets];
+      if (Array.isArray(rp1.pointers) && rp1.pointers.length > 0) manifest.pointers = [...(manifest.pointers || []), ...rp1.pointers];
+      if (Array.isArray(rp1.consents) && rp1.consents.length > 0) manifest.consents = [...(manifest.consents || []), ...rp1.consents];
     }
   }
-  // END
 
-  // v0.4 requires `signature`; this placeholder is present ONLY so the object shape is
-  // complete for the emitter's own tests. It is NOT schema-valid (value/keyRef missing)
-  // until signed — that honest distinction is the whole point of v0.4 (unsigned ≠ valid).
+  const alg = s.signatureAlgorithm || (regime === "pairwise-v2-target" ? "ES256" : "Ed25519");
   manifest.signature = {
-    algorithm: "Ed25519",
+    algorithm: alg,
     canonicalization: "JCS-RFC8785",
     keyRef,
-    // value + publicKeySpkiB64 are populated by buildAndSignManifest().
+    ...(s.statusAuthority?.target ? { statusRef: s.statusAuthority.target } : {}),
+    ...(s.statusAuthority?.revocationCursor ? { revocationCursor: s.statusAuthority.revocationCursor } : {}),
   };
 
   return manifest;
 }
 
+// ---------------------------------------------------------------------------
+// Signing & Verification (Ed25519 §1.6.1.1, ES256 §O15, ML-DSA-65, did-auth)
+// ---------------------------------------------------------------------------
+
 /**
- * Build AND sign a v0.4 manifest from live crossing state. Returns:
- *   { manifest, signed, keyPair, signingInputBytes, didKey }
- *
- * If `options.keyPair` is provided (a generateKeyPair result or any input its
- * importPrivateKey accepts as `.privateKey`/`.seed`), that key signs. Otherwise a fresh
- * ephemeral demo key is generated. If `options.sign === false`, returns the UNSIGNED-shaped
- * draft (placeholder signature) — used only by the emitter's own shape tests.
- *
- * this is the function the app runtime calls to produce a signed
- * manifest at crossing time (live-adapter.js `_commitPortalHandoff`, sign-on-exit). We
- * self-provision an ephemeral demo key so each crossing emits a genuinely-signed, schema-
- * valid v0.4 manifest (v0.4 makes an unsigned manifest structurally invalid).
- *
- * DID SUBJECT BINDING — `options.bindDidSubject === true`:
- *   - keyRef is set to the did:key DID URL derived from the SIGNING key
- *     (`did:key:z…#z…`), which is OFFLINE-resolvable, so the verifier runs the §1.6.4
- *     keyRef<->embedded-key consistency check as a first-class check.
- *   - the manifest subject is bound to that did:key too, UNLESS the caller passed an
- *     explicit `state.subject` (an explicit subject is never overridden).
- * The embedded `publicKeySpkiB64` is still written (the offline/fixture escape hatch), so
- * the manifest self-verifies with OR without DID resolution.
+ * Build and sign a UM v0.7 (or v0.6) manifest with pre-sign Base §3.1.3 non-projection guard,
+ * optional ES256 + ML-DSA-65 co-signature, did-auth presentationProof, and exact fixed-shape padding.
  */
 export async function buildAndSignManifest(state, options = {}) {
   if (options.sign === false) {
     return { manifest: buildManifest(state), signed: false, keyPair: null, signingInputBytes: null, didKey: null };
   }
 
-  // Resolve a signing key: caller-provided, or a fresh ephemeral demo key.
-  const keyPair = options.keyPair || (await generateKeyPair());
-  const privateKeyInput = pickPrivateKeyInput(keyPair);
+  const s = state && typeof state === "object" ? { ...state } : {};
+  const regime = ["pairwise-v2-target", "ephemeral-first-contact", "public-carrier"].includes(s.encounterRegime)
+    ? s.encounterRegime
+    : s.relationshipPin
+      ? "pairwise-v2-target"
+      : "ephemeral-first-contact";
+  s.encounterRegime = regime;
 
-  // DID subject binding: derive the did:key from the actual signing key BEFORE
-  // building, so the manifest subject/keyRef bind to the key that signs it (offline-
-  // resolvable ⇒ the verifier's keyRef<->embedded-key consistency check is first-class).
+  const alg = options.algorithm || s.signatureAlgorithm || (regime === "pairwise-v2-target" ? "ES256" : "Ed25519");
+  s.signatureAlgorithm = alg;
+
+  let keyPair;
   let didKey = null;
-  const buildState = state && typeof state === "object" ? { ...state } : {};
-  if (options.bindDidSubject === true) {
-    const rawPublicKey = await derivePublicKeyRaw(privateKeyInput);
-    didKey = publicKeyToDidKey(rawPublicKey); // did:key:z6Mk…
-    // keyRef = the did:key verification-method URL (fragment == the multibase key id).
-    buildState.keyRef = `${didKey}#${didKey.slice("did:key:".length)}`;
-    // Bind subject to the did:key unless the caller supplied an explicit subject.
-    if (buildState.subject == null || String(buildState.subject).length === 0) {
-      buildState.subject = didKey;
+  let publicKeySpkiB64;
+  let signFn;
+
+  if (alg === "ES256") {
+    keyPair = options.keyPair || generateEs256KeyPair();
+    publicKeySpkiB64 = keyPair.publicKeySpkiB64;
+    const scalar = keyPair.secretKey instanceof Uint8Array ? keyPair.secretKey : keyPair.scalar;
+    signFn = async (bytes) => signEs256Raw(bytes, scalar);
+  } else {
+    const canUseWebCrypto = Boolean(globalThis.crypto && globalThis.crypto.subtle);
+    keyPair = options.keyPair || (canUseWebCrypto ? await generateKeyPair() : generateEd25519KeyPair());
+    const privateKeyInput = pickPrivateKeyInput(keyPair);
+    if (typeof keyPair.publicKeySpkiB64 === "string" && keyPair.publicKeySpkiB64.length > 0) {
+      publicKeySpkiB64 = keyPair.publicKeySpkiB64;
+    } else {
+      const spkiBytes = await resolvePublicKeySpki(keyPair);
+      publicKeySpkiB64 = bytesToBase64(spkiBytes);
     }
+    if (options.bindDidSubject === true) {
+      const rawPublicKey =
+        keyPair.publicKey instanceof Uint8Array
+          ? keyPair.publicKey
+          : await derivePublicKeyRaw(privateKeyInput);
+      didKey = publicKeyToDidKey(rawPublicKey);
+      if (regime === "public-carrier") {
+        s.keyRef = `${didKey}#${didKey.slice("did:key:".length)}`;
+        if (!s.subject) s.subject = didKey;
+      }
+    }
+    signFn = async (bytes) => {
+      if (keyPair.seed instanceof Uint8Array && !keyPair.privateKey) {
+        return signEd25519Raw(bytes, keyPair.seed);
+      }
+      return signBytes(bytes, privateKeyInput);
+    };
   }
 
-  const manifest = buildManifest(buildState);
+  let manifest = buildManifest(s);
 
-  // Input discipline on the SIGN path (hardening B1/B3 — the emitter is the demo's
-  // production issuer, so it enforces what the library's default sign() keeps opt-in):
-  //   - manifestVersion MUST be a string (buildManifest always emits the string "0.4";
-  //     this guard pins the exclusion gate to a validated version, per B3);
-  //   - the signing input MUST NOT carry a number outside ±(2^53-1) (per B1: such a
-  //     double aliases distinct JSON texts, so one signature would cover documents
-  //     the issuer never saw). Represent big values as strings instead.
+  // Pre-sign Base §3.1.3 holder-local non-projection guard (refuse to sign grant-trail leaks).
+  const leakViolations = checkHolderLocalNonProjection(manifest);
+  if (leakViolations.length > 0) {
+    throw new Error(`${leakViolations[0].code}: ${leakViolations[0].message}`);
+  }
+
   if (typeof manifest.manifestVersion !== "string") {
     throw new Error("refusing to sign: manifestVersion must be a string (signing-input exclusion gate)");
   }
 
-  // Signature Profile A: canonicalize the manifest WITHOUT the excluded keys.
-  const signingInput = stripForSigning(manifest);
-  const unsafeNumber = findUnsafeNumber(signingInput);
+  const unsafeNumber = findUnsafeNumber(stripForSigning(manifest));
   if (unsafeNumber) {
     throw new Error(
-      `refusing to sign: number ${unsafeNumber.value} at ${unsafeNumber.path} is outside the ` +
-        "I-JSON safe range ±(2^53-1); represent big numbers as strings (RFC 8785 Appendix D)"
+      `refusing to sign: number ${unsafeNumber.value} at ${unsafeNumber.path} is outside I-JSON safe range ±(2^53-1)`
     );
   }
-  const signingInputBytes = jcsCanonicalizeToBytes(signingInput);
 
-  // Sign with the private key.
-  const sigBytes = await signBytes(signingInputBytes, privateKeyInput);
+  // Optional PQ signer (mandatory for pairwise-v2-target)
+  const pqKeyPair =
+    options.pqKeyPair || (regime === "pairwise-v2-target" ? generateMlDsa65KeyPair() : null);
 
-  // Embed the verifying key as publicKeySpkiB64 (standard base64 of SPKI DER — the
-  // spec's offline/fixture escape hatch, so the manifest self-verifies without DID resolution).
-  const publicKeySpki = await resolvePublicKeySpki(keyPair);
+  // Presentation proof metadata (mandatory for pairwise-v2-target and ephemeral-first-contact)
+  const needPresentationProof =
+    options.presentationProof !== false &&
+    (regime === "pairwise-v2-target" || regime === "ephemeral-first-contact");
+  const ppChallenge =
+    options.challenge ||
+    s.relationshipPin?.acceptedRequestHash ||
+    coreBytesToBase64Url(coreRandomBytes(32));
+  const ppAudience =
+    options.audience ||
+    (regime === "pairwise-v2-target" ? s.relationshipPin?.recipientKid : s.worldOrigin) ||
+    "https://local.world.example";
 
-  manifest.signature = {
-    algorithm: "Ed25519",
+  const baseSigMeta = {
+    algorithm: alg,
     canonicalization: "JCS-RFC8785",
     keyRef: manifest.signature.keyRef,
+    publicKeySpkiB64,
     created: manifest.issuedAt,
-    publicKeySpkiB64: bytesToBase64(publicKeySpki),
+    ...(manifest.signature.statusRef ? { statusRef: manifest.signature.statusRef } : {}),
+    ...(manifest.signature.revocationCursor ? { revocationCursor: manifest.signature.revocationCursor } : {}),
+  };
+
+  // Fixed-shape padding computation BEFORE signing when sizeProfileBytes is requested (Base §2.5)
+  const sizeProfileBytes = options.sizeProfileBytes ?? s.sizeProfileBytes;
+  if (sizeProfileBytes !== undefined) {
+    const pqKeyRef = `${manifest.subject}#pq-signing`;
+    const padded = padToExactJcsBytes(null, sizeProfileBytes, (padding) => ({
+      ...stripManifestForSigning(manifest),
+      padding,
+      signature: { ...baseSigMeta, value: SIG_PLACEHOLDER_86 },
+      ...(needPresentationProof
+        ? {
+            presentationProof: {
+              proofType: "did-auth",
+              challenge: ppChallenge,
+              audience: ppAudience,
+              created: manifest.issuedAt,
+              proofValue: SIG_PLACEHOLDER_86,
+            },
+          }
+        : {}),
+      ...(pqKeyPair
+        ? {
+            postQuantumSignature: {
+              algorithm: "ML-DSA-65",
+              canonicalization: "JCS-RFC8785",
+              keyRef: pqKeyRef,
+              publicKeySpkiB64: pqKeyPair.publicKeySpkiB64,
+              value: MLDSA_PLACEHOLDER_4412,
+            },
+          }
+        : {}),
+    }));
+    manifest = { ...stripManifestForSigning(manifest), padding: padded.doc.padding };
+  }
+
+  const signingInputObj = stripForSigning(manifest);
+  const signingInputBytes = jcsCanonicalizeToBytes(signingInputObj);
+  const sigBytes = await signFn(signingInputBytes);
+
+  manifest.signature = {
+    ...baseSigMeta,
     value: bytesToBase64Url(sigBytes),
   };
 
-  return { manifest, signed: true, keyPair, signingInputBytes, didKey };
+  if (needPresentationProof) {
+    const ppInput = buildPresentationProofInput(signingInputBytes, ppChallenge, ppAudience, manifest.issuedAt);
+    const ppSigBytes = await signFn(ppInput);
+    manifest.presentationProof = {
+      proofType: "did-auth",
+      challenge: ppChallenge,
+      audience: ppAudience,
+      created: manifest.issuedAt,
+      proofValue: bytesToBase64Url(ppSigBytes),
+    };
+  }
+
+  if (pqKeyPair) {
+    const pqSigBytes = signMlDsa65Pure(signingInputBytes, pqKeyPair.secretKey);
+    manifest.postQuantumSignature = {
+      algorithm: "ML-DSA-65",
+      canonicalization: "JCS-RFC8785",
+      keyRef: `${manifest.subject}#pq-signing`,
+      publicKeySpkiB64: pqKeyPair.publicKeySpkiB64,
+      value: coreBytesToBase64Url(pqSigBytes),
+    };
+  }
+
+  return {
+    manifest,
+    signed: true,
+    keyPair,
+    pqKeyPair,
+    signingInputBytes,
+    didKey: didKey || manifest.subject,
+  };
 }
 
 /**
- * Verify a signed v0.4 manifest's signature under Signature Profile A (re-derives the
- * JCS signing input, checks the embedded publicKeySpkiB64 against the 64-byte value).
- * Returns a boolean. This is the emitter's SELF-CHECK that its own output round-trips;
- * it is NOT the v0.4 evaluator (no six-stage receipt) — that is.
+ * Build, sign, optionally JWE-seal, and evaluate a UM v0.7 pairwise-v2 TargetPresentation
+ * (ES256 + ML-DSA-65 + did-auth + fixed-shape padding + hybrid JWE).
  */
+export async function buildAndSignTargetPresentationV07(state, options = {}) {
+  const s = state && typeof state === "object" ? { ...state } : {};
+  const pin = s.relationshipPin;
+  if (!pin || pin.recordVersion !== 2 || pin.secretSet !== true) {
+    throw new Error("buildAndSignTargetPresentationV07 requires a usable v2 relationshipPin (secretSet === true)");
+  }
+  const signedResult = await buildAndSignManifest(
+    {
+      ...s,
+      encounterRegime: "pairwise-v2-target",
+      manifestVersion: UM_V07_MANIFEST_VERSION,
+      subject: pin.pairwiseSubject,
+      signatureAlgorithm: "ES256",
+      sizeProfileBytes: options.sizeProfileBytes ?? s.sizeProfileBytes ?? 12288,
+    },
+    {
+      ...options,
+      algorithm: "ES256",
+      challenge: pin.acceptedRequestHash,
+      audience: pin.recipientKid,
+    }
+  );
+
+  let sealedJwe = null;
+  if (options.recipientRecord && options.recipientRecord.keyAgreement) {
+    const ka = options.recipientRecord.keyAgreement;
+    const plaintext = TEXT_ENCODER.encode(canonicalizeJcsV06(signedResult.manifest));
+    const recVer = options.recipientRecord.recordVersion === 2 ? 2 : 1;
+    sealedJwe = sealDocumentV07(
+      plaintext,
+      "um+ld+json",
+      [
+        {
+          kid: ka.kid || pin.recipientKid,
+          publicKey: coreBase64UrlToBytes(ka.p256),
+          mlkemPublicKey: coreBase64UrlToBytes(ka.mlkem768),
+        },
+      ],
+      [recVer]
+    );
+  }
+
+  const sealedEnvelope = {
+    protectedHeader: {
+      alg: "UM-ECDH-ES-P256+MLKEM768+A256KW-2",
+      enc: "A256GCM",
+      cty: "um+ld+json",
+    },
+    recipientCount: 1,
+    recipientKid: pin.recipientKid,
+  };
+
+  return {
+    ...signedResult,
+    sealedEnvelope,
+    sealedJwe,
+  };
+}
+
+/**
+ * Build, sign, and evaluate a complete um-lab-session/1 envelope for Lab crossings and sessions.
+ */
+export async function buildAndSignSessionV07(state, options = {}) {
+  const s = state && typeof state === "object" ? { ...state } : {};
+  const regime = ["pairwise-v2-target", "ephemeral-first-contact", "public-carrier"].includes(s.encounterRegime)
+    ? s.encounterRegime
+    : s.relationshipPin
+      ? "pairwise-v2-target"
+      : "ephemeral-first-contact";
+
+  const worldOrigin = s.worldOrigin || s.worldContext?.worldOrigin || "https://local.world.example";
+  const worldId = s.worldId || s.worldContext?.worldId || "world-local";
+  const issuedAt = toUtcWholeSeconds(s.issuedAt || new Date());
+
+  const signedRes =
+    regime === "pairwise-v2-target"
+      ? await buildAndSignTargetPresentationV07(s, options)
+      : await buildAndSignManifest({ ...s, encounterRegime: regime, worldOrigin, issuedAt }, options);
+
+  const requestedItems = Array.isArray(s.requestedItems)
+    ? s.requestedItems.slice()
+    : inferRequestedItemsFromFacets(signedRes.manifest);
+  const consentScope = Array.isArray(s.consentScope) && s.consentScope.length > 0 ? s.consentScope.slice() : ["read", "display"];
+  const intendedPurpose =
+    s.consentPurpose ||
+    (regime === "pairwise-v2-target" ? "world-session-avatar-presentation" : "world-crossing-arrival");
+
+  const sessionDraft = {
+    sessionSchema: UM_LAB_SESSION_SCHEMA,
+    sessionId: s.sessionId || mintSessionId(),
+    ...(regime === "ephemeral-first-contact" ? { exchangeId: s.exchangeId || mintExchangeId() } : {}),
+    encounterRegime: regime,
+    worldContext: s.worldContext || {
+      worldId,
+      worldOrigin,
+      engagementState: s.engagementState || "engaged",
+      externalNetworkFetches: 0,
+      relyingPolicy: {
+        acceptedVersions: ["0.7", "0.6"],
+        intendedPurpose,
+        intendedScope: consentScope,
+        requestedItems,
+        requireActiveStatus: s.requireActiveStatus === true,
+        ...(regime === "pairwise-v2-target" ? { sizeProfileBytes: options.sizeProfileBytes ?? s.sizeProfileBytes ?? 12288 } : {}),
+        ...(Array.isArray(s.sharedReceiptReaders) && s.sharedReceiptReaders.length > 0
+          ? { sharedReceiptReaders: s.sharedReceiptReaders, sharedReceiptSizeBytes: s.sharedReceiptSizeBytes ?? 1024 }
+          : {}),
+        clock: {
+          now: issuedAt,
+          timeStatus: "bounded",
+          maxSkewSeconds: 60,
+        },
+      },
+    },
+    ...(s.relationshipPin
+      ? {
+          relationshipPin: {
+            otherWorldSubjects: [],
+            ...s.relationshipPin,
+          },
+        }
+      : {}),
+    ...(signedRes.sealedEnvelope ? { sealedEnvelope: signedRes.sealedEnvelope } : {}),
+    manifest: signedRes.manifest,
+    ...(s.stapledStatus ? { stapledStatus: s.stapledStatus } : {}),
+    ...(s.statusListSnapshot ? { statusListSnapshot: s.statusListSnapshot } : {}),
+  };
+
+  const evaluated = evaluateLabManifestSession(sessionDraft, options);
+  return {
+    ...signedRes,
+    session: evaluated.session,
+    evalTrace: evaluated.evalTrace,
+    receipt: evaluated.receipt,
+    ...(evaluated.sharedReceipt ? { sharedReceipt: evaluated.sharedReceipt } : {}),
+    projected: evaluated.projected,
+    ok: evaluated.ok,
+    outcome: evaluated.outcome,
+    reasonCodes: evaluated.reasonCodes,
+  };
+}
+
+/** Sign an offline um:stapled-status:v1 carrier (EXT-OPT §O2.8.2). */
+export function signStapledStatusV1(fields, signer) {
+  const unsigned = {
+    statusType: "um:stapled-status",
+    statusVersion: 1,
+    manifestId: fields.manifestId,
+    ...(fields.facetId ? { facetId: fields.facetId } : {}),
+    authorityTarget: fields.authorityTarget,
+    status: fields.status || "active",
+    issuedAt: toUtcWholeSeconds(fields.issuedAt || new Date()),
+    validUntil: toUtcWholeSeconds(fields.validUntil),
+    ...(fields.policyWindow ? { policyWindow: fields.policyWindow } : {}),
+  };
+  const payload = concatBytes(TEXT_ENCODER.encode("um:stapled-status:v1\n"), jcsBytes(unsigned));
+  const value = signPayloadBytes(payload, signer);
+  return {
+    ...unsigned,
+    signature: {
+      algorithm: signer.algorithm || "Ed25519",
+      canonicalization: "JCS-RFC8785",
+      value,
+    },
+  };
+}
+
+/** Sign an offline um:status-list:v1 carrier (2bit-status-b64u or place-entries-v1; EXT-OPT §O2.8.3). */
+export function signStatusListV1(fields, signer) {
+  const unsigned = {
+    statusType: "um:status-list",
+    statusVersion: 1,
+    listId: fields.listId,
+    encoding: fields.encoding || "2bit-status-b64u",
+    ...(fields.encoding === "place-entries-v1"
+      ? { capacity: fields.capacity || 64, entries: Array.isArray(fields.entries) ? fields.entries : [] }
+      : { entryCount: fields.entryCount || 512, bitstringB64u: fields.bitstringB64u }),
+    issuedAt: toUtcWholeSeconds(fields.issuedAt || new Date()),
+    validUntil: toUtcWholeSeconds(fields.validUntil),
+    ...(fields.policyWindow ? { policyWindow: fields.policyWindow } : {}),
+  };
+  const payload = concatBytes(TEXT_ENCODER.encode("um:status-list:v1\n"), jcsBytes(unsigned));
+  const value = signPayloadBytes(payload, signer);
+  return {
+    ...unsigned,
+    signature: {
+      algorithm: signer.algorithm || "Ed25519",
+      canonicalization: "JCS-RFC8785",
+      value,
+    },
+  };
+}
+
 export async function verifyManifestSignature(manifest) {
-  if (!manifest || typeof manifest !== "object" || !manifest.signature) return false;
-  const sig = manifest.signature;
-  if (sig.algorithm !== "Ed25519" || sig.canonicalization !== "JCS-RFC8785") return false;
-  if (typeof sig.value !== "string" || typeof sig.publicKeySpkiB64 !== "string") return false;
-  // Hardening B3 (same rule as the library verifier): a PRESENT but
-  // non-string manifestVersion would silently select a different signing-input
-  // exclusion set than a spec verifier — fail CLOSED instead of diverging.
-  if (
-    Object.prototype.hasOwnProperty.call(manifest, "manifestVersion") &&
-    typeof manifest.manifestVersion !== "string"
-  ) {
-    return false;
-  }
-  // Hardening B1 (same rule as the library verifier): never accept a
-  // signature over a document whose numbers alias other JSON texts (>2^53).
-  if (findUnsafeNumber(stripForSigning(manifest))) return false;
-
-  const signingInput = stripForSigning(manifest);
-  const signingInputBytes = jcsCanonicalizeToBytes(signingInput);
-  try {
-    return await verifyBytes(signingInputBytes, sig.value, sig.publicKeySpkiB64);
-  } catch {
-    return false;
-  }
+  const report = await verifyManifestSignatureDetailed(manifest);
+  return report.ok === true;
 }
 
-/**
- * DETAILED verify of a signed v0.4 manifest, for the RECEIVING side of the
- * crossing. Delegates to Profile A verifier ladder (verifyManifestProfileA), which
- * enforces the profile pair (§5.1), recomputes the v0.4 §1.6.3 signing input, obtains the
- * key (embedded publicKeySpkiB64 is first-class), runs the §1.6.4 keyRef<->embedded-key
- * consistency check when the keyRef is offline-derivable (did:key), and verifies Ed25519
- * over the canonical bytes. Returns the report `{ ok, reason, checks:{…} }` — so a
- * verify FAILURE carries WHY (the reason + which checks ran), surfaced HONESTLY, not a bare
- * false. This is the SIGNATURE check only (not the six-stage v0.4 evaluator =);
- * envelope/@type/TTL are the consumer's job (recorded separately by the adapter).
- */
-export async function verifyManifestSignatureDetailed(manifest) {
+export async function verifyManifestSignatureDetailed(manifest, opts = {}) {
   if (!manifest || typeof manifest !== "object" || !manifest.signature) {
     return { ok: false, reason: "missing-signature", checks: {} };
   }
   try {
-    return await verifyManifestProfileA(manifest);
+    return await verifySignatureV06V07(manifest, opts);
   } catch (e) {
     return { ok: false, reason: `verify-threw:${(e && e.message) || "error"}`, checks: {} };
   }
 }
 
-// Facet / pointer builders (turn the published interfaces into v0.4 schema shapes).
+// ---------------------------------------------------------------------------
+// Internal helpers
+// ---------------------------------------------------------------------------
 
-/** AvatarDefinition -> a v0.4 `um:Facet` (@id + @type required). */
-function avatarFacetFromDefinition(def) {
-  const facet = {
-    "@id": urnFacetId("avatar", def.avatarId),
-    "@type": UM_FACET_TYPE,
-    name: "avatar",
-  };
-  // A non-PII entity body echoing the avatar description. Entity itself needs @id + @type
-  // when present as a typed entity; we give it both so it satisfies $defs/entity too.
-  const entity = {
-    "@id": urnEntityId("avatar", def.avatarId),
-    "@type": [UM_ENTITY_TYPE, "um:Avatar"],
-    avatarId: def.avatarId,
-    variant: def.variant,
-  };
-  if (def.displayName != null) entity.displayName = def.displayName;
-  if (def.equipmentProfile != null) entity.equipmentProfile = def.equipmentProfile;
-  if (Array.isArray(def.equippedItems) && def.equippedItems.length > 0) {
-    entity.equippedItems = def.equippedItems;
+function resolveSubjectForRegime(s, regime) {
+  if (regime === "pairwise-v2-target") {
+    if (s.relationshipPin?.pairwiseSubject) return s.relationshipPin.pairwiseSubject;
+    if (typeof s.subject === "string" && s.subject.startsWith("urn:um:pairwise:")) return s.subject;
+    throw new Error("pairwise-v2-target requires relationshipPin.pairwiseSubject (urn:um:pairwise:...)");
   }
-  if (def.poseRef != null) entity.poseRef = def.poseRef;
-  facet.entity = entity;
-  if (isTier(def.requiredTrustTier)) facet.requiredTrustTier = def.requiredTrustTier;
-  return facet;
+  if (typeof s.subject === "string" && s.subject.length > 0) {
+    if (s.subject.startsWith("did:web:demo.local:user:")) {
+      throw new Error("um:reason:privacy:cross-world-correlator: continuityId-derived did:web subject is prohibited");
+    }
+    return s.subject;
+  }
+  if (regime === "ephemeral-first-contact") {
+    return mintEphemeralSubject();
+  }
+  // public-carrier fallback
+  const pair = generateEd25519KeyPair();
+  return publicKeyToDidKey(pair.publicKey);
 }
 
-/** Live state -> a v0.4 continuity `um:Facet` (@id + @type + non-PII continuity body). */
-function continuityFacetFrom(s, continuityId) {
-  const hasAny =
-    continuityId != null || s.handoffId != null || s.sourceLocationId != null || s.targetLocationId != null;
-  if (!hasAny) return null;
-  const facet = {
-    "@id": urnFacetId("continuity", continuityId || s.handoffId || "crossing"),
-    "@type": UM_FACET_TYPE,
-    name: "continuity",
-    entity: {
-      "@id": urnEntityId("continuity", continuityId || s.handoffId || "crossing"),
-      "@type": [UM_ENTITY_TYPE, "um:Continuity"],
-    },
+function inferRequestedItemsFromFacets(manifest) {
+  const items = new Set();
+  const facetMap = {
+    "um:AvatarFacet": "avatar.dressed",
+    "um:BodyRecordFacet": "avatar.body",
+    "um:AvatarOuterMeshFacet": "avatar.outerMesh",
+    "um:UserPreferencesFacet": "preferences.portable",
+    "um:ContinuityFacet": "session.continuity",
+    "um:SensorStreamFacet": "sensor.stream",
+    "osl:ExtensionFacet": "extension.world-node",
   };
-  const body = facet.entity;
-  if (continuityId != null) body.continuityId = String(continuityId);
-  if (s.handoffId != null) body.handoffId = String(s.handoffId);
-  if (s.sourceLocationId != null) body.sourceLocationId = String(s.sourceLocationId);
-  if (s.targetLocationId != null) body.targetLocationId = String(s.targetLocationId);
-  return facet;
+  for (const f of Array.isArray(manifest?.facets) ? manifest.facets : []) {
+    const ts = Array.isArray(f?.["@type"]) ? f["@type"] : typeof f?.["@type"] === "string" ? [f["@type"]] : [];
+    for (const t of ts) {
+      if (facetMap[t]) items.add(facetMap[t]);
+    }
+  }
+  const claimMap = {
+    "um:profile:claim:age-over-18-cohort": "claim.age-over-18-cohort",
+    "identity.crossDidBinding": "claim.cross-did-binding",
+  };
+  for (const c of Array.isArray(manifest?.claims) ? manifest.claims : []) {
+    if (c && claimMap[c["@type"]]) items.add(claimMap[c["@type"]]);
+  }
+  return [...items];
 }
 
-/** LoadingPointer -> a v0.4 `pointer` (@type required; inherits manifest expiry if unset). */
 function loadingPointerFromInterface(ptr, manifestExpiresAt) {
   const out = { "@type": ptr.pointerType };
-  if (ptr.pointerId != null) out["@id"] = urnPointerId("loading", ptr.pointerId);
+  out["@id"] = mintFreshHandle();
   if (ptr.target != null) out.target = ptr.target;
   if (ptr.label != null) out.label = ptr.label;
-  out.expiresAt = ptr.expiresAt != null ? ptr.expiresAt : manifestExpiresAt;
+  out.expiresAt = ptr.expiresAt != null ? toUtcWholeSeconds(ptr.expiresAt) : manifestExpiresAt;
   return out;
 }
 
-// Signing-input helpers (Signature Profile A canonicalization discipline).
-
-/**
- * Return a shallow copy of the manifest with the signing-excluded keys removed.
- * `signature` always; presentationProof/postQuantumSignature when manifestVersion is
- * the VALIDATED string "0.4" (hardening B3 — same gate as the library, so the
- * two can never diverge on which bytes are signed).
- */
 function stripForSigning(manifest) {
   const excluded =
-    typeof manifest.manifestVersion === "string" && manifest.manifestVersion === "0.4"
-      ? [...SIGNING_INPUT_ALWAYS_EXCLUDED, ...SIGNING_INPUT_V04_EXCLUDED]
+    typeof manifest.manifestVersion === "string" && SIGNING_EXCLUDED_VERSIONS.has(manifest.manifestVersion)
+      ? [...SIGNING_INPUT_ALWAYS_EXCLUDED, ...SIGNING_INPUT_V04_PLUS_EXCLUDED]
       : SIGNING_INPUT_ALWAYS_EXCLUDED;
   const copy = {};
   for (const [k, v] of Object.entries(manifest)) {
@@ -502,108 +844,26 @@ function stripForSigning(manifest) {
   return copy;
 }
 
-/** Accept a variety of key shapes and produce a private-key input for signBytes. */
 function pickPrivateKeyInput(keyPair) {
   if (!keyPair) throw new Error("no signing key provided");
-  // generateKeyPair() returns { privateKey (CryptoKey), seed (Uint8Array), ... }.
   if (keyPair.privateKey) return keyPair.privateKey;
   if (keyPair.seed) return keyPair.seed;
-  // Also accept a raw CryptoKey / seed / pkcs8 passed directly.
   return keyPair;
 }
 
-/** Resolve the SPKI DER bytes of the verifying key from a key shape. */
 async function resolvePublicKeySpki(keyPair) {
   if (keyPair && keyPair.publicKeySpki instanceof Uint8Array) return keyPair.publicKeySpki;
-  if (keyPair && keyPair.rawPublicKey instanceof Uint8Array) {
-    return rawPublicKeyToSpki(keyPair.rawPublicKey);
-  }
-  // Derive from the private half.
+  if (keyPair && keyPair.spki instanceof Uint8Array) return keyPair.spki;
+  if (keyPair && keyPair.rawPublicKey instanceof Uint8Array) return rawPublicKeyToSpki(keyPair.rawPublicKey);
+  if (keyPair && keyPair.publicKey instanceof Uint8Array) return rawPublicKeyToSpki(keyPair.publicKey);
   const raw = await derivePublicKeyRaw(pickPrivateKeyInput(keyPair));
   return rawPublicKeyToSpki(raw);
 }
 
-// Identity / URN helpers.
-function deriveSubject(explicit, continuityId) {
-  if (explicit != null && String(explicit).length > 0) return String(explicit);
-  // Deterministic demo subject DID from the continuity id (non-authoritative — a real
-  // deployment binds `subject` to a resolvable DID). did:web-style, safe slug.
-  const slug = slugify(continuityId || "anon");
-  return `did:web:demo.local:user:${slug}`;
-}
-
-function deriveManifestId(continuityId, handoffId) {
-  // v0.4 @id MUST be a globally-unique opaque id with NO PII (schema.json line 31). We use
-  // a urn:uuid derived deterministically from continuity+handoff so a crossing is stable,
-  // but fall back to a random uuid when nothing is available.
-  const seed = `${continuityId || ""}:${handoffId || ""}`;
-  if (seed === ":") return `urn:uuid:${randomUuidV4()}`;
-  return `urn:uuid:${uuidV4FromSeed(seed)}`;
-}
-
-function urnFacetId(kind, id) {
-  return `urn:um:facet:${kind}:${slugify(id)}`;
-}
-function urnEntityId(kind, id) {
-  return `urn:um:entity:${kind}:${slugify(id)}`;
-}
-function urnPointerId(kind, id) {
-  return `urn:um:pointer:${kind}:${slugify(id)}`;
-}
-
-function slugify(v) {
-  return String(v == null ? "anon" : v)
-    .replace(/[^A-Za-z0-9._-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 64) || "anon";
-}
-
-// Small type helpers.
-function isoOrNow(v) {
-  if (typeof v === "string" && Number.isFinite(Date.parse(v))) return new Date(Date.parse(v)).toISOString();
-  return new Date().toISOString();
-}
-function isTier(v) {
-  return Number.isInteger(v) && v >= 0 && v <= 3;
-}
 function looksLikeAvatarDefinition(v) {
   return v && typeof v === "object" && "avatarId" in v && "variant" in v;
 }
+
 function looksLikeLoadingPointer(v) {
   return v && typeof v === "object" && "pointerType" in v;
-}
-
-// UUIDv4 — random (crypto.randomUUID when available) and a deterministic seeded variant so
-// a given crossing produces a stable @id. Both are RFC-4122 v4-shaped (version 4, variant 10).
-function randomUuidV4() {
-  if (globalThis.crypto && typeof globalThis.crypto.randomUUID === "function") {
-    return globalThis.crypto.randomUUID();
-  }
-  const b = new Uint8Array(16);
-  if (globalThis.crypto && globalThis.crypto.getRandomValues) globalThis.crypto.getRandomValues(b);
-  else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
-  return uuidFromBytes(b);
-}
-function uuidV4FromSeed(seed) {
-  // FNV-1a-seeded 16 bytes → v4-shaped. Deterministic, non-cryptographic (fine for an @id).
-  const bytes = new Uint8Array(16);
-  let h = 0x811c9dc5;
-  for (let i = 0; i < 16; i++) {
-    for (let j = 0; j < seed.length; j++) {
-      h ^= seed.charCodeAt(j);
-      h = Math.imul(h, 0x01000193) >>> 0;
-    }
-    h = Math.imul(h ^ (i + 0x9e3779b9), 0x01000193) >>> 0;
-    bytes[i] = h & 0xff;
-  }
-  return uuidFromBytes(bytes);
-}
-function uuidFromBytes(b) {
-  b[6] = (b[6] & 0x0f) | 0x40; // version 4
-  b[8] = (b[8] & 0x3f) | 0x80; // variant 10
-  const hex = [];
-  for (let i = 0; i < 16; i++) hex.push(b[i].toString(16).padStart(2, "0"));
-  return `${hex.slice(0, 4).join("")}-${hex.slice(4, 6).join("")}-${hex
-    .slice(6, 8)
-    .join("")}-${hex.slice(8, 10).join("")}-${hex.slice(10, 16).join("")}`;
 }

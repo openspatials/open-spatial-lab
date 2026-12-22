@@ -1,0 +1,319 @@
+{
+  "schema": "avatar-expression/1",
+  "avatarId": "mira-vrm-1",
+  "recordSchemaRef": "avatar-record/1",
+  "sceneAvatarSchemaRef": "scene-avatar/1",
+  "solverPipelineSchemaRef": "animation-solver-pipeline/1",
+  "bodyKind": "glb-body",
+  "sceneRepresentation": "skinned-mesh",
+  "fallbackMode": "morph-targets",
+  "targetGeometryKey": "geom-mira-head",
+  "morphTargetNames": [
+    "Fcl_ALL_Neutral",
+    "Fcl_ALL_Joy",
+    "Fcl_ALL_Angry",
+    "Fcl_ALL_Sorrow",
+    "Fcl_ALL_Fun",
+    "Fcl_ALL_Surprised",
+    "Fcl_EYE_Close",
+    "Fcl_EYE_Close_L",
+    "Fcl_EYE_Close_R",
+    "Fcl_MTH_A",
+    "Fcl_MTH_I",
+    "Fcl_MTH_U",
+    "Fcl_MTH_E",
+    "Fcl_MTH_O"
+  ],
+  "presets": {
+    "neutral": {
+      "group": "emotion",
+      "isBinary": false,
+      "mutuallyExclusive": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "Fcl_ALL_Neutral", "targetIndex": 0, "weight": 1.0 }
+      ]
+    },
+    "happy": {
+      "group": "emotion",
+      "isBinary": false,
+      "mutuallyExclusive": true,
+      "overrideBlink": "blend",
+      "overrideLookAt": "none",
+      "overrideMouth": "blend",
+      "morphBinds": [
+        { "targetName": "Fcl_ALL_Joy", "targetIndex": 1, "weight": 1.0 }
+      ]
+    },
+    "angry": {
+      "group": "emotion",
+      "isBinary": false,
+      "mutuallyExclusive": true,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "Fcl_ALL_Angry", "targetIndex": 2, "weight": 1.0 }
+      ]
+    },
+    "sad": {
+      "group": "emotion",
+      "isBinary": false,
+      "mutuallyExclusive": true,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "Fcl_ALL_Sorrow", "targetIndex": 3, "weight": 1.0 }
+      ]
+    },
+    "relaxed": {
+      "group": "emotion",
+      "isBinary": false,
+      "mutuallyExclusive": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "Fcl_ALL_Fun", "targetIndex": 4, "weight": 1.0 }
+      ]
+    },
+    "surprised": {
+      "group": "emotion",
+      "isBinary": false,
+      "mutuallyExclusive": true,
+      "overrideBlink": "block",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "Fcl_ALL_Surprised", "targetIndex": 5, "weight": 1.0 }
+      ]
+    },
+    "blink": {
+      "group": "blink",
+      "isBinary": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "Fcl_EYE_Close", "targetIndex": 6, "weight": 1.0 }
+      ]
+    },
+    "blinkLeft": {
+      "group": "blink",
+      "isBinary": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "Fcl_EYE_Close_L", "targetIndex": 7, "weight": 1.0 }
+      ]
+    },
+    "blinkRight": {
+      "group": "blink",
+      "isBinary": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "Fcl_EYE_Close_R", "targetIndex": 8, "weight": 1.0 }
+      ]
+    },
+    "lookUp": {
+      "group": "gaze",
+      "isBinary": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "boneBinds": [
+        { "role": "leftEye", "rotationDelta": [-0.0871557, 0.0, 0.0, 0.9961947] },
+        { "role": "rightEye", "rotationDelta": [-0.0871557, 0.0, 0.0, 0.9961947] }
+      ]
+    },
+    "lookDown": {
+      "group": "gaze",
+      "isBinary": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "boneBinds": [
+        { "role": "leftEye", "rotationDelta": [0.0871557, 0.0, 0.0, 0.9961947] },
+        { "role": "rightEye", "rotationDelta": [0.0871557, 0.0, 0.0, 0.9961947] }
+      ]
+    },
+    "lookLeft": {
+      "group": "gaze",
+      "isBinary": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "boneBinds": [
+        { "role": "leftEye", "rotationDelta": [0.0, 0.1305262, 0.0, 0.9914449] },
+        { "role": "rightEye", "rotationDelta": [0.0, 0.1305262, 0.0, 0.9914449] }
+      ]
+    },
+    "lookRight": {
+      "group": "gaze",
+      "isBinary": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "boneBinds": [
+        { "role": "leftEye", "rotationDelta": [0.0, -0.1305262, 0.0, 0.9914449] },
+        { "role": "rightEye", "rotationDelta": [0.0, -0.1305262, 0.0, 0.9914449] }
+      ]
+    },
+    "aa": {
+      "group": "mouth-vowel",
+      "isBinary": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "Fcl_MTH_A", "targetIndex": 9, "weight": 1.0 }
+      ]
+    },
+    "ih": {
+      "group": "mouth-vowel",
+      "isBinary": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "Fcl_MTH_I", "targetIndex": 10, "weight": 1.0 }
+      ]
+    },
+    "ou": {
+      "group": "mouth-vowel",
+      "isBinary": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "Fcl_MTH_U", "targetIndex": 11, "weight": 1.0 }
+      ]
+    },
+    "ee": {
+      "group": "mouth-vowel",
+      "isBinary": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "Fcl_MTH_E", "targetIndex": 12, "weight": 1.0 }
+      ]
+    },
+    "oh": {
+      "group": "mouth-vowel",
+      "isBinary": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "Fcl_MTH_O", "targetIndex": 13, "weight": 1.0 }
+      ]
+    }
+  },
+  "visemeMap": {
+    "standard": "oculus-openxr-15",
+    "maxJawOpen_rad": 0.35,
+    "channels": {
+      "sil": { "vrmVowelFallback": {}, "jawOpenRatio": 0.0 },
+      "PP":  { "vrmVowelFallback": {}, "jawOpenRatio": 0.0 },
+      "FF":  { "vrmVowelFallback": { "ih": 0.25, "ou": 0.15 }, "jawOpenRatio": 0.15 },
+      "TH":  { "vrmVowelFallback": { "ih": 0.35, "aa": 0.20 }, "jawOpenRatio": 0.25 },
+      "DD":  { "vrmVowelFallback": { "ih": 0.40, "ee": 0.20 }, "jawOpenRatio": 0.30 },
+      "kk":  { "vrmVowelFallback": { "ih": 0.30, "aa": 0.35 }, "jawOpenRatio": 0.35 },
+      "CH":  { "vrmVowelFallback": { "ou": 0.45, "ih": 0.30 }, "jawOpenRatio": 0.30 },
+      "SS":  { "vrmVowelFallback": { "ih": 0.50, "ee": 0.25 }, "jawOpenRatio": 0.15 },
+      "nn":  { "vrmVowelFallback": { "ih": 0.35, "ee": 0.15 }, "jawOpenRatio": 0.20 },
+      "RR":  { "vrmVowelFallback": { "ou": 0.35, "ih": 0.30 }, "jawOpenRatio": 0.30 },
+      "aa":  { "vrmVowelFallback": { "aa": 1.0 }, "jawOpenRatio": 0.90 },
+      "E":   { "vrmVowelFallback": { "ee": 0.85, "aa": 0.15 }, "jawOpenRatio": 0.55 },
+      "I":   { "vrmVowelFallback": { "ih": 0.90, "ee": 0.10 }, "jawOpenRatio": 0.35 },
+      "O":   { "vrmVowelFallback": { "oh": 1.0 }, "jawOpenRatio": 0.70 },
+      "U":   { "vrmVowelFallback": { "ou": 1.0 }, "jawOpenRatio": 0.40 }
+    }
+  },
+  "arkit52Bridge": {
+    "enabled": true,
+    "requiresSensorConsentToken": "sensor.face.blendshapes.derived",
+    "activeChannels": {
+      "jawOpen": 0.54,
+      "mouthSmileLeft": 0.4,
+      "mouthSmileRight": 0.4
+    }
+  },
+  "lookAt": {
+    "mode": "hybrid-bone-and-morph",
+    "stage2SolverId": "ik.look-at",
+    "horizontalLimit_deg": 45.0,
+    "verticalLimit_deg": 25.0,
+    "headRole": "head",
+    "neckRole": "neck"
+  },
+  "inclusiveHooks": {
+    "aacSymbolTriggers": true,
+    "reducedFacialMotionSupport": true,
+    "carerCoPilotReadable": true
+  },
+  "evaluation": {
+    "frameIndex": 120,
+    "dt_s": 0.01666667,
+    "solverStage": "secondary-deformation",
+    "stageIndex": 4,
+    "solverId": "expr.face-mixer",
+    "inputPresetWeights": {
+      "happy": 0.4,
+      "blink": 0.2,
+      "lookRight": 0.5
+    },
+    "inputVisemeWeights": {
+      "aa": 0.6,
+      "SS": 0.2
+    },
+    "effectivePresetWeights": {
+      "happy": 0.4,
+      "blink": 0.12,
+      "lookRight": 0.5,
+      "aa": 0.36,
+      "ih": 0.06,
+      "ee": 0.03
+    },
+    "stage2LookAtOutput": {
+      "solverId": "ik.look-at",
+      "stage": "kinematic-ik",
+      "stageIndex": 2,
+      "yaw_deg": -15.0,
+      "pitch_deg": 5.0,
+      "jointLocalRotations": {
+        "neck": [0.0218149, -0.0654031, 0.0014275, 0.9976168],
+        "head": [0.0218149, -0.0654031, 0.0014275, 0.9976168]
+      }
+    },
+    "output": {
+      "sceneWriteCall": "writeGeometry",
+      "layerName": "visitors",
+      "geometryKey": "geom-mira-head",
+      "attribute": "MORPH_WEIGHTS",
+      "morphWeights": [
+        0.0,
+        0.4,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.12,
+        0.0,
+        0.0,
+        0.36,
+        0.06,
+        0.0,
+        0.03,
+        0.0
+      ]
+    }
+  }
+}

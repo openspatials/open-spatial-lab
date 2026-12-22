@@ -1,0 +1,99 @@
+{
+  "schema": "avatar-outer-mesh/0",
+  "outerMeshId": "bad-missing-role-outer-0",
+  "avatarId": "bad-missing-role-avatar",
+  "bodyKind": "glb-body",
+  "roleSet": "vrm-humanoid/1",
+  "structure": "vrm",
+  "restPoseKind": "T",
+  "frame": {
+    "handedness": "right-handed",
+    "up": "+Y",
+    "forward": "+Z",
+    "left": "+X",
+    "origin_m": [0, 0, 0],
+    "units": {
+      "length": "m",
+      "angle": "rad",
+      "time": "s"
+    }
+  },
+  "topology": {
+    "kind": "proxy-cage",
+    "vertexCount": 4,
+    "triangleCount": 4,
+    "openBoundaryLoops": 0,
+    "surfaceDigestSRI": "sha384-C1D2E3F4G5H6I7J8K9L0M1N2O3P4Q5R6S7T8U9V0W1X2Y3Z4A5B6C7D8E9F0G1H2"
+  },
+  "geometry": {
+    "encoding": "inline",
+    "positions_m": [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    "normals": [[0, 0, -1], [1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    "triangles": [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]]
+  },
+  "wearRegionAssignment": {
+    "regionsPresent": ["upper"],
+    "perVertexRegion": ["upper", "upper", "upper", "upper"],
+    "regionVertexCounts": { "upper": 4 },
+    "regionTriangleCounts": { "upper": 4 }
+  },
+  "binding": {
+    "skinningKind": "rigid-segment-binding",
+    "segmentRolePerVertex": ["hips", "spine", "head", "hips"],
+    "roles": {
+      "hips": { "jointIndex": 0, "parentRole": null, "restPosition_m": [0, 0.9, 0], "restRotation": [0, 0, 0, 1], "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.9, 0, 1], "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.9, 0, 1] },
+      "spine": { "jointIndex": 1, "parentRole": "hips", "restPosition_m": [0, 1.1, 0], "restRotation": [0, 0, 0, 1], "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.1, 0, 1], "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.1, 0, 1] },
+      "head": { "jointIndex": 2, "parentRole": "spine", "restPosition_m": [0, 1.5, 0], "restRotation": [0, 0, 0, 1], "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.5, 0, 1], "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.5, 0, 1] },
+      "leftUpperArm": { "jointIndex": 3, "parentRole": "spine", "restPosition_m": [0.2, 1.4, 0], "restRotation": [0, 0, 0, 1], "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.2, 1.4, 0, 1], "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.2, -1.4, 0, 1] },
+      "leftLowerArm": { "jointIndex": 4, "parentRole": "leftUpperArm", "restPosition_m": [0.4, 1.4, 0], "restRotation": [0, 0, 0, 1], "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.4, 1.4, 0, 1], "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.4, -1.4, 0, 1] },
+      "rightUpperArm": { "jointIndex": 5, "parentRole": "spine", "restPosition_m": [-0.2, 1.4, 0], "restRotation": [0, 0, 0, 1], "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.2, 1.4, 0, 1], "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.2, -1.4, 0, 1] },
+      "rightLowerArm": { "jointIndex": 6, "parentRole": "rightUpperArm", "restPosition_m": [-0.4, 1.4, 0], "restRotation": [0, 0, 0, 1], "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.4, 1.4, 0, 1], "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.4, -1.4, 0, 1] },
+      "rightHand": { "jointIndex": 7, "parentRole": "rightLowerArm", "restPosition_m": [-0.6, 1.4, 0], "restRotation": [0, 0, 0, 1], "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.6, 1.4, 0, 1], "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.6, -1.4, 0, 1] },
+      "leftUpperLeg": { "jointIndex": 8, "parentRole": "hips", "restPosition_m": [0.1, 0.85, 0], "restRotation": [0, 0, 0, 1], "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, 0.85, 0, 1], "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, -0.85, 0, 1] },
+      "leftLowerLeg": { "jointIndex": 9, "parentRole": "leftUpperLeg", "restPosition_m": [0.1, 0.45, 0], "restRotation": [0, 0, 0, 1], "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, 0.45, 0, 1], "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, -0.45, 0, 1] },
+      "leftFoot": { "jointIndex": 10, "parentRole": "leftLowerLeg", "restPosition_m": [0.1, 0.06, 0], "restRotation": [0, 0, 0, 1], "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, 0.06, 0, 1], "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, -0.06, 0, 1] },
+      "rightUpperLeg": { "jointIndex": 11, "parentRole": "hips", "restPosition_m": [-0.1, 0.85, 0], "restRotation": [0, 0, 0, 1], "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, 0.85, 0, 1], "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, -0.85, 0, 1] },
+      "rightLowerLeg": { "jointIndex": 12, "parentRole": "rightUpperLeg", "restPosition_m": [-0.1, 0.45, 0], "restRotation": [0, 0, 0, 1], "restWorldMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, 0.45, 0, 1], "inverseBindMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, -0.45, 0, 1] }
+    }
+  },
+  "colliderProxies": [
+    {
+      "id": "torso-cap",
+      "role": "spine",
+      "frame": "role-rest-aligned",
+      "wearRegions": ["upper"],
+      "shape": "capsule",
+      "start_m": [0, 0, 0],
+      "end_m": [0, 0.3, 0],
+      "radius_m": 0.14
+    }
+  ],
+  "landmarks": {
+    "cervicale_m": [0, 1.48, -0.05],
+    "acromion_l_m": [0.2, 1.4, 0],
+    "acromion_r_m": [-0.2, 1.4, 0],
+    "chest_girth_plane_y_m": 1.25,
+    "waist_girth_plane_y_m": 1.05,
+    "hip_girth_plane_y_m": 0.9,
+    "inseam_y_m": 0.8,
+    "wrist_l_m": [0.6, 1.4, 0],
+    "wrist_r_m": [-0.6, 1.4, 0],
+    "ankle_l_m": [0.1, 0.06, 0],
+    "ankle_r_m": [-0.1, 0.06, 0],
+    "sole_y_m": 0.0,
+    "measures_m": {
+      "height_m": 1.75,
+      "shoulder_width_m": 0.4,
+      "chest_circumference_m": 0.95,
+      "waist_circumference_m": 0.78,
+      "hip_circumference_m": 0.94,
+      "inseam_length_m": 0.8,
+      "arm_length_m": 0.55
+    }
+  },
+  "bodyHiding": {
+    "hidingMode": "triangle-mask",
+    "hideableRegions": ["upper"],
+    "minClearance_m": 0.003
+  }
+}

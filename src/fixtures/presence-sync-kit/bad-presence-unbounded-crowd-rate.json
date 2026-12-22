@@ -1,0 +1,136 @@
+{
+  "schema": "presence-sync/1",
+  "fixtureId": "bad-presence-unbounded-crowd-rate",
+  "description": "Planted-invalid refusal fixture: missing/zero spatial interest radius, empty lodTiers, and unbounded crowd uplink/downlink packet rates.",
+  "sessionMode": "live-world",
+  "worldContext": {
+    "worldId": "world-crowd-01",
+    "locationId": "loc-arena",
+    "worldOrigin": "https://arena.openspatials.example",
+    "worldServerRevision": 20,
+    "sceneContractRef": "scene/0",
+    "layersContractRef": "scene-layers/1",
+    "avatarContractRef": "scene-avatar/1",
+    "expressionContractRef": "avatar-expression/1",
+    "moverContractRef": "animation-solver-pipeline/1"
+  },
+  "transport": {
+    "kind": "world-server-ws+webrtc",
+    "endpointUri": "wss://arena.openspatials.example/api/arena/presence",
+    "signalingUri": "wss://arena.openspatials.example/api/arena/presence",
+    "authMode": "first-message-token",
+    "localPreviewOnly": false,
+    "crossMachineVisible": true,
+    "supportsUnreliableDeltas": true
+  },
+  "lifecyclePolicy": {
+    "ttl_ms": 10000,
+    "hiddenTabTtl_ms": 60000,
+    "heartbeatInterval_ms": 3000,
+    "staleReap_ms": 4000,
+    "departTombstone_ms": 5000,
+    "maxConcurrentVisitors": 64,
+    "preventHeartbeatResurrection": true
+  },
+  "quantization": {
+    "positionResolution_mm": 1.0,
+    "quaternionEncoding": "smallest-three-12bit",
+    "expressionWeightBits": 8,
+    "minPositionDelta_m": 0.005,
+    "minYawDelta_rad": 0.005,
+    "minJointDelta_rad": 0.01,
+    "minExpressionWeightDelta": 0.02
+  },
+  "interpolation": {
+    "bufferDelay_ms": 100,
+    "maxExtrapolation_ms": 250,
+    "snapThreshold_m": 3.0,
+    "correctionSmoothing_s": 0.12,
+    "minPlayerSeparation_m": 0.72
+  },
+  "interestManagement": {
+    "mode": "radius-rings",
+    "interestRadius_m": 0.0,
+    "hysteresisMargin_m": 0.0,
+    "maxVisibleVisitors": 512,
+    "uplinkMaxPacketsPerSecond": 120,
+    "downlinkAggregateMaxPacketsPerSecond": 2400,
+    "downlinkMaxBytesPerSecond": 4194304,
+    "lodTiers": []
+  },
+  "privacy": {
+    "visitorIdPolicy": {
+      "mode": "ephemeral-session",
+      "rotatesOnWorldCrossing": true,
+      "exposesGlobalAccountId": false,
+      "exposesHardwareOrDeviceId": false,
+      "permanentCorrelationConsent": {
+        "granted": false
+      }
+    },
+    "targetLayerOnly": "visitors",
+    "viewerPoseLeakedToExtensions": false,
+    "viewerPoseLeakedToExternalOrigins": false,
+    "allowedOutboundOrigins": [
+      "https://arena.openspatials.example"
+    ],
+    "sharedAvatarItems": [
+      "avatar.model"
+    ],
+    "shareBodyDetails": "none"
+  },
+  "capabilities": {
+    "contract": "presence-sync/1",
+    "moduleId": "engine.net.world-server-ws-webrtc",
+    "features": {
+      "liveMultiMachine": { "status": "supported" },
+      "webrtcFastPath": { "status": "supported" },
+      "spatialInterestCulling": { "status": "unavailable", "reason": "disabled" },
+      "quantizedPoseDeltas": { "status": "supported" },
+      "expressionDeltaSync": { "status": "supported" },
+      "pairwiseVisitorPrivacy": { "status": "supported" },
+      "inPlaceVisitorsSync": { "status": "supported" }
+    }
+  },
+  "events": [
+    {
+      "eventIndex": 0,
+      "at_ms": 1000,
+      "direction": "inbound",
+      "kind": "join",
+      "sessionVisitorId": "eph-flood-01",
+      "seq": 1,
+      "serverRevision": 21,
+      "frameStep": 2,
+      "distanceToLocal_m": 450.0,
+      "assignedLodTier": "high",
+      "payload": {
+        "displayName": "Flood Peer",
+        "bodyKind": "glb-body",
+        "sceneRepresentation": "skinned-mesh"
+      }
+    }
+  ],
+  "sceneWrites": [
+    {
+      "at_ms": 1000,
+      "op": "addEntity",
+      "targetLayer": "visitors",
+      "layerRole": "application",
+      "sourceFormat": "application",
+      "writerKind": "application",
+      "writerId": "app:visitors",
+      "entityId": "visitor-eph-flood-01",
+      "syncKind": "in-place",
+      "worldRebuilds": 0
+    }
+  ],
+  "expectedFinalState": {
+    "activeVisitorIds": ["eph-flood-01"],
+    "tombstonedVisitorIds": [],
+    "culledVisitorIds": [],
+    "visitorsLayerEntityIds": ["visitor-eph-flood-01"],
+    "blockedResurrections": 0,
+    "worldRebuildCount": 0
+  }
+}

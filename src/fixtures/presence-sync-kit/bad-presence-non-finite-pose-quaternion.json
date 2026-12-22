@@ -1,0 +1,185 @@
+{
+  "schema": "presence-sync/1",
+  "fixtureId": "bad-presence-non-finite-pose-quaternion",
+  "description": "Planted-invalid refusal fixture: pose snapshot carries non-finite coordinate marker ('NaN') and degenerate non-unit quaternion [0, 0, 0, 0].",
+  "sessionMode": "live-world",
+  "worldContext": {
+    "worldId": "world-lobby-01",
+    "locationId": "loc-lobby-main",
+    "worldOrigin": "https://world-a.openspatials.example",
+    "worldServerRevision": 50,
+    "sceneContractRef": "scene/0",
+    "layersContractRef": "scene-layers/1",
+    "avatarContractRef": "scene-avatar/1",
+    "expressionContractRef": "avatar-expression/1",
+    "moverContractRef": "animation-solver-pipeline/1"
+  },
+  "transport": {
+    "kind": "world-server-ws",
+    "endpointUri": "wss://world-a.openspatials.example/api/lobby/presence",
+    "authMode": "first-message-token",
+    "localPreviewOnly": false,
+    "crossMachineVisible": true,
+    "supportsUnreliableDeltas": false
+  },
+  "lifecyclePolicy": {
+    "ttl_ms": 10000,
+    "hiddenTabTtl_ms": 60000,
+    "heartbeatInterval_ms": 3000,
+    "staleReap_ms": 4000,
+    "departTombstone_ms": 5000,
+    "maxConcurrentVisitors": 64,
+    "preventHeartbeatResurrection": true
+  },
+  "quantization": {
+    "positionResolution_mm": 1.0,
+    "quaternionEncoding": "smallest-three-12bit",
+    "expressionWeightBits": 8,
+    "minPositionDelta_m": 0.005,
+    "minYawDelta_rad": 0.005,
+    "minJointDelta_rad": 0.01,
+    "minExpressionWeightDelta": 0.02
+  },
+  "interpolation": {
+    "bufferDelay_ms": 100,
+    "maxExtrapolation_ms": 250,
+    "snapThreshold_m": 3.0,
+    "correctionSmoothing_s": 0.12,
+    "minPlayerSeparation_m": 0.72
+  },
+  "interestManagement": {
+    "mode": "radius-rings",
+    "interestRadius_m": 80.0,
+    "hysteresisMargin_m": 5.0,
+    "maxVisibleVisitors": 64,
+    "uplinkMaxPacketsPerSecond": 15,
+    "downlinkAggregateMaxPacketsPerSecond": 160,
+    "downlinkMaxBytesPerSecond": 65536,
+    "lodTiers": [
+      {
+        "tier": "high",
+        "minDistance_m": 0.0,
+        "maxDistance_m": 80.0,
+        "maxPacketsPerSecond": 15,
+        "jointSubsetMode": "upper-body-ik",
+        "expressionSyncEnabled": true,
+        "avatarLodTarget": "high"
+      }
+    ]
+  },
+  "privacy": {
+    "visitorIdPolicy": {
+      "mode": "ephemeral-session",
+      "rotatesOnWorldCrossing": true,
+      "exposesGlobalAccountId": false,
+      "exposesHardwareOrDeviceId": false,
+      "permanentCorrelationConsent": {
+        "granted": false
+      }
+    },
+    "targetLayerOnly": "visitors",
+    "viewerPoseLeakedToExtensions": false,
+    "viewerPoseLeakedToExternalOrigins": false,
+    "allowedOutboundOrigins": [
+      "https://world-a.openspatials.example"
+    ],
+    "sharedAvatarItems": [
+      "avatar.model"
+    ],
+    "shareBodyDetails": "none"
+  },
+  "capabilities": {
+    "contract": "presence-sync/1",
+    "moduleId": "engine.net.world-server-ws",
+    "features": {
+      "liveMultiMachine": { "status": "supported" },
+      "webrtcFastPath": { "status": "unavailable", "reason": "not enabled" },
+      "spatialInterestCulling": { "status": "supported" },
+      "quantizedPoseDeltas": { "status": "supported" },
+      "expressionDeltaSync": { "status": "supported" },
+      "pairwiseVisitorPrivacy": { "status": "supported" },
+      "inPlaceVisitorsSync": { "status": "supported" }
+    }
+  },
+  "events": [
+    {
+      "eventIndex": 0,
+      "at_ms": 1000,
+      "direction": "inbound",
+      "kind": "join",
+      "sessionVisitorId": "eph-badpose-01",
+      "seq": 1,
+      "serverRevision": 51,
+      "frameStep": 2,
+      "distanceToLocal_m": 3.0,
+      "assignedLodTier": "high",
+      "payload": {
+        "displayName": "Corrupt Pose Peer",
+        "bodyKind": "glb-body",
+        "sceneRepresentation": "skinned-mesh"
+      }
+    },
+    {
+      "eventIndex": 1,
+      "at_ms": 1050,
+      "direction": "inbound",
+      "kind": "pose-keyframe",
+      "sessionVisitorId": "eph-badpose-01",
+      "seq": 2,
+      "serverRevision": 52,
+      "frameStep": 2,
+      "distanceToLocal_m": 3.0,
+      "assignedLodTier": "high",
+      "payload": {
+        "poseSnapshot": {
+          "payloadSchema": "avatar-pose-snapshot/1",
+          "frameKind": "keyframe",
+          "capturedAt_ms": 1020,
+          "bodyKind": "glb-body",
+          "sceneRepresentation": "skinned-mesh",
+          "jointSubsetMode": "upper-body-ik",
+          "root": {
+            "position_m": [1.0, "NaN", -2.0],
+            "velocity_mps": [0.0, 0.0, 0.0],
+            "yaw_rad": 0.0,
+            "turnRate_radps": 0.0,
+            "grounded": true,
+            "gait": "idle",
+            "jumpPhase": "none",
+            "posture": "kinematic"
+          },
+          "jointLocalRotations": {
+            "head": [0.0, 0.0, 0.0, 0.0]
+          },
+          "quantizationApplied": {
+            "positionResolution_mm": 1.0,
+            "quaternionEncoding": "smallest-three-12bit",
+            "encodedBytes": 42
+          }
+        }
+      }
+    }
+  ],
+  "sceneWrites": [
+    {
+      "at_ms": 1000,
+      "op": "addEntity",
+      "targetLayer": "visitors",
+      "layerRole": "application",
+      "sourceFormat": "application",
+      "writerKind": "application",
+      "writerId": "app:visitors",
+      "entityId": "visitor-eph-badpose-01",
+      "syncKind": "in-place",
+      "worldRebuilds": 0
+    }
+  ],
+  "expectedFinalState": {
+    "activeVisitorIds": ["eph-badpose-01"],
+    "tombstonedVisitorIds": [],
+    "culledVisitorIds": [],
+    "visitorsLayerEntityIds": ["visitor-eph-badpose-01"],
+    "blockedResurrections": 0,
+    "worldRebuildCount": 0
+  }
+}

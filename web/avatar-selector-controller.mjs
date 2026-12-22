@@ -238,9 +238,16 @@ export function createAvatarSelectorController({
     return Math.max(0, enumerableVariantKeys().indexOf(state.pendingVariant));
   }
 
-  function hasItem(itemId, attachmentPoint = null) {
+  function slotOfItem(item) {
+    if (!item) return null;
+    if (item.slot) return item.slot;
+    const group = inventorySlots().find((entry) => entry.options.some((opt) => opt.itemId === item.itemId));
+    return group ? group.slot : item.attachmentPoint;
+  }
+
+  function hasItem(itemId, slot = null) {
     return state.pendingItems.some(
-      (item) => item.itemId === itemId && (!attachmentPoint || item.attachmentPoint === attachmentPoint)
+      (item) => item.itemId === itemId && (!slot || slotOfItem(item) === slot)
     );
   }
 
@@ -558,7 +565,7 @@ export function createAvatarSelectorController({
       return debug();
     }
     state.pendingItems = state.pendingItems
-      .filter((item) => item.attachmentPoint !== slot)
+      .filter((item) => slotOfItem(item) !== slot)
       .concat([cloneItems([option])[0]]);
     setSelectorStatus(`staged ${slot} ${itemId}`, null);
     render();
@@ -723,10 +730,10 @@ export function createAvatarSelectorController({
       };
     }
     const current = Array.isArray(avatar.equippedItems) ? avatar.equippedItems : [];
-    if (current.some((item) => item.itemId === option.itemId && item.attachmentPoint === slot)) {
+    if (current.some((item) => item.itemId === option.itemId && slotOfItem(item) === slot)) {
       return { ok: true, unchanged: true, slot, itemId };
     }
-    const next = current.filter((item) => item.attachmentPoint !== slot).concat(cloneItems([option]));
+    const next = current.filter((item) => slotOfItem(item) !== slot).concat(cloneItems([option]));
     const validation = validateEquippedItems(next);
     if (!validation.ok) {
       return { ok: false, error: `inventory swap rejected by schema: ${validation.errors.join("; ")}` };
@@ -749,7 +756,7 @@ export function createAvatarSelectorController({
       button.classList.toggle(
         "active",
         items.some(
-          (item) => item.itemId === button.dataset.slotItem && item.attachmentPoint === button.dataset.slotPoint
+          (item) => item.itemId === button.dataset.slotItem && slotOfItem(item) === button.dataset.slotPoint
         )
       );
     }

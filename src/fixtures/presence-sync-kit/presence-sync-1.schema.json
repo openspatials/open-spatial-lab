@@ -1,0 +1,1376 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "presence-sync/1",
+  "title": "Live Multi-Visitor Presence, Quantized Pose/Expression Sync, Spatial Interest Management, and Visitors-Layer Isolation Contract v1",
+  "allOf": [
+    {
+      "$ref": "#/$defs/noForbiddenHandleGuard"
+    },
+    {
+      "type": "object",
+      "required": [
+        "schema",
+        "fixtureId",
+        "description",
+        "sessionMode",
+        "worldContext",
+        "transport",
+        "lifecyclePolicy",
+        "quantization",
+        "interpolation",
+        "interestManagement",
+        "privacy",
+        "capabilities",
+        "events",
+        "sceneWrites",
+        "expectedFinalState"
+      ],
+      "properties": {
+        "schema": {
+          "const": "presence-sync/1"
+        },
+        "fixtureId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sessionMode": {
+          "enum": [
+            "live-world",
+            "local-preview"
+          ]
+        },
+        "worldContext": {
+          "$ref": "#/$defs/worldContext"
+        },
+        "transport": {
+          "$ref": "#/$defs/transportConfig"
+        },
+        "lifecyclePolicy": {
+          "$ref": "#/$defs/lifecyclePolicy"
+        },
+        "quantization": {
+          "$ref": "#/$defs/quantizationConfig"
+        },
+        "interpolation": {
+          "$ref": "#/$defs/interpolationConfig"
+        },
+        "interestManagement": {
+          "$ref": "#/$defs/interestManagementConfig"
+        },
+        "privacy": {
+          "$ref": "#/$defs/privacyConfig"
+        },
+        "capabilities": {
+          "$ref": "#/$defs/presenceCapabilities"
+        },
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/presenceEvent"
+          }
+        },
+        "sceneWrites": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/visitorsSceneWrite"
+          }
+        },
+        "expectedFinalState": {
+          "$ref": "#/$defs/expectedFinalState"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "if": {
+        "properties": {
+          "sessionMode": {
+            "const": "live-world"
+          }
+        },
+        "required": [
+          "sessionMode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "transport": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "world-server-ws",
+                  "world-server-ws+webrtc",
+                  "webrtc-datachannel"
+                ]
+              },
+              "endpointUri": {
+                "type": "string",
+                "pattern": "^wss?://"
+              },
+              "authMode": {
+                "enum": [
+                  "first-message-token",
+                  "session-cookie"
+                ]
+              },
+              "localPreviewOnly": {
+                "const": false
+              },
+              "crossMachineVisible": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "sessionMode": {
+            "const": "local-preview"
+          }
+        },
+        "required": [
+          "sessionMode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "transport": {
+            "properties": {
+              "kind": {
+                "const": "broadcast-channel"
+              },
+              "endpointUri": {
+                "type": "string",
+                "pattern": "^broadcast-channel://"
+              },
+              "localPreviewOnly": {
+                "const": true
+              },
+              "crossMachineVisible": {
+                "const": false
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "noForbiddenHandleGuard": {
+      "not": {
+        "anyOf": [
+          { "required": ["isObject3D"] },
+          { "required": ["isBone"] },
+          { "required": ["isSkinnedMesh"] },
+          { "required": ["isBufferGeometry"] },
+          { "required": ["matrixWorld"] },
+          { "required": ["nativeEvent"] },
+          { "required": ["broadcastChannelInstance"] },
+          { "required": ["webSocketInstance"] },
+          { "required": ["rtcPeerConnection"] }
+        ]
+      }
+    },
+    "unitInterval": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "vec3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number"
+      }
+    },
+    "quat": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "number",
+        "minimum": -1.001,
+        "maximum": 1.001
+      }
+    },
+    "bodyKind": {
+      "enum": [
+        "glb-body",
+        "procedural-body",
+        "ragdoll-splat-body"
+      ]
+    },
+    "sceneRepresentation": {
+      "enum": [
+        "skinned-mesh",
+        "procedural-mesh",
+        "articulated-splat"
+      ]
+    },
+    "jointSubsetMode": {
+      "enum": [
+        "root-locomotion-only",
+        "upper-body-ik",
+        "full-humanoid-15",
+        "ragdoll-proxies"
+      ]
+    },
+    "lodTierName": {
+      "enum": [
+        "high",
+        "mid",
+        "low",
+        "impostor"
+      ]
+    },
+    "vrmPresetName": {
+      "enum": [
+        "neutral",
+        "happy",
+        "angry",
+        "sad",
+        "relaxed",
+        "surprised",
+        "blink",
+        "blinkLeft",
+        "blinkRight",
+        "lookUp",
+        "lookDown",
+        "lookLeft",
+        "lookRight",
+        "aa",
+        "ih",
+        "ou",
+        "ee",
+        "oh"
+      ]
+    },
+    "visemeName": {
+      "enum": [
+        "sil",
+        "PP",
+        "FF",
+        "TH",
+        "DD",
+        "kk",
+        "CH",
+        "SS",
+        "nn",
+        "RR",
+        "aa",
+        "E",
+        "I",
+        "O",
+        "U"
+      ]
+    },
+    "vrmRoleName": {
+      "enum": [
+        "hips",
+        "spine",
+        "chest",
+        "upperChest",
+        "neck",
+        "head",
+        "leftEye",
+        "rightEye",
+        "jaw",
+        "leftShoulder",
+        "leftUpperArm",
+        "leftLowerArm",
+        "leftHand",
+        "rightShoulder",
+        "rightUpperArm",
+        "rightLowerArm",
+        "rightHand",
+        "leftUpperLeg",
+        "leftLowerLeg",
+        "leftFoot",
+        "leftToes",
+        "rightUpperLeg",
+        "rightLowerLeg",
+        "rightFoot",
+        "rightToes"
+      ]
+    },
+    "capabilityStatus": {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "supported",
+            "limited",
+            "unavailable",
+            "untested"
+          ]
+        },
+        "level": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "limits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "limited",
+              "unavailable",
+              "untested"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "status",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "worldContext": {
+      "type": "object",
+      "required": [
+        "worldId",
+        "locationId",
+        "worldOrigin",
+        "worldServerRevision",
+        "sceneContractRef",
+        "layersContractRef",
+        "avatarContractRef",
+        "expressionContractRef",
+        "moverContractRef"
+      ],
+      "properties": {
+        "worldId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "locationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "worldOrigin": {
+          "type": "string",
+          "pattern": "^https?://[^\\s/]+$"
+        },
+        "worldServerRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sceneContractRef": {
+          "const": "scene/0"
+        },
+        "layersContractRef": {
+          "const": "scene-layers/1"
+        },
+        "avatarContractRef": {
+          "const": "scene-avatar/1"
+        },
+        "expressionContractRef": {
+          "const": "avatar-expression/1"
+        },
+        "moverContractRef": {
+          "const": "animation-solver-pipeline/1"
+        },
+        "avatarRecordRef": {
+          "const": "avatar-record/1"
+        }
+      },
+      "additionalProperties": false
+    },
+    "transportConfig": {
+      "type": "object",
+      "required": [
+        "kind",
+        "endpointUri",
+        "authMode",
+        "localPreviewOnly",
+        "crossMachineVisible",
+        "supportsUnreliableDeltas"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "world-server-ws",
+            "world-server-ws+webrtc",
+            "webrtc-datachannel",
+            "broadcast-channel"
+          ]
+        },
+        "endpointUri": {
+          "type": "string",
+          "minLength": 1
+        },
+        "signalingUri": {
+          "type": "string",
+          "pattern": "^wss?://"
+        },
+        "channelName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "authMode": {
+          "enum": [
+            "first-message-token",
+            "session-cookie",
+            "local-preview-none"
+          ]
+        },
+        "localPreviewOnly": {
+          "type": "boolean"
+        },
+        "crossMachineVisible": {
+          "type": "boolean"
+        },
+        "supportsUnreliableDeltas": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "lifecyclePolicy": {
+      "type": "object",
+      "required": [
+        "ttl_ms",
+        "hiddenTabTtl_ms",
+        "heartbeatInterval_ms",
+        "staleReap_ms",
+        "departTombstone_ms",
+        "maxConcurrentVisitors",
+        "preventHeartbeatResurrection"
+      ],
+      "properties": {
+        "ttl_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 60000
+        },
+        "hiddenTabTtl_ms": {
+          "type": "integer",
+          "minimum": 10000,
+          "maximum": 60000
+        },
+        "heartbeatInterval_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 15000
+        },
+        "staleReap_ms": {
+          "type": "integer",
+          "minimum": 2000,
+          "maximum": 65000
+        },
+        "departTombstone_ms": {
+          "type": "integer",
+          "minimum": 2000,
+          "maximum": 30000
+        },
+        "maxConcurrentVisitors": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "preventHeartbeatResurrection": {
+          "const": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "quantizationConfig": {
+      "type": "object",
+      "required": [
+        "positionResolution_mm",
+        "quaternionEncoding",
+        "expressionWeightBits",
+        "minPositionDelta_m",
+        "minYawDelta_rad",
+        "minJointDelta_rad",
+        "minExpressionWeightDelta"
+      ],
+      "properties": {
+        "positionResolution_mm": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 50.0
+        },
+        "quaternionEncoding": {
+          "enum": [
+            "smallest-three-10bit",
+            "smallest-three-12bit",
+            "float32-unit"
+          ]
+        },
+        "expressionWeightBits": {
+          "enum": [
+            7,
+            8
+          ]
+        },
+        "minPositionDelta_m": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 0.1
+        },
+        "minYawDelta_rad": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 0.2
+        },
+        "minJointDelta_rad": {
+          "type": "number",
+          "minimum": 0.002,
+          "maximum": 0.2
+        },
+        "minExpressionWeightDelta": {
+          "type": "number",
+          "minimum": 0.005,
+          "maximum": 0.2
+        }
+      },
+      "additionalProperties": false
+    },
+    "interpolationConfig": {
+      "type": "object",
+      "required": [
+        "bufferDelay_ms",
+        "maxExtrapolation_ms",
+        "snapThreshold_m",
+        "correctionSmoothing_s",
+        "minPlayerSeparation_m"
+      ],
+      "properties": {
+        "bufferDelay_ms": {
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 300
+        },
+        "maxExtrapolation_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "snapThreshold_m": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "maximum": 10.0
+        },
+        "correctionSmoothing_s": {
+          "type": "number",
+          "minimum": 0.02,
+          "maximum": 0.5
+        },
+        "minPlayerSeparation_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 2.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "lodTierRule": {
+      "type": "object",
+      "required": [
+        "tier",
+        "minDistance_m",
+        "maxDistance_m",
+        "maxPacketsPerSecond",
+        "jointSubsetMode",
+        "expressionSyncEnabled",
+        "avatarLodTarget"
+      ],
+      "properties": {
+        "tier": {
+          "$ref": "#/$defs/lodTierName"
+        },
+        "minDistance_m": {
+          "type": "number",
+          "minimum": 0.0
+        },
+        "maxDistance_m": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "maximum": 2000.0
+        },
+        "maxPacketsPerSecond": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "maximum": 30.0
+        },
+        "jointSubsetMode": {
+          "$ref": "#/$defs/jointSubsetMode"
+        },
+        "expressionSyncEnabled": {
+          "type": "boolean"
+        },
+        "avatarLodTarget": {
+          "$ref": "#/$defs/lodTierName"
+        }
+      },
+      "additionalProperties": false
+    },
+    "interestManagementConfig": {
+      "type": "object",
+      "required": [
+        "mode",
+        "interestRadius_m",
+        "hysteresisMargin_m",
+        "maxVisibleVisitors",
+        "uplinkMaxPacketsPerSecond",
+        "downlinkAggregateMaxPacketsPerSecond",
+        "downlinkMaxBytesPerSecond",
+        "lodTiers"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "radius-rings",
+            "spatial-grid-cells",
+            "world-bounded-small"
+          ]
+        },
+        "interestRadius_m": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "maximum": 2000.0
+        },
+        "hysteresisMargin_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 100.0
+        },
+        "cellSize_m": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "maximum": 500.0
+        },
+        "maxVisibleVisitors": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "uplinkMaxPacketsPerSecond": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "maximum": 30.0
+        },
+        "downlinkAggregateMaxPacketsPerSecond": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "maximum": 240.0
+        },
+        "downlinkMaxBytesPerSecond": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 524288
+        },
+        "lodTiers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/lodTierRule"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "visitorIdPolicy": {
+      "type": "object",
+      "required": [
+        "mode",
+        "rotatesOnWorldCrossing",
+        "exposesGlobalAccountId",
+        "exposesHardwareOrDeviceId",
+        "permanentCorrelationConsent"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "ephemeral-session",
+            "pairwise-world-pseudonym",
+            "consented-persistent"
+          ]
+        },
+        "rotatesOnWorldCrossing": {
+          "type": "boolean"
+        },
+        "exposesGlobalAccountId": {
+          "type": "boolean"
+        },
+        "exposesHardwareOrDeviceId": {
+          "const": false
+        },
+        "permanentCorrelationConsent": {
+          "type": "object",
+          "required": [
+            "granted"
+          ],
+          "properties": {
+            "granted": {
+              "type": "boolean"
+            },
+            "consentRef": {
+              "type": "string",
+              "minLength": 1
+            },
+            "expiresAt": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "enum": [
+                  "ephemeral-session",
+                  "pairwise-world-pseudonym"
+                ]
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "rotatesOnWorldCrossing": {
+                "const": true
+              },
+              "exposesGlobalAccountId": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "consented-persistent"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "permanentCorrelationConsent": {
+                "required": [
+                  "granted",
+                  "consentRef",
+                  "expiresAt"
+                ],
+                "properties": {
+                  "granted": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "privacyConfig": {
+      "type": "object",
+      "required": [
+        "visitorIdPolicy",
+        "targetLayerOnly",
+        "viewerPoseLeakedToExtensions",
+        "viewerPoseLeakedToExternalOrigins",
+        "allowedOutboundOrigins",
+        "sharedAvatarItems",
+        "shareBodyDetails"
+      ],
+      "properties": {
+        "visitorIdPolicy": {
+          "$ref": "#/$defs/visitorIdPolicy"
+        },
+        "targetLayerOnly": {
+          "const": "visitors"
+        },
+        "viewerPoseLeakedToExtensions": {
+          "const": false
+        },
+        "viewerPoseLeakedToExternalOrigins": {
+          "const": false
+        },
+        "allowedOutboundOrigins": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "sharedAvatarItems": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "shareBodyDetails": {
+          "enum": [
+            "none",
+            "measures",
+            "all"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "presenceCapabilities": {
+      "type": "object",
+      "required": [
+        "contract",
+        "moduleId",
+        "features"
+      ],
+      "properties": {
+        "contract": {
+          "const": "presence-sync/1"
+        },
+        "moduleId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "features": {
+          "type": "object",
+          "required": [
+            "liveMultiMachine",
+            "webrtcFastPath",
+            "spatialInterestCulling",
+            "quantizedPoseDeltas",
+            "expressionDeltaSync",
+            "pairwiseVisitorPrivacy",
+            "inPlaceVisitorsSync"
+          ],
+          "properties": {
+            "liveMultiMachine": { "$ref": "#/$defs/capabilityStatus" },
+            "webrtcFastPath": { "$ref": "#/$defs/capabilityStatus" },
+            "spatialInterestCulling": { "$ref": "#/$defs/capabilityStatus" },
+            "quantizedPoseDeltas": { "$ref": "#/$defs/capabilityStatus" },
+            "expressionDeltaSync": { "$ref": "#/$defs/capabilityStatus" },
+            "pairwiseVisitorPrivacy": { "$ref": "#/$defs/capabilityStatus" },
+            "inPlaceVisitorsSync": { "$ref": "#/$defs/capabilityStatus" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "proxyTransformEntry": {
+      "type": "object",
+      "required": [
+        "role",
+        "position_m",
+        "rotation",
+        "scale"
+      ],
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/vrmRoleName"
+        },
+        "position_m": {
+          "$ref": "#/$defs/vec3"
+        },
+        "rotation": {
+          "$ref": "#/$defs/quat"
+        },
+        "scale": {
+          "$ref": "#/$defs/vec3"
+        }
+      },
+      "additionalProperties": false
+    },
+    "avatarPoseSnapshotV1": {
+      "type": "object",
+      "required": [
+        "payloadSchema",
+        "frameKind",
+        "capturedAt_ms",
+        "bodyKind",
+        "sceneRepresentation",
+        "jointSubsetMode",
+        "root",
+        "quantizationApplied"
+      ],
+      "properties": {
+        "payloadSchema": {
+          "const": "avatar-pose-snapshot/1"
+        },
+        "frameKind": {
+          "enum": [
+            "keyframe",
+            "delta"
+          ]
+        },
+        "capturedAt_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "bodyKind": {
+          "$ref": "#/$defs/bodyKind"
+        },
+        "sceneRepresentation": {
+          "$ref": "#/$defs/sceneRepresentation"
+        },
+        "jointSubsetMode": {
+          "$ref": "#/$defs/jointSubsetMode"
+        },
+        "root": {
+          "type": "object",
+          "required": [
+            "position_m",
+            "velocity_mps",
+            "yaw_rad",
+            "turnRate_radps",
+            "grounded",
+            "gait",
+            "jumpPhase",
+            "posture"
+          ],
+          "properties": {
+            "position_m": { "$ref": "#/$defs/vec3" },
+            "velocity_mps": { "$ref": "#/$defs/vec3" },
+            "yaw_rad": { "type": "number" },
+            "turnRate_radps": { "type": "number" },
+            "grounded": { "type": "boolean" },
+            "gait": {
+              "enum": [
+                "idle",
+                "walk",
+                "jog",
+                "run",
+                "jump",
+                "none"
+              ]
+            },
+            "jumpPhase": {
+              "enum": [
+                "none",
+                "crouch",
+                "push",
+                "air",
+                "land"
+              ]
+            },
+            "posture": {
+              "enum": [
+                "kinematic",
+                "partial-ragdoll",
+                "full-ragdoll",
+                "recovering"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "jointLocalRotations": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/vrmRoleName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/quat"
+          }
+        },
+        "proxyTransforms": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/proxyTransformEntry"
+          }
+        },
+        "quantizationApplied": {
+          "type": "object",
+          "required": [
+            "positionResolution_mm",
+            "quaternionEncoding",
+            "encodedBytes"
+          ],
+          "properties": {
+            "positionResolution_mm": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 50.0
+            },
+            "quaternionEncoding": {
+              "enum": [
+                "smallest-three-10bit",
+                "smallest-three-12bit",
+                "float32-unit"
+              ]
+            },
+            "encodedBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "avatarExpressionDelta": {
+      "type": "object",
+      "required": [
+        "schemaRef",
+        "capturedAt_ms",
+        "expressionWeightBits",
+        "encodedBytes"
+      ],
+      "properties": {
+        "schemaRef": {
+          "const": "avatar-expression/1"
+        },
+        "capturedAt_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "expressionWeightBits": {
+          "enum": [
+            7,
+            8
+          ]
+        },
+        "presetWeights": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/vrmPresetName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/unitInterval"
+          }
+        },
+        "visemeWeights": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/visemeName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/unitInterval"
+          }
+        },
+        "lookAt": {
+          "type": "object",
+          "required": [
+            "yaw_deg",
+            "pitch_deg"
+          ],
+          "properties": {
+            "yaw_deg": {
+              "type": "number",
+              "minimum": -90.0,
+              "maximum": 90.0
+            },
+            "pitch_deg": {
+              "type": "number",
+              "minimum": -60.0,
+              "maximum": 60.0
+            }
+          },
+          "additionalProperties": false
+        },
+        "encodedBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512
+        }
+      },
+      "additionalProperties": false
+    },
+    "presenceEvent": {
+      "type": "object",
+      "required": [
+        "eventIndex",
+        "at_ms",
+        "direction",
+        "kind",
+        "sessionVisitorId",
+        "seq",
+        "serverRevision",
+        "frameStep",
+        "payload"
+      ],
+      "properties": {
+        "eventIndex": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "at_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "direction": {
+          "enum": [
+            "inbound",
+            "outbound",
+            "server-local"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "join",
+            "heartbeat",
+            "visibility-ttl-change",
+            "pose-keyframe",
+            "pose-delta",
+            "expression-delta",
+            "interest-update",
+            "leave",
+            "reap"
+          ]
+        },
+        "sessionVisitorId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "serverRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frameStep": {
+          "enum": [
+            2,
+            10
+          ]
+        },
+        "distanceToLocal_m": {
+          "type": "number",
+          "minimum": 0.0
+        },
+        "assignedLodTier": {
+          "enum": [
+            "high",
+            "mid",
+            "low",
+            "impostor",
+            "culled"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "poseSnapshot": {
+              "$ref": "#/$defs/avatarPoseSnapshotV1"
+            },
+            "expressionDelta": {
+              "$ref": "#/$defs/avatarExpressionDelta"
+            },
+            "displayName": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "avatarRecordRef": {
+              "const": "avatar-record/1"
+            },
+            "bodyKind": {
+              "$ref": "#/$defs/bodyKind"
+            },
+            "sceneRepresentation": {
+              "$ref": "#/$defs/sceneRepresentation"
+            },
+            "requestedTtl_ms": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 60000
+            },
+            "visibilityState": {
+              "enum": [
+                "visible",
+                "hidden"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "expectIgnoredAsTombstoned": {
+              "type": "boolean"
+            },
+            "interestRadius_m": {
+              "type": "number",
+              "exclusiveMinimum": 0.0,
+              "maximum": 2000.0
+            },
+            "aggregatePacketsPerSecond": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 240.0
+            },
+            "aggregateBytesPerSecond": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 524288
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "visitorsSceneWrite": {
+      "type": "object",
+      "required": [
+        "at_ms",
+        "op",
+        "targetLayer",
+        "layerRole",
+        "sourceFormat",
+        "writerKind",
+        "writerId",
+        "entityId",
+        "syncKind",
+        "worldRebuilds"
+      ],
+      "properties": {
+        "at_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "op": {
+          "enum": [
+            "addEntity",
+            "removeEntity",
+            "writePose",
+            "writeGeometry",
+            "writeVisible",
+            "addAsset",
+            "removeAsset"
+          ]
+        },
+        "targetLayer": {
+          "const": "visitors"
+        },
+        "layerRole": {
+          "const": "application"
+        },
+        "sourceFormat": {
+          "const": "application"
+        },
+        "writerKind": {
+          "const": "application"
+        },
+        "writerId": {
+          "const": "app:visitors"
+        },
+        "entityId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "syncKind": {
+          "const": "in-place"
+        },
+        "worldRebuilds": {
+          "const": 0
+        },
+        "attribute": {
+          "enum": [
+            "MORPH_WEIGHTS",
+            "POSITION",
+            "visible"
+          ]
+        },
+        "visible": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "expectedFinalState": {
+      "type": "object",
+      "required": [
+        "activeVisitorIds",
+        "tombstonedVisitorIds",
+        "culledVisitorIds",
+        "visitorsLayerEntityIds",
+        "blockedResurrections",
+        "worldRebuildCount"
+      ],
+      "properties": {
+        "activeVisitorIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "tombstonedVisitorIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "culledVisitorIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "visitorsLayerEntityIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "blockedResurrections": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "worldRebuildCount": {
+          "const": 0
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

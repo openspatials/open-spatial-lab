@@ -1,0 +1,152 @@
+{
+  "schema": "avatar-expression/1",
+  "avatarId": "splat-traveler-0",
+  "recordSchemaRef": "avatar-record/1",
+  "sceneAvatarSchemaRef": "scene-avatar/1",
+  "solverPipelineSchemaRef": "animation-solver-pipeline/1",
+  "bodyKind": "ragdoll-splat-body",
+  "sceneRepresentation": "articulated-splat",
+  "fallbackMode": "splat-cage",
+  "targetGeometryKey": "geom-splat-head-cage",
+  "morphTargetNames": [
+    "cage_happy",
+    "cage_blink",
+    "cage_jaw_open",
+    "cage_mouth_narrow"
+  ],
+  "presets": {
+    "neutral": {
+      "group": "emotion",
+      "isBinary": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none"
+    },
+    "happy": {
+      "group": "emotion",
+      "isBinary": false,
+      "mutuallyExclusive": true,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "cage_happy", "targetIndex": 0, "weight": 1.0 }
+      ]
+    },
+    "blink": {
+      "group": "blink",
+      "isBinary": true,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "cage_blink", "targetIndex": 1, "weight": 1.0 }
+      ]
+    },
+    "aa": {
+      "group": "mouth-vowel",
+      "isBinary": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "cage_jaw_open", "targetIndex": 2, "weight": 0.9 }
+      ]
+    },
+    "ou": {
+      "group": "mouth-vowel",
+      "isBinary": false,
+      "overrideBlink": "none",
+      "overrideLookAt": "none",
+      "overrideMouth": "none",
+      "morphBinds": [
+        { "targetName": "cage_jaw_open", "targetIndex": 2, "weight": 0.4 },
+        { "targetName": "cage_mouth_narrow", "targetIndex": 3, "weight": 0.8 }
+      ]
+    }
+  },
+  "visemeMap": {
+    "standard": "oculus-openxr-15",
+    "maxJawOpen_rad": 0.32,
+    "channels": {
+      "sil": { "vrmVowelFallback": {}, "jawOpenRatio": 0.0 },
+      "PP":  { "vrmVowelFallback": {}, "jawOpenRatio": 0.0 },
+      "FF":  { "vrmVowelFallback": { "ou": 0.25 }, "jawOpenRatio": 0.15 },
+      "TH":  { "vrmVowelFallback": { "aa": 0.25 }, "jawOpenRatio": 0.25 },
+      "DD":  { "vrmVowelFallback": { "aa": 0.30 }, "jawOpenRatio": 0.30 },
+      "kk":  { "vrmVowelFallback": { "aa": 0.35 }, "jawOpenRatio": 0.35 },
+      "CH":  { "vrmVowelFallback": { "ou": 0.50 }, "jawOpenRatio": 0.30 },
+      "SS":  { "vrmVowelFallback": { "aa": 0.15 }, "jawOpenRatio": 0.15 },
+      "nn":  { "vrmVowelFallback": { "aa": 0.20 }, "jawOpenRatio": 0.20 },
+      "RR":  { "vrmVowelFallback": { "ou": 0.40 }, "jawOpenRatio": 0.30 },
+      "aa":  { "vrmVowelFallback": { "aa": 1.0 }, "jawOpenRatio": 0.90 },
+      "E":   { "vrmVowelFallback": { "aa": 0.60 }, "jawOpenRatio": 0.55 },
+      "I":   { "vrmVowelFallback": { "aa": 0.35 }, "jawOpenRatio": 0.35 },
+      "O":   { "vrmVowelFallback": { "aa": 0.70, "ou": 0.30 }, "jawOpenRatio": 0.70 },
+      "U":   { "vrmVowelFallback": { "ou": 1.0 }, "jawOpenRatio": 0.40 }
+    }
+  },
+  "lookAt": {
+    "mode": "bone",
+    "stage2SolverId": "ik.look-at",
+    "horizontalLimit_deg": 40.0,
+    "verticalLimit_deg": 20.0,
+    "headRole": "head",
+    "neckRole": "neck"
+  },
+  "inclusiveHooks": {
+    "aacSymbolTriggers": true,
+    "reducedFacialMotionSupport": true,
+    "carerCoPilotReadable": true
+  },
+  "evaluation": {
+    "frameIndex": 180,
+    "dt_s": 0.01666667,
+    "solverStage": "secondary-deformation",
+    "stageIndex": 4,
+    "solverId": "expr.face-mixer",
+    "inputPresetWeights": {
+      "happy": 0.75,
+      "blink": 1.0
+    },
+    "inputVisemeWeights": {
+      "U": 0.5,
+      "aa": 0.25
+    },
+    "effectivePresetWeights": {
+      "happy": 0.75,
+      "blink": 1.0,
+      "ou": 0.5,
+      "aa": 0.25
+    },
+    "stage2LookAtOutput": {
+      "solverId": "ik.look-at",
+      "stage": "kinematic-ik",
+      "stageIndex": 2,
+      "yaw_deg": 10.0,
+      "pitch_deg": 0.0,
+      "jointLocalRotations": {
+        "head": [0.0, 0.0871557, 0.0, 0.9961947]
+      }
+    },
+    "output": {
+      "sceneWriteCall": "writeGeometry",
+      "layerName": "visitors",
+      "geometryKey": "geom-splat-head-cage",
+      "attribute": "MORPH_WEIGHTS",
+      "morphWeights": [
+        0.75,
+        1.0,
+        0.425,
+        0.4
+      ],
+      "jawBoneRotation": [0.0719383, 0.0, 0.0, 0.9974091],
+      "headProxyTransform": {
+        "role": "head",
+        "position_m": [0.0, 1.52, 0.0],
+        "rotation": [0.0, 0.0871557, 0.0, 0.9961947],
+        "scale": [1.0, 1.0, 1.0]
+      }
+    }
+  }
+}

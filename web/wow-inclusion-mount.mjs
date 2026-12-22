@@ -72,7 +72,8 @@ function tint(object3D, color) {
  * @param {object} opts
  *   built            buildWowScene's result for world A
  *   hostUrl          A's Spatial URL ({A}/wow/spatial/{id})
- *   THREE, buildWowScene
+ *   THREE, drawGraph  draws an included graph (bare) and answers { root, asset_nodes, node_groups };
+ *                    the older name buildWowScene is still read
  *   fetch            the fetch to read with (the browser's by default)
  *   nestingLimit, budget
  *   document         for the placeholder labels (none in Node)
@@ -114,7 +115,7 @@ export async function mountLiveInclusions(opts) {
 
 /** Mount one composition into A's built scene. Returns what to load, and `undo` to take it out again. */
 export function applyComposition(composition, opts) {
-  const { built, hostUrl, THREE, buildWowScene } = opts;
+  const { built, hostUrl, THREE } = opts, drawGraph = opts.drawGraph ?? opts.buildWowScene;
   const added = []; // [object, parent] pairs this mount added
   const hidden = []; // [placeholder, parent] pairs this mount removed
   const summary = {
@@ -203,7 +204,7 @@ export function applyComposition(composition, opts) {
     for (const graph of inclusion.graphs) {
       if (!graph.shown) continue;
       const bundle = bundleOfGraph(composition, graph);
-      const sub = buildWowScene(bundle, THREE, { bare: true, source: `included:${graph.url}` });
+      const sub = drawGraph(bundle, THREE, { bare: true, source: `included:${graph.url}` });
       sub.root.name = `wow-included:${graph.url}`;
       sub.root.userData.inclusion = { from: graph.url, via, depth: graph.depth };
       attach(group, sub.root);

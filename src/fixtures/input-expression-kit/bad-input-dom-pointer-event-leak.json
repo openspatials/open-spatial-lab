@@ -1,0 +1,55 @@
+{
+  "schema": "input-intent/1",
+  "frameIndex": 99,
+  "timestamp_s": 1.65,
+  "dt_s": 0.01666667,
+  "moverRef": {
+    "layer": "visitors",
+    "id": "visitor-mira-1"
+  },
+  "deviceProfile": {
+    "deviceClass": "desktop-mouse-keyboard",
+    "viewLadderRung": "3d-twin",
+    "rungIndex": 2,
+    "dof": 2,
+    "modalities": [
+      "mouse-pointer"
+    ]
+  },
+  "focusArbitration": {
+    "activeTarget": "world",
+    "captureStack": [
+      "world"
+    ],
+    "textInputCaptured": false,
+    "pointerCapturedBy": "world",
+    "worldLocomotionAllowed": true
+  },
+  "privacyEnvelope": {
+    "quietDiscoveryStage": "glance",
+    "quietDiscoveryCompliant": true,
+    "hoverOrGazeLeaked": false,
+    "viewerPoseExposedToExtensions": false,
+    "networkSideEffect": "none",
+    "externalOriginContacted": false,
+    "engageConsentGranted": false,
+    "biometricStreams": []
+  },
+  "controllerIntents": [],
+  "interactionEvents": [
+    {
+      "eventId": "evt-99-bad-dom",
+      "type": "select",
+      "targetRef": {
+        "layer": "world",
+        "id": "DEF:Floor"
+      },
+      "targetLayerFormat": "x3d-json",
+      "triggerGesture": "click",
+      "nativeEvent": "[object PointerEvent]",
+      "clientX": 640,
+      "clientY": 360,
+      "targetElement": "HTMLCanvasElement#main-canvas"
+    }
+  ]
+}

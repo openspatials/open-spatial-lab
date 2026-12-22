@@ -93,6 +93,7 @@ import {
 } from "./panel-truth-chrome-controller.mjs";
 import { createSceneRuntimeController } from "./scene-runtime-controller.mjs";
 import { createApplicationState } from "./application-state.mjs";
+import { createApplicationLayerPanel } from "./application-layer-panel.mjs";
 import { createRendererCapabilityPanel } from "./renderer-capability-panel.mjs";
 import { chooseRenderAdapter as chooseRegisteredRenderAdapter } from "./vendor/scene-core/render-adapter/registry.mjs";
 import { prepareWorld } from "./soft-body-world.mjs";
@@ -142,7 +143,7 @@ async function resolveX3dEnvironment(uri, { signal } = {}) {
 function chooseRenderAdapter(THREE, search, options) {
   if (x3dEnvironment.error) throw x3dEnvironment.error;
   const choice = chooseRegisteredRenderAdapter(THREE, search, options);
-  if (x3dEnvironment.selection && choice.active.adapter?.kind === "own-x3d") choice.active.adapter.setEnvironmentResolver(resolveX3dEnvironment);
+  if (x3dEnvironment.selection && choice.active.adapter && (choice.active.adapter.kind === "own-x3d" || choice.active.adapter.getCapabilities?.()?.features?.environment?.resolver === "supported")) choice.active.adapter.setEnvironmentResolver(resolveX3dEnvironment);
   return choice;
 }
 const portalAtomicityOracleParam =
@@ -202,7 +203,7 @@ function resolveBootActive() {
   return playerSessionController.resolveBootActive({ isPlayer, activeParam });
 }
 function persistPlayerLocationState(force = false) {
-  if (!isPlayer || !adapter) return;
+  if (!isPlayer || !adapter || documentAvatarRequested()) return;
   try {
     playerSessionController.persist({
       isPlayer,
@@ -469,7 +470,8 @@ let adapter,
   boardingJourneyController,
   runtimeTweakController,
   demoTrajectoryTool,
-  rendererCapabilityPanel;
+  rendererCapabilityPanel,
+  applicationLayerPanel;
 const applicationState = createApplicationState({
   getAdapter: () => adapter,
   readRefresh: () => portalRenderController?.debug()?.refresh_settings,
@@ -643,14 +645,14 @@ const AVATAR_COMPOSITING_MODE = (() => {
 
 sceneRuntimeController = createSceneRuntimeController({
   THREE,
-  requireExplicitAvatarResources: chooseRendererAtBoot(location.search).active.kind === "own-x3d",
+  requireExplicitAvatarResources: ["own-x3d", "filament"].includes(chooseRendererAtBoot(location.search).active.kind),
   createRenderAdapter: () => chooseRenderAdapter(THREE, location.search, {
     ownX3d: { createCanvas: () => document.createElement("canvas"), preparePhysics: prepareWorld },
   }).active.adapter,
   fetchX3dDocument: (asset, options) => fetch(withBase(asset), options),
   loadX3dAmmo: ({ signal }) => loadOwnX3dAmmo({ signal, assetUrl: withBase, documentTarget: document }),
   createX3dPhysics: createSoftBodyWorld,
-  readX3dViewer: state => ({ position: state.camera.position.toArray(), orientation: state.runtime.viewpoints[0].orientation,
+  readX3dViewer: state => ({ position: state.camera?.position?.toArray?.() ?? sceneRuntimeController.scene()?._impl?.camera?.position?.toArray?.() ?? sceneRuntimeController.activeAdapter()?.getCameraTransform?.()?.position ?? [0, 1.6, 6], orientation: state.runtime.viewpoints[0].orientation,
     ...movementCameraController.documentActions() }),
   readX3dPermission: () => sceneRuntimeController.scene()?.document ? ["DEF:PortalAnchor"] : [],
   readX3dLighting: () => x3dEnvironment.selection?.lighting ?? null,
@@ -693,6 +695,7 @@ sceneRuntimeController = createSceneRuntimeController({
   onSceneChanged: (next) => {
     scene = next;
     rendererCapabilityPanel?.refresh();
+    applicationLayerPanel?.refresh();
     movementCameraController?.refreshSceneHost();
     movementCameraController?.applyPlayerCamera();
     if (window.__assembly) {
@@ -724,7 +727,7 @@ const liveViewport = createLiveViewportController({
 });
 
 movementCameraController = createMovementCameraController({
-  documentViewer: documentViewerMode ? {
+  documentViewer: documentViewerMode && !documentAvatarRequested() ? {
     softBody: params.get("x3dDocument") === "soft-body.x3d.json",
     entry: () => sceneRuntimeController.scene()?.entry,
     activate: event => sceneRuntimeController.activateX3dDocumentAt(event),
@@ -786,7 +789,7 @@ movementCameraController = createMovementCameraController({
   motionPreference,
 });
 
-if (isPlayer)
+if (isPlayer) {
   rendererCapabilityPanel = createRendererCapabilityPanel({
     document,
     readAdapter: () => sceneRuntimeController.activeAdapter(),
@@ -794,6 +797,15 @@ if (isPlayer)
     readRefresh: () => portalRenderController?.debug()?.refresh_settings,
     rendererChoice: chooseRendererAtBoot(location.search),
   });
+  applicationLayerPanel = createApplicationLayerPanel({
+    document,
+    readLayerController: () => sceneRuntimeController.layerController(),
+    onChanged: () => {
+      rendererCapabilityPanel?.refresh();
+      sceneRuntimeController.scene()?.renderFrame?.(performance.now());
+    },
+  });
+}
 
 semanticDestinationsController = createSemanticDestinationsController({
   lookup: $,
@@ -887,6 +899,7 @@ function disposeApplication() {
     } catch {}
   }
   for (const controller of [
+    applicationLayerPanel,
     rendererCapabilityPanel,
     applicationState,
     movementCameraController,
@@ -1690,7 +1703,8 @@ async function main() {
 }
 
 async function mainX3dDocument() {
-  if (chooseRendererAtBoot(location.search).active.kind !== "own-x3d") throw new Error("Document viewer requires renderer=own-x3d");
+  const bootKind = chooseRendererAtBoot(location.search).active.kind;
+  if (bootKind !== "own-x3d" && bootKind !== "filament") throw new Error("Document viewer requires renderer=own-x3d or renderer=filament");
   const selection = ownX3dDocumentSelection({ explicitRoute: true, world: params.get("x3dDocument") });
   appEl.className = "role-player rail-collapsed";
   $("role-chip").textContent = "DOCUMENT VIEWER";
@@ -1699,8 +1713,11 @@ async function mainX3dDocument() {
   $("live-backend").textContent = "Local document; no world server session";
   const next = await sceneRuntimeController.mountX3dDocument(selection);
   requireActiveBoot(() => applicationDisposed);
+  const withAvatar = documentAvatarRequested();
+  if (withAvatar) await mountDocumentAvatar(next, selection);
   const debugState = () => ({ kind: "own-x3d-document", file: selection.filename, source_sha256: selection.sha256,
-    entry: next.entry, camera: next._impl.camera.position.toArray(), actions: movementCameraController.documentActions(),
+    ...(withAvatar ? { avatar: documentAvatarDebug(next) } : {}),
+    entry: next.entry, camera: next._impl.camera?.position?.toArray?.() ?? sceneRuntimeController.activeAdapter()?.getCameraTransform?.()?.position ?? [0, 0, 0], actions: movementCameraController.documentActions(),
     renderer: sceneRuntimeController.activeAdapter()?.getCapabilities(), movement: movementCameraController.debug(),
     lighting: ownX3dLightingStatus(x3dEnvironment.selection, next.lighting),
     portal: next.x3dPortal ? { ...next.x3dPortal.debug(), surface: sceneRuntimeController.portalDebug(),
@@ -1715,6 +1732,149 @@ async function mainX3dDocument() {
   document.body.dataset.x3dWorldReady = "1";
   document.body.setAttribute("data-assembly-ready", "1");
   setConnectionPresentation("live", "Local X3D document ready; no server session.");
+}
+
+/**
+ * The document route's visitor: on the anchor world, a page asked for it (x3dAvatar=1) walks the session's avatar
+ * (avatar_variant pins which, as on the Player route) as the Player route does, and its body is drawn from the Scene's
+ * `visitors` layer (Scene contract section 12). Without it the route stays the first-person document viewer.
+ */
+function documentAvatarRequested() {
+  const docParam = params.get("x3dDocument");
+  return documentViewerMode && (docParam === "anchor-portal-world.x3d.json" || docParam === "portal-lantern-layers") && params.get("x3dAvatar") === "1";
+}
+
+/**
+ * The anchor document's visitor. The LiveAdapter's client-local walk (the one the ?wow= route uses) stands the avatar
+ * on the floor under the entry viewpoint (the viewpoint is at the NavigationInfo's eye height), facing where it faces,
+ * inside the document's measured extent; the avatar layer, its locomotion tuning and the orbit camera are the Player
+ * route's (bootLive). The layer only evaluates the avatar: the scene runtime writes its pose into the Scene and the
+ * renderer's scene view draws it.
+ */
+async function mountDocumentAvatar(next, selection) {
+  const scene = next.engineScene, entry = next.entry;
+  const navigation = scene.layers().map((name) => scene.layer(name)?.navigation).find(Boolean);
+  const [radius, eye] = navigation?.avatarSize ?? [0.25, 1.6];
+  const yaw = (entry.orientation?.[1] ?? 0) * (entry.orientation?.[3] ?? 0);
+  const extent = next._impl.scene?.isObject3D
+    ? new THREE.Box3().setFromObject(next._impl.scene)
+    : new THREE.Box3(new THREE.Vector3(-8, 0, -8), new THREE.Vector3(8, 4, 8));
+  adapter = new LiveAdapter(role, { noDefaultEquipment: true, motionPreference });
+  adapter.spawnWowLocalAvatar({
+    spawn: [entry.position[0], entry.position[1] - eye, entry.position[2], yaw + Math.PI],
+    bounds: { minX: extent.min.x + radius, maxX: extent.max.x - radius, minZ: extent.min.z + radius, maxZ: extent.max.z - radius },
+    spatialID: "x3d-document", title: selection.filename,
+  });
+  createLocalAvatarLayer();
+  await equipmentLayer.ready;
+  requireActiveBoot(() => applicationDisposed);
+  equipmentLayer.setLocomotionTuningListener((tuning) => adapter.setAvatarLocomotionTuning(tuning));
+  equipmentLayer.setAvatar(adapter.state.avatar);
+  listenAtRoot(adapter, "state", (event) => { if (equipmentLayer && event.detail?.avatar) equipmentLayer.setAvatar(event.detail.avatar); });
+  movementCameraController.seedOrbitCamera({ azimuth: yaw, avatarPosition: adapter.state.avatar.position });
+  const recordAddress = documentViewerMode ? params.get("avatarRecord") : null;
+  if (recordAddress) await useAvatarRecord(recordAddress);
+  $("loc-meta").textContent = "Local X3D document · walking avatar · no server world or collision claim";
+}
+
+function documentAvatarDebug(next) {
+  const scene = next.engineScene, avatar = adapter?.state?.avatar;
+  const visitors = scene.layers().includes("visitors") ? scene.find({ layer: "visitors" }).map((ref) => {
+    const entity = scene.get(ref);
+    return { id: entity.id, skin_body: entity.components.skin?.body ?? null, joints: entity.components.skin?.pose?.jointIds?.length ?? 0 };
+  }) : [];
+  return { variant: avatar?.avatar_variant ?? null, position: avatar?.position ?? null, rotation_y: avatar?.rotation_y ?? null,
+    layers: scene.layers(), visitors, adapter_skins: next._impl.renderAdapter?._skins?.size ?? null, layer: equipmentLayer?.status ?? null,
+    record: documentAvatarRecord ? { address: documentAvatarRecord.address, report: documentAvatarRecord.report } : null };
+}
+
+/**
+ * The document route's avatar from its record (avatarRecord=<address>): the engine's assembly function
+ * (vendor/scene-core/assembly/avatar-record.mjs, AVATAR-RECORD-V0 section 8) checks the record and every file it names and
+ * returns one entity with its skin, body and items. The admit rule is the Lab's own origin only. The model is read by
+ * loadBody below (today's path: readAvatarBindDescription). The avatar runtime still moves the avatar: the record's items
+ * go into its equipment with the assembly's placement, and its motion driver's pose is written each frame; the scene
+ * runtime puts the entity into the `visitors` layer through the assembly's own writer. A refused record leaves the
+ * session's avatar as it is; a refused body record or item leaves the record's avatar plain or without that item.
+ */
+let documentAvatarRecord = null;
+const labOriginOnly = (url) => { try { return new URL(url, location.href).origin === location.origin; } catch { return false; } };
+
+async function useAvatarRecord(address) {
+  documentAvatarRecord = { address, report: { refused: "not assembled yet" } };
+  try {
+    if (!labOriginOnly(address)) throw new Error("not admitted (the Lab's own origin only)");
+    const response = await fetch(new URL(address, location.href).href, { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error(`answered ${response.status}`);
+    const record = await response.json();
+    if (record?.avatarId && AVATAR_VARIANTS[record.avatarId] && equipmentLayer.status.avatar_variant !== record.avatarId) {
+      adapter.setAvatarVariant(record.avatarId);
+      await equipmentLayer.switchAvatarVariant(record.avatarId);
+    }
+    const { assembleAvatar, placeAvatar, removeAvatar } = await import("./vendor/scene-core/assembly/avatar-record.mjs");
+    const kept = {};
+    const inputs = { record, admit: labOriginOnly, preferences: null, world: null, base: location.href };
+    const assembled = await assembleAvatar({ ...inputs, loadBody: recordBodyLoader(kept) });
+    documentAvatarRecord = { address, report: assembled.report, again: (other = record) => assembleAvatar({ ...inputs, record: other, loadBody: recordBodyLoader({}) }) };
+    window.__avatarRecord = documentAvatarRecord;
+    if (!assembled.entity) { logLine(`avatar record ${address} refused: ${assembled.report.refused}`); return; }
+    const placed = assembled.entity.extras.avatarRecord.items;
+    const equipment = equipmentLayer._motionDriver?.equipment;
+    if (placed.length && equipment?.enabled) {
+      const base = equipment.items;
+      equipment.items = { ...base, production: [...base.production, ...placed.map((p) => p.itemId)],
+        items: new Map([...base.items, ...kept.items]), templates: new Map([...base.templates, ...kept.templates]),
+        assetUri: (item) => (kept.items.has(item.id) ? kept.items.get(item.id).file : base.assetUri(item)) };
+      equipment.applyRecords(placed);
+    } else if (placed.length) assembled.report.items.forEach((item) => { item.note = "the avatar runtime has no equipment: not drawn"; });
+    equipmentLayer.avatarRecord = { entity: assembled.entity, body: assembled.body,
+      place: (scene, layer) => placeAvatar(scene, layer, assembled), remove: (scene, ref) => removeAvatar(scene, ref) };
+  } catch (error) {
+    documentAvatarRecord = { address, report: { refused: `avatar record: ${error?.message ?? error}` } };
+    logLine(`avatar record ${address}: ${error?.message ?? error}`);
+  }
+}
+
+/**
+ * The model reader the assembly calls at its step 3 (the glTF importer does not read skins yet): the avatar runtime's
+ * library, read from the checked files only (a file the record names that was refused is not read), a fresh instance at
+ * rest, and readAvatarBindDescription with the record's items, parsed as the runtime's item loader parses them.
+ * `kept` receives the items for the runtime's equipment.
+ */
+function recordBodyLoader(kept) {
+  return async ({ record, model, bodyRecord, clipSet, tuning, items }) => {
+    const variant = AVATAR_VARIANTS[record.avatarId];
+    const path = (uri) => new URL(uri, location.href).pathname;
+    if (variant?.runtime !== "actionforge") throw new Error(`the avatar runtime has no avatar ${record.avatarId}`);
+    if (path(variant.url) !== path(model.uri)) throw new Error(`${model.uri} is not the runtime's model of ${record.avatarId}`);
+    if (!tuning || path(withBase(variant.prepared)) !== path(tuning.uri)) throw new Error(`motion.tuning is not the runtime's prepared file of ${record.avatarId}`);
+    const [{ loadAvatarLibrary, createAvatarInstance }, { readAvatarBindDescription }, { GLTFLoader }] = await Promise.all([
+      import("./avatar/runtime/clip-library.mjs"), import("./evaluated-avatar-pose.mjs"), import("three/addons/loaders/GLTFLoader.js")]);
+    const files = new Map([model, bodyRecord, clipSet, tuning].filter(Boolean).map((file) => [path(file.uri), file.bytes]));
+    const named = new Set([record.body?.record?.uri, record.motion?.clipSet?.uri].filter(Boolean).map(path));
+    const readBytes = async (at) => {
+      if (files.has(at)) return files.get(at).slice(0);
+      if (named.has(at)) throw new Error(`${at} was refused`);
+      const response = await fetch(at);
+      if (!response.ok) throw new Error(`${at} answered ${response.status}`);
+      return response.arrayBuffer();
+    };
+    const library = await loadAvatarLibrary({ readBytes, readJson: async (at) => JSON.parse(new TextDecoder().decode(await readBytes(at))), url: path(tuning.uri) });
+    const instance = createAvatarInstance(library);
+    instance.holder.updateWorldMatrix(true, true);
+    const loader = new GLTFLoader();
+    const templates = new Map();
+    for (const item of items) {
+      const root = (await loader.parseAsync(item.bytes.slice(0), "")).scene;
+      root.name = `item:${item.itemId}`;
+      root.traverse((node) => { if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; } });
+      templates.set(item.itemId, root);
+    }
+    kept.templates = templates;
+    kept.items = new Map(items.map((item) => [item.itemId, { ...item.fit, id: item.itemId, mode: item.mode, file: item.uri }]));
+    const description = readAvatarBindDescription(instance, { production: items.map((item) => item.itemId), templates });
+    return { description, model: { template: library.template, data: library.data, sourceBody: library.sourceBody, clips: library.clips, packClip: library.packClip } };
+  };
 }
 function updateFabricPrefetchCard(debug) {
   const notifications = prefetchDebugPanel.render(debug, {
