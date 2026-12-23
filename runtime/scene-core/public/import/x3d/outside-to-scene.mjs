@@ -4,7 +4,7 @@
 // plain-data mesh/material/texture/image assets with zero per-world code edits and zero renderer dependencies.
 // Security-critical items (Script nodes, ExternProtoDeclare, un-admitted external URIs) are strictly blocked and
 // recorded in `report.refused`.
-import { decomposeMatrix } from "../../core/matrix.mjs";
+import { decomposeMatrix } from "../../core/math.mjs";
 import { freezeDeep } from "../../scene/check.mjs";
 import { sealX3dValue } from "./profile.mjs";
 import { lowerX3dEventGraphToSceneLogic } from "./lower-logic.mjs";

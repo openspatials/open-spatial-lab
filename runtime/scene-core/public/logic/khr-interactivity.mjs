@@ -82,6 +82,9 @@ export function validateVariableValue(type, value, label) {
     }
 }
 
+/** Two values are equal when they are the same number or boolean, or vectors with the same numbers. */
+const sameValue = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]));
+
 /**
  * Evaluates a pure value-socket node on demand, enforcing cycle guards and budget accounting.
  */
@@ -196,8 +199,8 @@ export function evaluateValueNode(node, socketName, pullSocket, ctx) {
             const mode = p.op ?? "eq";
             const a = pullSocket(node.id, "a") ?? p.a ?? 0;
             const b = pullSocket(node.id, "b") ?? p.b ?? 0;
-            if (mode === "eq") return a === b;
-            if (mode === "neq") return a !== b;
+            if (mode === "eq") return sameValue(a, b);
+            if (mode === "neq") return !sameValue(a, b);
             assertFinite(a, `${node.id}.a`);
             assertFinite(b, `${node.id}.b`);
             if (mode === "lt") return a < b;

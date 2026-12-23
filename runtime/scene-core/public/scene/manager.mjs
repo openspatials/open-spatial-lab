@@ -212,6 +212,27 @@ export function createLayerRuntime(scene, { layer = "world", portalBindings = []
 }
 
 /**
+ * Opens a Scene of its own for a portal's view of another place, beside the live world's Scene. It has no sensors, no
+ * physics and no renderer: the caller hands the returned Scene to a renderer. The base layer is what `importer` reads from
+ * `source`, or `layer` when the application makes it itself; `complete` may add to it what a preview needs (a default light,
+ * a background). `extras` are further application layers, placed as the base layer is. Includes are not resolved.
+ * @returns {Promise<{scene: object, report: object|null}>}
+ */
+export async function openPreviewScene({ name = "preview", importer = null, source = null, layer = null, mode = "report", complete = null,
+    placement = null, extras = [], signal } = {}) {
+    if (!importer === !layer) throw new TypeError("openPreviewScene: give an importer and its source, or a layer");
+    let made = layer, report = null;
+    if (importer) {
+        ({ layer: made, report } = await importer.import(source, { signal, mode, options: { name } }));
+        signal?.throwIfAborted();
+    }
+    const scene = createScene(), placed = placement ? { placement } : {};
+    scene.addLayer(complete ? complete(made) : made, { name, role: "world", ...placed, visible: true });
+    for (const extra of extras) scene.addLayer(extra, { name: extra.name, role: "application", ...placed, visible: true });
+    return { scene, report };
+}
+
+/**
  * The Scene Manager's multi-layer host (docs/engine/SCENE-CONTRACT-V0.md, sections 6 and 17): loads the base world
  * layer, stacks additional imported or application layers, toggles layer visibility, removes layers cleanly, and runs
  * dependency-ordered post-load `addIncluded` grafting without mutating the Scene during async resolution.

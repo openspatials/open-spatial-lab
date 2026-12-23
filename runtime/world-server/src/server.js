@@ -472,10 +472,10 @@ function createServer(role, extraOpts)
         const reg = getAssetRegistry();
         let rest = path.slice(wowAsset.ASSET_BASE_PREFIX.length);
         // The spec's `GET /wow/asset` (the Asset DESCRIPTOR) composes onto the asset
-        // base as `/wow/asset/{assetId}/wow/asset` (interpretation I12).
-        let wantDescriptor = false;
-        const descSuffix = '/wow/asset';
-        if (rest.endsWith(descSuffix)) { wantDescriptor = true; rest = rest.slice(0, -descSuffix.length); }
+        // base as `/wow/asset/{assetId}/wow/asset` (interpretation I12). WoWAPI@0c88876 renamed the path to `/status`.
+        const descSuffix = [ '/status', '/wow/asset' ].find((suffix) => rest.endsWith(suffix));
+        const wantDescriptor = descSuffix !== undefined;
+        if (wantDescriptor) rest = rest.slice(0, -descSuffix.length);
         if (rest.endsWith('/')) rest = rest.slice(0, -1);
         const assetId = decodeURIComponent(rest);
 
@@ -899,7 +899,7 @@ function createServer(role, extraOpts)
 
         // OpenSpatialAsset — the third WoW pillar. HEAD/GET at
         // /wow/asset/{assetId}/ (content-negotiated, ETag'd bytes) and the Asset
-        // descriptor at /wow/asset/{assetId}/wow/asset. This block owns the prefix.
+        // descriptor at /wow/asset/{assetId}/status and .../wow/asset. This block owns the prefix.
         if (path.startsWith(wowAsset.ASSET_BASE_PREFIX))
             return serveAsset(req, res, url, path, method);
 

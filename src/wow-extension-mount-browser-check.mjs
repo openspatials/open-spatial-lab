@@ -798,7 +798,7 @@ await run("panel-card-shown", async () => {
 // the repaint case, unmounted. Select events are made here as Interaction gives them: { type, ref, point, uv, ... }.
 const { createScene } = await import("/vendor/scene-core/scene/scene.mjs");
 const { graphToLayer } = await import("/vendor/scene-core/import/wow/to-scene.mjs");
-const { OwnX3dRenderAdapter } = await import("/vendor/scene-core/x3d/own-x3d-render-adapter.mjs");
+const { OwnX3dRenderAdapter } = await import("/vendor/scene-core/render/three/own-x3d-render-adapter.mjs");
 const { readExtensionNodes } = await import("/wow-extension-mount.mjs");
 const { CARD_FRAME_CONTROLS, WORLD_CARD } = await import("/wow-extension-world-panel.mjs");
 async function sceneWorld(path) {

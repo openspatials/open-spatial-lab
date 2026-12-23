@@ -22,7 +22,7 @@ const CODE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ENGINE_DIR = join(CODE, "runtime", "scene-core", "public");
 const BODIES_DIR = join(ENGINE_DIR, "process", "bodies");
 
-const { OwnX3dRenderAdapter } = await import("../runtime/scene-core/public/x3d/own-x3d-render-adapter.mjs");
+const { OwnX3dRenderAdapter } = await import("../runtime/scene-core/public/render/three/own-x3d-render-adapter.mjs");
 const { createScene } = await import("../runtime/scene-core/public/scene/scene.mjs");
 const { createSceneView } = await import("../runtime/scene-core/public/render/three/scene-view.mjs");
 const { composeTRS, multiplyMat4 } = await import("../runtime/scene-core/public/core/math.mjs");

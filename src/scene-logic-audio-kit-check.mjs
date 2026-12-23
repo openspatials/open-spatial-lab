@@ -10,6 +10,8 @@
 //   - Spatial Audio Slot (Web Audio HRTF w/ mock AudioContext + Null/BLE adapter): SRI/CAS admission, PCM tier caps,
 //     pre-gesture queue + expiry/sync-to-clock unlock, hidden layer mute, pause/resume/removeLayer, 20x dispose 0-leak
 //   - Planted behavioral faults verifying 0 missed faults.
+// The evaluator's time budget is a safety limit in real milliseconds. Every evaluator here gets a clock that stands still, so
+// a busy machine cannot abort a tick; the budget itself is checked with a clock that runs too fast.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -26,6 +28,7 @@ const { createScene } = await import(`${ENGINE}/scene/scene.mjs`);
 const { createSensors, normalizeSensorInteractionEvent } = await import(`${ENGINE}/interaction/sensors.mjs`);
 const { x3dImporter } = await import(`${ENGINE}/import/x3d/to-scene.mjs`);
 const { gltfImporter } = await import(`${ENGINE}/import/gltf/to-scene.mjs`);
+const { lowerGltfInteractivity } = await import(`${ENGINE}/import/gltf/lower-extensions.mjs`);
 const { computeDigestSRI, sriToBase64UrlPrefix } = await import(`${ENGINE}/assets/cas-store.mjs`);
 const {
     validateSceneLogicGraph,
@@ -40,6 +43,10 @@ const {
 } = await import(`${ENGINE}/audio/audio-slot.mjs`);
 const { createNullAudioSlot } = await import(`${ENGINE}/audio/null-audio.mjs`);
 const { createWebAudioHrtfSlot } = await import(`${ENGINE}/audio/web-audio-hrtf.mjs`);
+
+const STILL = () => 0;
+/** A clock that moves `ms` on every reading. */
+const runningClock = (ms) => { let now = 0; return () => (now += ms); };
 
 function near(actual, expected, eps = 1e-5, label = "vec") {
     assert.equal(actual.length, expected.length, `${label}: length mismatch`);
@@ -261,14 +268,14 @@ await check("runtime-x3d-timesensor-and-pumphouse-live-mutation", async () => {
     };
     scene.addLayer(worldLayer, { name: "world", role: "world" });
 
-    const disEval = createLogicLayerEvaluator(disabledClockGraph, { scene });
+    const disEval = createLogicLayerEvaluator(disabledClockGraph, { scene, nowMs: STILL });
     const t0Res = disEval.step({ clock: { frameIndex: 0, timestamp_s: 0.0, dt_s: 0.016, paused: false } });
     assert.equal(t0Res.tickTrace.evaluationOrder.length, 0, "disabled TimeSensor at t=0 emitted outputs");
     assert.equal(t0Res.tickTrace.emittedSceneWrites.length, 0);
     disEval.dispose();
 
     // Live PumpHouse evaluation at t=4.5
-    const ev = createLogicLayerEvaluator(pumpGraph, { scene });
+    const ev = createLogicLayerEvaluator(pumpGraph, { scene, nowMs: STILL });
     const stepOut = ev.step({
         clock: pumpGraph.tickTrace.clock,
         interactionEvents: pumpGraph.tickTrace.consumedInputIntents,
@@ -285,6 +292,16 @@ await check("runtime-x3d-timesensor-and-pumphouse-live-mutation", async () => {
     assert.equal(stepOut.tickTrace.emittedHostIntents[0].emitterId, "emit-pump-chug");
     ev.dispose();
 });
+
+/** One tick of the door graph on `nowMs`, on its own evaluator. */
+function stepDoor(nowMs, doorGraph, scene) {
+    const evaluator = createLogicLayerEvaluator({ ...structuredClone(doorGraph), graphId: "timed-door" }, { scene, nowMs });
+    try {
+        return evaluator.step({ clock: { frameIndex: 312, timestamp_s: 5.6, dt_s: 0.016, paused: false }, interactionEvents: doorGraph.tickTrace.consumedInputIntents });
+    } finally {
+        evaluator.dispose();
+    }
+}
 
 // 3. Runtime: KHR_interactivity door puzzle, paused clock + Quiet Discovery, all 6 interps + 7 utils + budget overrun
 await check("runtime-khr-door-paused-extension-budget-and-utilities", async () => {
@@ -311,7 +328,7 @@ await check("runtime-khr-door-paused-extension-budget-and-utilities", async () =
     scene.addLayer(extLayer, { name: "extensions", role: "extension" });
 
     const matWrites = [];
-    const sys = createLogicSystem({ onMaterialWrite: (w) => matWrites.push(w) });
+    const sys = createLogicSystem({ nowMs: STILL, onMaterialWrite: (w) => matWrites.push(w) });
     sys.attachLayerGraph("props-gltf", doorGraph, { scene });
     sys.attachLayerGraph("extensions", extGraph, { scene });
 
@@ -347,7 +364,7 @@ await check("runtime-khr-door-paused-extension-budget-and-utilities", async () =
     overGraph.ownedLayer = "props-gltf";
     overGraph.executionBudget.maxNodesEvaluatedPerTick = 5;
     overGraph.nodes.find((n) => n.id === "khr-bolt-loop").loopBound = 20;
-    const overEval = createLogicLayerEvaluator(overGraph, { scene });
+    const overEval = createLogicLayerEvaluator(overGraph, { scene, nowMs: STILL });
     // First reset node 4 translation to verify rollback preserves prior state
     const beforePos = [...scene.get({ layer: "props-gltf", id: "nodes/4" }).transform.translation];
     const abortRes = overEval.step({ clock: { frameIndex: 311, timestamp_s: 5.5, dt_s: 0.016, paused: false }, interactionEvents: doorGraph.tickTrace.consumedInputIntents });
@@ -356,6 +373,14 @@ await check("runtime-khr-door-paused-extension-budget-and-utilities", async () =
     assert.ok(abortRes.diagnostics.some((d) => d.code === "execution-budget-exceeded"));
     near(scene.get({ layer: "props-gltf", id: "nodes/4" }).transform.translation, beforePos, 1e-6, "rollbackPreserved");
     overEval.dispose();
+
+    // The time budget: the same graph on a clock that reaches the limit mid-tick aborts for that reason and writes nothing.
+    const slowRes = stepDoor(runningClock(doorGraph.executionBudget.maxExecutionTimeMs / 4), doorGraph, scene);
+    assert.equal(slowRes.aborted, true, "expected a time budget abort");
+    assert.equal(slowRes.tickTrace.emittedSceneWrites.length, 0);
+    assert.ok(slowRes.diagnostics.some((d) => d.code === "execution-budget-exceeded"));
+    assert.ok(slowRes.tickTrace.metrics.nodesEvaluated > 0 && slowRes.tickTrace.metrics.nodesEvaluated < 14, "the abort comes mid-tick");
+    near(scene.get({ layer: "props-gltf", id: "nodes/4" }).transform.translation, beforePos, 1e-6, "timeRollbackPreserved");
 
     // Verify all 6 interpolators (including Scalar, Color, Normal unit-norm)
     assert.ok(Math.abs(evaluateInterpolator("x3d/scalarInterpolator", { keys: [0, 1], values: [2, 10] }, 0.25) - 4) < 1e-9);
@@ -402,7 +427,7 @@ await check("runtime-khr-door-paused-extension-budget-and-utilities", async () =
         ],
         tickTrace: doorGraph.tickTrace,
     };
-    const uEval = createLogicLayerEvaluator(utilGraph, { scene });
+    const uEval = createLogicLayerEvaluator(utilGraph, { scene, nowMs: STILL });
     const uRes = uEval.step({
         clock: { frameIndex: 1, timestamp_s: 1.0, dt_s: 0.016, paused: false },
         interactionEvents: [{ eventId: "ev-u", type: "select", targetRef: { layer: "props-gltf", id: "nodes/2" }, targetLayerFormat: "gltf", triggerGesture: "click" }],
@@ -470,7 +495,7 @@ await check("sensors-touch-visibility-drag-and-x3d-gltf-lowering", async () => {
     allSens.dispose();
 
     // Run lowered logic on CylinderSensorPumpHouse -> moves DEF:Handle rotation!
-    const logicSys = createLogicSystem();
+    const logicSys = createLogicSystem({ nowMs: STILL });
     logicSys.step({
         clock: { frameIndex: 1, timestamp_s: 1.0, dt_s: 0.016, paused: false },
         scene,
@@ -535,7 +560,7 @@ await check("sensors-touch-visibility-drag-and-x3d-gltf-lowering", async () => {
 
     const gScene = createScene();
     gScene.addLayer(gltfLayer, { name: "props", role: "overlay" });
-    const gSys = createLogicSystem();
+    const gSys = createLogicSystem({ nowMs: STILL });
     gSys.step({
         clock: { frameIndex: 1, timestamp_s: 0.5, dt_s: 0.016, paused: false },
         scene: gScene,
@@ -548,6 +573,58 @@ await check("sensors-touch-visibility-drag-and-x3d-gltf-lowering", async () => {
     const badGltf = structuredClone(gltfDoc);
     badGltf.extensions.KHR_interactivity.graphs[0].nodes[1].configuration = {};
     await assert.rejects(() => gltfImporter.import({ uri: "bad-loop.gltf", text: JSON.stringify(badGltf) }, { mode: "report" }), /unbounded-loop-or-missing-budget/);
+});
+
+/**
+ * A glTF graph in the Khronos form (types, declarations, typed literals): selecting node 0 moves node 1 to `yes` when the
+ * comparison `op` of `a` and `b` holds, or else to `no`. `lower` is the importer's lowering step.
+ */
+function comparedMove(lower, op, a, b) {
+    const graph = lower({ graphs: [{
+        types: [{ signature: "float" }, { signature: "float3" }, { signature: "bool" }],
+        declarations: [{ op: "event/onSelect" }, { op }, { op: "math/select" }, { op: "pointer/set" }],
+        variables: [],
+        nodes: [
+            { declaration: 0, configuration: { nodeIndex: 0 }, flows: { out: { node: 3, socket: "in" } } },
+            { declaration: 1, values: { a, b } },
+            { declaration: 2, values: { condition: { node: 1, socket: "value" }, a: { type: 1, value: [1, 0, 0] }, b: { type: 1, value: [0, 0, 1] } } },
+            { declaration: 3, configuration: { pointer: { value: ["/nodes/1/translation"] } }, values: { value: { node: 2, socket: "value" } } },
+        ],
+    }] }, { layerName: "props" });
+    assertValidSceneLogicGraph(graph);
+    const scene = createScene();
+    scene.addLayer(makeWorldLayerBase("props", "overlay", [makeEntity("nodes/0", { sensor: { type: "touch", enabled: true } }), makeEntity("nodes/1")]), { name: "props", role: "overlay" });
+    const evaluator = createLogicLayerEvaluator(graph, { scene, nowMs: STILL });
+    try {
+        evaluator.step({ clock: { frameIndex: 1, timestamp_s: 0.5, dt_s: 0.016, paused: false },
+            interactionEvents: [{ eventId: "c1", type: "select", targetRef: { layer: "props", id: "nodes/0" }, targetLayerFormat: "gltf", triggerGesture: "click" }] });
+    } finally {
+        evaluator.dispose();
+    }
+    const [x, , z] = scene.get({ layer: "props", id: "nodes/1" }).transform.translation;
+    assert.equal(x + z, 1, "the graph moved the node");
+    return x === 1;
+}
+const plain = (value) => ({ value });
+
+await check("khronos-comparison-names", () => {
+    for (const [op, below, same, above] of [["math/eq", false, true, false], ["math/lt", true, false, false], ["math/le", true, true, false], ["math/gt", false, false, true], ["math/ge", false, true, true]]) {
+        assert.deepEqual([1, 2, 3].map((a) => comparedMove(lowerGltfInteractivity, op, plain(a), plain(2))), [below, same, above], op);
+    }
+    assert.throws(() => comparedMove(lowerGltfInteractivity, "math/unknown", plain(1), plain(1)), /forbidden or unknown opcode/);
+});
+
+const typed = (type, ...value) => ({ type, value });
+await check("typed-literals", () => {
+    assert.equal(comparedMove(lowerGltfInteractivity, "math/eq", typed(0, 1), typed(0, 1)), true, "equal typed numbers take the equal branch");
+    assert.equal(comparedMove(lowerGltfInteractivity, "math/eq", typed(0, 1), typed(0, 2)), false);
+    assert.equal(comparedMove(lowerGltfInteractivity, "math/lt", typed(0, 1), typed(0, 2)), true);
+    assert.equal(comparedMove(lowerGltfInteractivity, "math/eq", typed(2, false), typed(2, false)), true, "typed booleans");
+    assert.equal(comparedMove(lowerGltfInteractivity, "math/eq", typed(1, 1, 2, 3), typed(1, 1, 2, 3)), true, "equal vectors");
+    assert.equal(comparedMove(lowerGltfInteractivity, "math/eq", typed(1, 1, 2, 3), typed(1, 1, 2, 4)), false, "different vectors");
+    assert.throws(() => comparedMove(lowerGltfInteractivity, "math/eq", typed(0, 1, 2), typed(0, 1)), /a float literal has 2 values, not 1/);
+    const { variables } = lowerGltfInteractivity({ graphs: [{ types: [{ signature: "int" }, { signature: "float3" }], variables: [{ type: 0, value: [4] }, { type: 1, value: [1, 2, 3] }], nodes: [{ op: "event/onSelect" }] }] });
+    assert.deepEqual(variables.map((x) => x.initialValue), [4, [1, 2, 3]], "typed variables");
 });
 
 // 5. Spatial Audio Slot (Web Audio HRTF w/ mock AudioContext + Null/BLE + 20x dispose leak check)
@@ -654,11 +731,13 @@ await check("spatial-audio-hrtf-autoplay-pcm-cap-mute-and-20x-dispose", async ()
 
 // 6. Planted functional faults (verify tests catch broken invariants with 0 missed)
 const planted = [];
+class HarnessError extends Error {}
 async function plantFault(name, fn) {
     let caught = false;
     try {
         await fn();
-    } catch {
+    } catch (error) {
+        if (error instanceof HarnessError) throw error;
         caught = true;
     }
     planted.push({ fault: name, caught });
@@ -685,6 +764,27 @@ await plantFault("accepting non-unit listener orientation", async () => {
 });
 await plantFault("accepting X3D Script node in strict importer", async () => {
     await x3dImporter.import({ uri: "s.x3d", text: "<X3D profile='Immersive' version='3.3'><Scene><Script DEF='S'/></Scene></X3D>" }, { mode: "strict" });
+});
+await plantFault("accepting a tick that ran past its time budget", async () => {
+    const doorGraph = JSON.parse(readFileSync(join(KIT_DIR, "fixture-logic-gltf-khr-interactivity-door.json"), "utf8"));
+    const scene = createScene();
+    scene.addLayer(makeWorldLayerBase("props-gltf", "overlay", [makeEntity("nodes/2", { sensor: { type: "touch", enabled: true } }), makeEntity("nodes/4")]), { name: "props-gltf", role: "overlay" });
+    // On a still clock this tick must finish, so the abort below comes from the clock alone.
+    if (stepDoor(STILL, doorGraph, scene).aborted) return;
+    if (stepDoor(runningClock(doorGraph.executionBudget.maxExecutionTimeMs + 1), doorGraph, scene).aborted) throw new Error("time budget kept");
+});
+/** The importer's lowering step with one edit planted in its source, which imports nothing. */
+async function plantedLowering(find, replace) {
+    const source = readFileSync(join(ENGINE, "import/gltf/lower-extensions.mjs"), "utf8");
+    if (source.split(find).length !== 2) throw new HarnessError(`a planted fault no longer applies: ${find}`);
+    return (await import(`data:text/javascript;base64,${Buffer.from(source.replace(find, () => replace)).toString("base64")}`)).lowerGltfInteractivity;
+}
+await plantFault("the lowering step without math/eq", async () => {
+    comparedMove(await plantedLowering('"math/eq": "eq", ', ""), "math/eq", plain(1), plain(1));
+});
+await plantFault("typed literals left as arrays", async () => {
+    const lower = await plantedLowering('if (!Array.isArray(value) || !["bool", "int", "float"].includes(signature)) return value;', "return value;");
+    assert.equal(comparedMove(lower, "math/lt", typed(0, 1), typed(0, 2)), true);
 });
 
 const faultsMissed = planted.filter((p) => !p.caught).length;

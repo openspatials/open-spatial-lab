@@ -228,10 +228,10 @@ repository. The X3D reader and the drawing code share no file; the Scene is the
 only thing passed between them. Under `runtime/scene-core/public/` (the
 browser's `./vendor/scene-core/`):
 
-- `core/math.mjs`: a one-line re-export of `render-adapter/spatial-math.mjs`, so
-  the Scene, the importer and Interaction take their matrix math from `core/`,
-  not from the renderer's folder. The file itself stays in `render-adapter/`,
-  which kit 1.1.2 pins by content.
+- `core/math.mjs`: the one matrix math file. The Scene, the importers and
+  Interaction take their math from `core/`, not from the renderer's folder.
+  `render-adapter/spatial-math.mjs` is a forward to it, with the same names.
+  Kit 1.1.2 pins that file's old content; the next kit pins the forward.
 - `scene/scene.mjs`: the Scene, version 0: layers of plain data and the access
   calls `addLayer`, `removeLayer`, `setLayerVisible`, `get`, `find`,
   `worldMatrix`, `write`, `writeGeometry` and `changes` (version 0.2 adds
@@ -262,7 +262,7 @@ browser's `./vendor/scene-core/`):
   `userData.ref` (`{ layer, id }`) and `userData.source` (the entity's source).
 - `assets/rgbe-decoder.mjs`: the HDR decoder, moved from `x3d/`.
 
-`OwnX3dRenderAdapter` (`x3d/own-x3d-render-adapter.mjs`) keeps revision 2 and
+`OwnX3dRenderAdapter` (`render/three/own-x3d-render-adapter.mjs`) keeps revision 2 and
 adds revision 3:
 
 - `attachScene(scene)` remembers the Scene and builds nothing.

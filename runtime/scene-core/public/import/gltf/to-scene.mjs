@@ -5,8 +5,10 @@
 // Compressed geometry and supercompressed KTX2 textures (KHR_draco_mesh_compression, EXT_meshopt_compression,
 // KHR_texture_basisu) decode lazily inside isolated Workers after pre-allocation tier budget checks; KHR_mesh_quantization
 // widens quantized integer attributes inline to Float32Array.
+// A node's glTF 2.1 external asset (draft of 2026-12-08) becomes an `include`, which the Scene Manager resolves; the
+// report names each one whether or not it is resolved. An asset embedded in the file, or a file with aliases, is kept.
 import { freezeDeep } from "../../scene/check.mjs";
-import { decomposeMatrix } from "../../core/matrix.mjs";
+import { decomposeMatrix } from "../../core/math.mjs";
 import {
     APPROVED_EXTENSION_UPSTREAMS,
     TIER_CEILINGS,
@@ -51,6 +53,7 @@ const IDENTITY = () => ({ translation: [0, 0, 0], rotation: [0, 0, 0, 1], scale:
 const TEXTURE_SLOTS = ["baseColorTexture", "metallicRoughnessTexture", "normalTexture", "occlusionTexture", "emissiveTexture"];
 const SRGB_SLOTS = new Set(["baseColorTexture", "emissiveTexture"]);
 const REPEAT = 10497;
+const GLTF_MEDIA_TYPES = new Set(["model/gltf+json", "model/gltf-binary"]);
 const KTX2_MAGIC = [0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a];
 
 const sniff = (bytes) => {
@@ -587,6 +590,34 @@ export async function gltfToLayer(source, {
         };
     };
 
+    const externalAssets = json.externalAssets ?? [], files = json.files ?? [];
+    const placedExternals = new Set(), usedFiles = new Set();
+    /** The include of one external asset, or null when its file is embedded and has no address to include. */
+    const externalAsset = (index, nodePath) => {
+        const asset = externalAssets[index], path = `externalAssets/${index}`;
+        if (!asset) throw new TypeError(`${nodePath}: missing external asset ${index}`);
+        const file = files[asset.file], filePath = `files/${asset.file}`;
+        if (!file) throw new TypeError(`${path}: missing file ${asset.file}`);
+        if (!GLTF_MEDIA_TYPES.has(file.mimeType)) throw new TypeError(`${filePath}: mimeType ${JSON.stringify(file.mimeType)} is not a glTF media type`);
+        const linked = typeof file.uri === "string" && !file.uri.startsWith("data:");
+        if (!linked && file.bufferView === undefined && typeof file.uri !== "string") throw new TypeError(`${filePath}: no bufferView and no uri`);
+        if (!placedExternals.has(index)) {
+            if (!linked) keep(path, "external asset", "embedded in this file; only linked external assets are loaded, so its nodes stay empty");
+            else if (file.aliases?.length) keep(`${filePath}/aliases`, "file aliases", "aliases are not read; the external asset's own addresses are used");
+        }
+        placedExternals.add(index);
+        usedFiles.add(asset.file);
+        if (linked) report.diagnostics.push({ path: nodePath, type: "external asset", reason: `${path}: ${file.uri} is loaded only when the Scene Manager resolves this node's include` });
+        return {
+            include: linked ? { uri: file.uri, mediaType: file.mimeType } : null,
+            source: path,
+            extras: leftovers({
+                name: asset.name, extras: clone(asset.extras), extensions: otherExtensions(asset, path),
+                file: leftovers({ path: filePath, name: file.name, aliases: clone(file.aliases), extras: clone(file.extras), extensions: otherExtensions(file, filePath) }).gltf,
+            }).gltf,
+        };
+    };
+
     // Nodes of the shown scene, depth first: entities with id nodes/<index>.
     const nodes = json.nodes ?? [], parents = new Map();
     nodes.forEach((node, i) => {
@@ -614,6 +645,12 @@ export async function gltfToLayer(source, {
             components.mesh = { primitives: meshes[node.mesh].map((p) => ({ ...p })) };
             sourceRecord.mesh = `meshes/${node.mesh}`;
             if (node.weights) keep(`${path}/weights`, "morph weights", "morph targets are reserved (contract section 8)");
+        }
+        if (node.externalAsset !== undefined) {
+            const external = externalAsset(node.externalAsset, path);
+            if (external.include) components.include = external.include;
+            sourceRecord.externalAsset = external.source;
+            extras.externalAsset = external.extras;
         }
         if (node.camera !== undefined) {
             const camera = json.cameras?.[node.camera], where = `cameras/${node.camera}`;
@@ -661,7 +698,10 @@ export async function gltfToLayer(source, {
     nodes.forEach((_, i) => { if (!visited.has(i)) keep(`nodes/${i}`, "node", "not in the scene that is shown"); });
     (json.cameras ?? []).forEach((_, i) => { if (!placedCameras.has(i)) report.skipped.push({ path: `cameras/${i}`, type: "camera", reason: "no node of the shown scene places it" }); });
     lightDefinitions.forEach((_, i) => { if (!placedLights.has(i)) report.skipped.push({ path: `extensions/KHR_lights_punctual/lights/${i}`, type: "light", reason: "no node of the shown scene places it" }); });
+    externalAssets.forEach((_, i) => { if (!placedExternals.has(i)) report.skipped.push({ path: `externalAssets/${i}`, type: "external asset", reason: "no node of the shown scene places it" }); });
+    files.forEach((_, i) => { if (!usedFiles.has(i)) report.skipped.push({ path: `files/${i}`, type: "file", reason: "no placed external asset names it" }); });
     counted("camera", placedCameras.size);
+    counted("externalAsset", placedExternals.size);
     counted("light", placedLights.size);
 
     // File-level things the Scene reserves: kept whole in the layer's extras.gltf and reported.
@@ -779,7 +819,7 @@ export const gltfImporter = Object.freeze({
         return {
             gltf: {
                 status: "supported",
-                level: "glTF 2.0 (.glb and .gltf): scenes, nodes, meshes (POSITION, NORMAL, TEXCOORD_0, COLOR_0, indices, modes), KHR_mesh_quantization, Worker-isolated KHR_draco_mesh_compression, EXT_meshopt_compression, KHR_texture_basisu (KTX2), metallic-roughness materials, PNG/JPEG/WebP (EXT_texture_webp), perspective cameras, KHR_lights_punctual",
+                level: "glTF 2.0 (.glb and .gltf): scenes, nodes, meshes (POSITION, NORMAL, TEXCOORD_0, COLOR_0, indices, modes), KHR_mesh_quantization, Worker-isolated KHR_draco_mesh_compression, EXT_meshopt_compression, KHR_texture_basisu (KTX2), metallic-roughness materials, PNG/JPEG/WebP (EXT_texture_webp), perspective cameras, KHR_lights_punctual, linked glTF 2.1 external assets as includes",
                 reason: "Skins, animations, morph targets, other attributes and unread extensions are kept and reported in report mode; compressed payloads run through pre-allocation tier caps and isolated WASM Workers.",
             },
         };

@@ -45,7 +45,7 @@ const lab = require('./lab');
 const { wireBody, wireItem, digest } = require('./wire-writer');
 
 const WEB = path.join(ROOT, 'web');
-const WIRE = path.join('web', 'avatar', 'runtime', 'wire.mjs');
+const WIRE = path.join('runtime', 'scene-core', 'public', 'process', 'body', 'visitor-wire.mjs');
 const SOPHIE = path.join(WEB, 'assets', 'actionforge', 'characters', 'sophie');
 const ADAM_GLB = path.join(WEB, 'assets', 'actionforge', 'characters', 'adam', 'adam.glb');
 const ITEMS_DIR = path.join(WEB, 'vendor', 'avatar-evaluator-v1', 'mannequin', 'assets', 'items');

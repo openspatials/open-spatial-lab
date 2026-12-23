@@ -2,6 +2,7 @@ import { userLabel } from "./wow-handshake.mjs";
 import { createLayerWriter } from "#scene-manager";
 
 const MATH_MODULE = "../core/math.mjs";
+const WIRE_MODULE = "../process/body/visitor-wire.mjs";
 const { composeTRS, decomposeTRS } = await import(new URL(MATH_MODULE, import.meta.resolve("#scene-manager")).href);
 
 const PEER_AVATAR_MIN_PLAYER_VIEW_SEPARATION_M = 0.72;
@@ -73,7 +74,7 @@ function peerPose(peer) {
 
 /**
  * The fit a User carries (contract RB.4, RB.5, RB.11): when the world copied the visitor's `body` and `items` onto its
- * User, this client draws the visitor from them, not from its own copy. The receiver (web/avatar/runtime/wire.mjs)
+ * User, this client draws the visitor from them, not from its own copy. The receiver (the engine's process/body/visitor-wire.mjs)
  * checks the body against the avatar file it fetches (RB.4), sizes it to the height the world set (RB.5) and checks
  * each item against its file. The visitor is drawn as the avatar variant whose file is the User's AvatarURI, at that
  * height, with the accepted items; a body that does not match its file is drawn with no fitting and no items. Returns
@@ -81,7 +82,7 @@ function peerPose(peer) {
  */
 async function fitFromUser(user, variants) {
   if (!user || !user.body) return null;
-  const [wire, avatar] = await Promise.all([import("./avatar/runtime/wire.mjs"), import("./avatar/actionforge-avatar.mjs")]);
+  const [wire, avatar] = await Promise.all([import(new URL(WIRE_MODULE, import.meta.resolve("#scene-manager")).href), import("./avatar/actionforge-avatar.mjs")]);
   const labIdOf = Object.fromEntries(Object.entries(avatar.RUNTIME_ITEMS).map(([lab, runtime]) => [runtime, lab]));
   const readBytes = async (url) => {
     const response = await fetch(url);

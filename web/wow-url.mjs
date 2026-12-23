@@ -549,7 +549,7 @@ export const WOW_CORE_INTERPRETATIONS = Object.freeze([
     Object.freeze({
         id : 'I12', subject : 'an OpenSpatialAsset URL is a PATH PREFIX (the spec describes one asset per base URL)',
         spec_says : 'paths are `/` (HEAD/GET bytes) and `/wow/asset` (the Asset descriptor), rooted at an asset ORIGIN; the spec never says how a server hosting MANY assets addresses them.',
-        we_read : 'the base is a path prefix — HEAD/GET / compose as /wow/asset/{assetId}/ and the descriptor as /wow/asset/{assetId}/wow/asset. No index endpoint is invented; a bare GET /wow/asset 404s.',
+        we_read : 'the base is a path prefix — HEAD/GET / compose as /wow/asset/{assetId}/ and the descriptor as /wow/asset/{assetId}/wow/asset, and as /wow/asset/{assetId}/status, the name WoWAPI@0c88876 gives it. No index endpoint is invented; a bare GET /wow/asset 404s.',
         reasoning : 'the same reading I7 took for world URLs, blessed by the spec\'s own server URL carrying a /v1 path segment. Discovery is by URL — the WoW premise — not by a catalogue the spec does not define.',
     }),
     Object.freeze({

@@ -481,7 +481,7 @@ the joining rules do not apply to it. W3 checks this sentence in the offered tex
     other items stay. The User made by the join carries `body` and the accepted `items` as sent, and
     `osl_drawn_height_m`, the height the world sets for drawing the visitor: its `preferred_height_m` when the world
     accepted one, else the world's target height (`handshake.target_height_m`, 1.7 m by default). A client draws
-    another visitor from these (`web/peer-avatar-presentation.mjs`, through `web/avatar/runtime/wire.mjs`): it hashes
+    another visitor from these (`web/peer-avatar-presentation.mjs`, through `runtime/scene-core/public/process/body/visitor-wire.mjs`): it hashes
     the avatar file and refuses details that do not match it ("details do not match the file"), sizes the body to the
     drawn height, and draws the accepted items. A number too large for JSON cannot be signed, so the integrity check
     refuses a join that carries one (CV1, RB4, RB5, RB12, RB11).

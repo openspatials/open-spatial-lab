@@ -34,6 +34,9 @@ const KHR_OPCODE_MAP = Object.freeze({
     "portal/request": "engine/portal/request",
 });
 
+// The Khronos comparison operations are one engine operation with a mode.
+const KHR_COMPARE_MODE = Object.freeze({ "math/eq": "eq", "math/lt": "lt", "math/le": "lte", "math/gt": "gt", "math/ge": "gte" });
+
 function sanitizeId(raw, fallback = "item") {
     const cleaned = String(raw ?? fallback).replace(/[^A-Za-z0-9._:#/-]/g, "-").replace(/^[^A-Za-z0-9]+/, "");
     return (cleaned && SAFE_ID_RE.test(cleaned) ? cleaned : fallback).slice(0, 96);
@@ -91,6 +94,17 @@ function inferVarType(typeIdx, types = []) {
 }
 
 /**
+ * The plain value of a literal. The Khronos form writes every value as an array with the index of its type, so one of a
+ * scalar type ({ type: float, value: [1] }) is its one element. Vectors stay arrays, and a value with no type stays as it is.
+ */
+function literalValue(value, typeIdx, types) {
+    const signature = typeof typeIdx === "string" ? typeIdx : types[typeIdx]?.signature;
+    if (!Array.isArray(value) || !["bool", "int", "float"].includes(signature)) return value;
+    if (value.length !== 1) throw new TypeError(`glTF KHR_interactivity: a ${signature} literal has ${value.length} values, not 1`);
+    return value[0];
+}
+
+/**
  * Lowers a glTF `KHR_interactivity` extension block into a validated `scene-logic/1` graph.
  */
 export function lowerGltfInteractivity(khrExt, { layerName = "world", layerRole = "overlay" } = {}) {
@@ -110,7 +124,7 @@ export function lowerGltfInteractivity(khrExt, { layerName = "world", layerRole 
     const variables = (rawGraph.variables ?? []).map((v, i) => ({
         id: sanitizeId(v.id ?? `var-${i}`, `var-${i}`),
         type: inferVarType(v.type, types),
-        initialValue: v.value !== undefined ? v.value : (v.initialValue !== undefined ? v.initialValue : 0),
+        initialValue: literalValue(v.value ?? v.initialValue ?? 0, v.type, types),
         mutable: v.mutable !== false,
     }));
 
@@ -129,7 +143,8 @@ export function lowerGltfInteractivity(khrExt, { layerName = "world", layerRole 
     const rawNodes = Array.isArray(rawGraph.nodes) ? rawGraph.nodes : [];
     rawNodes.forEach((rn, idx) => {
         const opKey = rn.op ?? decls[rn.declaration]?.op;
-        const mappedOp = KHR_OPCODE_MAP[opKey] ?? (typeof opKey === "string" && opKey.startsWith("khr/") ? opKey : null);
+        const compareMode = Object.hasOwn(KHR_COMPARE_MODE, opKey) ? KHR_COMPARE_MODE[opKey] : null;
+        const mappedOp = compareMode ? "khr/math/compare" : KHR_OPCODE_MAP[opKey] ?? (typeof opKey === "string" && opKey.startsWith("khr/") ? opKey : null);
         if (!mappedOp) {
             throw new TypeError(`glTF KHR_interactivity: forbidden or unknown opcode ${JSON.stringify(opKey)}`);
         }
@@ -187,6 +202,7 @@ export function lowerGltfInteractivity(khrExt, { layerName = "world", layerRole 
         if (rn.params && typeof rn.params === "object") {
             nodeObj.params = structuredClone(rn.params);
         }
+        if (compareMode) nodeObj.params = { ...(nodeObj.params ?? {}), op: compareMode };
         nodes.push(nodeObj);
 
         // Wire glTF flows (`node.flows[outSocket] -> { node, socket }`) and incoming values (`node.values[inSocket] -> { node, socket }`).
@@ -216,7 +232,7 @@ export function lowerGltfInteractivity(khrExt, { layerName = "world", layerRole 
                         toSocket: sanitizeId(toSocket, "value"),
                     });
                 } else if (src && src.value !== undefined) {
-                    nodeObj.params = { ...(nodeObj.params ?? {}), [toSocket]: src.value };
+                    nodeObj.params = { ...(nodeObj.params ?? {}), [toSocket]: literalValue(src.value, src.type, types) };
                 }
             }
         }

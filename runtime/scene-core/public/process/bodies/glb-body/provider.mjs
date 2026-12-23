@@ -3,7 +3,7 @@
 // measurement, outer-shell extraction, 12-region wear assignment, collider proxies and scene-avatar/1 output.
 // Zero renderer imports, zero Three.js imports, zero peer body-provider imports.
 
-import { decomposeMatrix } from "../../../core/matrix.mjs";
+import { decomposeMatrix } from "../../../core/math.mjs";
 import { REQUIRED_ROLES, ROLE_ORDER, detectRig } from "../../rig/roles.mjs";
 import {
   BODY_PROVIDER_SCHEMA,

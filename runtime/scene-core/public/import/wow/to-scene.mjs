@@ -7,8 +7,8 @@
 // entity and listed in the report as kept. An extension's own member and the world-level `webofworlds_extension` member
 // are kept whole: nothing in them becomes an entity or an include (contract, end of section 15).
 import { freezeDeep } from "../../scene/check.mjs";
-import { normalizeGraph, parseOslLight } from "../../scene-description.mjs";
-import { decomposeMatrix } from "../../core/matrix.mjs";
+import { normalizeGraph, parseOslLight } from "./graph.mjs";
+import { decomposeMatrix } from "../../core/math.mjs";
 
 export const WOW_FORMAT = "wow-graph";
 const MAX_NODES = 20000;

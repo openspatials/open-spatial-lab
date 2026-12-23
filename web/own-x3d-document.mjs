@@ -13,6 +13,12 @@ const loadImporter = async (format) => {
   const [path, name] = IMPORTERS[format];
   return (await import(new URL(path, import.meta.resolve("#scene-manager")).href))[name];
 };
+/** What the portal preview reads a destination's nodes with: the Web of Worlds importer and its reader of primitive shapes. */
+const WOW_IMPORTER = "../import/wow/to-scene.mjs";
+const loadPreviewImporter = async () => {
+  const { wowImporter, readOslPrimitive } = await import(new URL(WOW_IMPORTER, import.meta.resolve("#scene-manager")).href);
+  return { importer: wowImporter, readPrimitive: readOslPrimitive };
+};
 
 const ANCHOR = "anchor-portal-world.x3d.json";
 const SOFT = "soft-body.x3d.json";
@@ -255,6 +261,7 @@ export function prepareOwnX3dScene({ rendererPreparation, selection, fetchDocume
         disc,
         standoffM: APERTURE_STANDOFF_M,
         resolveDestination: resolvePortalDestination,
+        loadPreviewImporter,
         isCurrent: () => !retired && isCurrent(),
         signal: abort.signal,
       });

@@ -255,6 +255,13 @@ async function main()
             newlyVisible.length >= 8,
             'newly-visible=' + newlyVisible.length + ' -> '
             + newlyVisible.map(c => c.method + ' ' + c.path + '=' + c.verdict).join(' | '));
+        const assetBase = '/wow/asset/equip-crown';
+        const [ status, descriptor ] = await Promise.all([ '/status', '/wow/asset' ].map(p => GET(PORT.alwaysOn, assetBase + p)));
+        const restricted = await GET(PORT.alwaysOn, '/wow/asset/primitive-' + a.runtime.getSceneObjects().objects[0].object_id + '/status');
+        check('C7 an asset describes itself at /status (WoWAPI@0c88876) exactly as at /wow/asset, behind the same access rule',
+            status.status === 200 && status.json && status.json.content.label && status.raw === descriptor.raw
+            && status.headers.etag === descriptor.headers.etag && restricted.status === 403,
+            'status=' + status.status + ' /wow/asset=' + descriptor.status + ' restricted=' + restricted.status);
         const at = (m, p) => coverage.find(c => c.method === m && c.path === p);
         check('C3 /wow/location + /wow/graph are EXPLICITLY unchecked, not silently skipped',
             at('GET', '/wow/location').verdict === 'unchecked:no-contract-operation'

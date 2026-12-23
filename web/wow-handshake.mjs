@@ -25,7 +25,7 @@
  * hands, feet and volumes) and `items` (a list of items, each with its `fit`), in the wire form of the contract's body
  * and item section. The agent sends them only when the world asks, as it does every claim, and unchanged. The world
  * checks their shapes, refuses a bad item alone (`items_refused` in its answer) and copies what it accepted onto the
- * User, so every client draws the visitor with the same fit (web/avatar/runtime/wire.mjs reads them).
+ * User, so every client draws the visitor with the same fit (runtime/scene-core/public/process/body/visitor-wire.mjs reads them).
  *
  * Nothing goes in a URL. The manifest and the holder proof are the lab's own shapes, labelled as a
  * proposal: the World API gives their format by reference, and no manifest format is chosen here.

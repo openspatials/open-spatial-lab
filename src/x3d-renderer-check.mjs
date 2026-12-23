@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import * as THREE from "three";
-import { OwnX3dRenderAdapter } from "../runtime/scene-core/public/x3d/own-x3d-render-adapter.mjs";
+import { OwnX3dRenderAdapter } from "../runtime/scene-core/public/render/three/own-x3d-render-adapter.mjs";
 import { documentToLayer, x3dImporter } from "../runtime/scene-core/public/import/x3d/to-scene.mjs";
 import { createSceneHost } from "../runtime/scene-core/public/scene/manager.mjs";
 import { isX3dDocument, parseX3dDocument } from "../runtime/scene-core/public/import/x3d/json-document.mjs";
@@ -248,7 +248,7 @@ try {
         }
     });
     await check("disposal releases an owned environment once, with or without the instance dispose wrapper", async () => {
-        const adapterURL = new URL("../runtime/scene-core/public/x3d/own-x3d-render-adapter.mjs", import.meta.url);
+        const adapterURL = new URL("../runtime/scene-core/public/render/three/own-x3d-render-adapter.mjs", import.meta.url);
         const environmentDisposals = async (Adapter, { keepWrapper }) => {
             const adapter = new Adapter(THREE, { createCanvas, preparePhysics: prepareWorld });
             await documentsOf(adapter).load(anchor);

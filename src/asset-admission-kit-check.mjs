@@ -37,7 +37,7 @@ const { x3dImporter } = await import("../runtime/scene-core/public/import/x3d/to
 const { createScene } = await import("../runtime/scene-core/public/scene/scene.mjs");
 const { resolveIncludes } = await import("../runtime/scene-core/public/scene/includes.mjs");
 const { loadLayer } = await import("../runtime/scene-core/public/scene/manager.mjs");
-const { OwnX3dRenderAdapter } = await import("../runtime/scene-core/public/x3d/own-x3d-render-adapter.mjs");
+const { OwnX3dRenderAdapter } = await import("../runtime/scene-core/public/render/three/own-x3d-render-adapter.mjs");
 const { createSceneView } = await import("../runtime/scene-core/public/render/three/scene-view.mjs");
 
 const CODE = resolvePath(dirname(fileURLToPath(import.meta.url)), "..");

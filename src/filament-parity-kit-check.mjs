@@ -22,7 +22,7 @@ const {
     createRenderAdapterRegistry,
     RENDER_ADAPTER_CLASSES,
 } = await import(`${ENGINE}render-adapter/registry.mjs`);
-const { OwnX3dRenderAdapter } = await import(`${ENGINE}x3d/own-x3d-render-adapter.mjs`);
+const { OwnX3dRenderAdapter } = await import(`${ENGINE}render/three/own-x3d-render-adapter.mjs`);
 const {
     buildDeterministicFilamatBytes,
     evaluateDeformedMesh,

@@ -3,7 +3,7 @@
 /*
  * The sender's side of contract section 9, for the proof: it writes the wire form of a body and of an item from the
  * receiver's own files (an <id>.body.json and the item catalog), as section 9.8 maps the names. It runs in the
- * other direction from the receiver's converter (web/avatar/runtime/wire.mjs) and shares no code with it, so a
+ * other direction from the receiver's converter (process/body/visitor-wire.mjs) and shares no code with it, so a
  * converter check that reads this wire form back tests the converter, not a copy of itself.
  *
  *   wireBody(body, glbBytes)          the wire body: model { digest, forward }, height, structure, bones (parent before

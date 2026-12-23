@@ -2,7 +2,7 @@
  * Adapter-neutral portal window for Scene-capable renderers without a Three.js scene graph.
  *
  * Consumes the same destination bounded preview (`resolveBoundedPreview` -> `wow_bounded_preview`),
- * imports destination nodes through the neutral Web of Worlds importer into a plain `scene/0`,
+ * has the Scene Manager open its nodes as a plain `scene/0` with the importer the document route hands in,
  * renders that scene into an offscreen adapter RenderTarget using the proper 180-degree portal
  * camera glue, and displays the result through a projective circular aperture on the authored
  * disc's front face. Zero Three.js imports and zero engine-specific renderer symbols.
@@ -27,27 +27,14 @@ const IDENTITY_TRANSFORM = Object.freeze({
   scale: Object.freeze([1, 1, 1]),
 });
 
-const ENGINE_MODULES = Object.freeze({
-  scene: "./scene.mjs",
-  wow: "../import/wow/to-scene.mjs",
-  matrix: "../core/matrix.mjs",
-});
+const mathFile = "../core/math.mjs";
 
 let engineModulesPromise = null;
 function loadEngineModules() {
-  if (!engineModulesPromise) {
-    const managerUrl = import.meta.resolve("#scene-manager");
-    engineModulesPromise = Promise.all([
-      import(new URL(ENGINE_MODULES.scene, managerUrl).href),
-      import(new URL(ENGINE_MODULES.wow, managerUrl).href),
-      import(new URL(ENGINE_MODULES.matrix, managerUrl).href),
-    ]).then(([sceneMod, wowMod, matrixMod]) => ({
-      createScene: sceneMod.createScene,
-      wowImporter: wowMod.wowImporter,
-      readOslPrimitive: wowMod.readOslPrimitive,
-      decomposeMatrix: matrixMod.decomposeMatrix,
-    }));
-  }
+  engineModulesPromise ??= Promise.all([
+    import("#scene-manager"),
+    import(new URL(mathFile, import.meta.resolve("#scene-manager")).href),
+  ]).then(([{ openPreviewScene }, { decomposeMatrix }]) => ({ openPreviewScene, decomposeMatrix }));
   return engineModulesPromise;
 }
 
@@ -169,62 +156,8 @@ function multiplyMat4(a, b) {
   return out;
 }
 
-/** Composes a destination bounded preview (`wow_bounded_preview`) into a neutral `scene/0`. */
-export async function composeNeutralBoundedPreview(content) {
-  if (content?.kind !== "wow_bounded_preview") {
-    throw new Error("a portal shows only its destination's bounded preview");
-  }
-  const { createScene, wowImporter, readOslPrimitive, decomposeMatrix } = await loadEngineModules();
-  const scene = createScene();
-
-  if (content.preview_kind !== "nodes" || !Array.isArray(content.nodes) || !content.nodes.length) {
-    const bgHex = content.preview_kind === "color" && content.color
-      ? content.color
-      : content.preview_kind === "none"
-        ? COLOR_NOWHERE
-        : COLOR_OFFLINE;
-    scene.addLayer({
-      schema: "scene-layer/0",
-      name: "preview",
-      kind: "content",
-      visible: true,
-      placement: IDENTITY_TRANSFORM,
-      source: { uri: content.destination ?? null, format: "application" },
-      info: null,
-      navigation: null,
-      environment: {
-        background: { skyColor: parseHexColorLinear(bgHex) },
-        color: null,
-        intensity: null,
-        image: null,
-      },
-      entities: [],
-      assets: { geometries: {}, materials: {}, textures: {}, images: {} },
-    }, { name: "preview", role: "world", visible: true });
-    return {
-      scene,
-      source: "world_preview_flat",
-      revision: content.revision,
-      presentation: {
-        preview_kind: content.preview_kind,
-        node_ids: [],
-        closed_portals: [],
-      },
-    };
-  }
-
-  const graph = previewGraphFromContent(content);
-  const { layer: imported } = await wowImporter.import(
-    { uri: content.destination || "wow:preview", text: JSON.stringify(graph) },
-    { mode: "report", options: { name: "preview" } },
-  );
-
-  const worldMat = Array.isArray(content.world_transform) && content.world_transform.length === 16
-    ? content.world_transform.map(Number)
-    : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-  let placement = IDENTITY_TRANSFORM;
-  try { placement = decomposeMatrix(worldMat); } catch { placement = IDENTITY_TRANSFORM; }
-
+/** The destination's layer with what a preview needs when the destination gives none: a background, ambient light and a key light. */
+function withPreviewLighting(imported) {
   const hasDirectional = imported.entities.some((entity) => entity.components?.light?.type === "directional");
   const hasAmbient = imported.environment?.color != null;
   const environment = {
@@ -255,12 +188,64 @@ export async function composeNeutralBoundedPreview(content) {
       extras: {},
     });
   }
+  return { ...imported, environment, entities };
+}
 
-  scene.addLayer({
-    ...imported,
-    environment,
-    entities,
-  }, { name: "preview", role: "world", placement, visible: true });
+/**
+ * Composes a destination bounded preview (`wow_bounded_preview`) into a neutral `scene/0`. `loadPreviewImporter` gives the
+ * importer that reads the destination's nodes, and its reader of labelled primitive shapes: { importer, readPrimitive }.
+ */
+export async function composeNeutralBoundedPreview(content, loadPreviewImporter) {
+  if (content?.kind !== "wow_bounded_preview") {
+    throw new Error("a portal shows only its destination's bounded preview");
+  }
+  const { openPreviewScene, decomposeMatrix } = await loadEngineModules();
+
+  if (content.preview_kind !== "nodes" || !Array.isArray(content.nodes) || !content.nodes.length) {
+    const bgHex = content.preview_kind === "color" && content.color
+      ? content.color
+      : content.preview_kind === "none"
+        ? COLOR_NOWHERE
+        : COLOR_OFFLINE;
+    const { scene } = await openPreviewScene({ layer: {
+      schema: "scene-layer/0",
+      name: "preview",
+      kind: "content",
+      visible: true,
+      placement: IDENTITY_TRANSFORM,
+      // The destination is a Web of Worlds world; the Scene takes a base layer only from a world's own format.
+      source: { uri: content.destination ?? null, format: "wow-graph" },
+      info: null,
+      navigation: null,
+      environment: {
+        background: { skyColor: parseHexColorLinear(bgHex) },
+        color: null,
+        intensity: null,
+        image: null,
+      },
+      entities: [],
+      assets: { geometries: {}, materials: {}, textures: {}, images: {} },
+    } });
+    return {
+      scene,
+      source: "world_preview_flat",
+      revision: content.revision,
+      presentation: {
+        preview_kind: content.preview_kind,
+        node_ids: [],
+        closed_portals: [],
+      },
+    };
+  }
+
+  const { importer, readPrimitive } = await loadPreviewImporter();
+  const graph = previewGraphFromContent(content);
+
+  const worldMat = Array.isArray(content.world_transform) && content.world_transform.length === 16
+    ? content.world_transform.map(Number)
+    : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  let placement = IDENTITY_TRANSFORM;
+  try { placement = decomposeMatrix(worldMat); } catch { placement = IDENTITY_TRANSFORM; }
 
   const aidEntities = [];
   const aidGeometries = {};
@@ -319,7 +304,7 @@ export async function composeNeutralBoundedPreview(content) {
       continue;
     }
 
-    const primitive = node.spatialAssetURI ? readOslPrimitive(node.spatialAssetURI) : null;
+    const primitive = node.spatialAssetURI ? readPrimitive(node.spatialAssetURI) : null;
     if (primitive && primitive.shape === "grid") {
       const gKey = `grid:${node.id}`;
       const mKey = "grid-material";
@@ -344,8 +329,12 @@ export async function composeNeutralBoundedPreview(content) {
     }
   }
 
-  if (aidEntities.length) {
-    scene.addLayer({
+  const { scene } = await openPreviewScene({
+    importer,
+    source: { uri: content.destination || "wow:preview", text: JSON.stringify(graph) },
+    complete: withPreviewLighting,
+    placement,
+    extras: aidEntities.length ? [{
       schema: "scene-layer/0",
       name: "preview-aids",
       kind: "content",
@@ -357,8 +346,8 @@ export async function composeNeutralBoundedPreview(content) {
       environment: null,
       entities: aidEntities,
       assets: { geometries: aidGeometries, materials: aidMaterials, textures: {}, images: {} },
-    }, { name: "preview-aids", role: "application", placement, visible: true });
-  }
+    }] : [],
+  });
 
   return {
     scene,
@@ -419,6 +408,7 @@ export function createNeutralDocumentPortal({
   disc,
   standoffM = 0.012,
   resolveDestination = null,
+  loadPreviewImporter,
   isCurrent = () => true,
   signal = null,
 }) {
@@ -484,7 +474,7 @@ export function createNeutralDocumentPortal({
         if (!content || content.kind !== "wow_bounded_preview") {
           throw new Error("a portal shows only its destination's bounded preview");
         }
-        const composed = await composeNeutralBoundedPreview(content);
+        const composed = await composeNeutralBoundedPreview(content, loadPreviewImporter);
         if (!isAlive()) return null;
         destinationContent = content;
         composition = composed;

@@ -23,7 +23,7 @@ const EXTENSION_HOST_URL = new URL("./vendor/extension-host/extension-host.mjs",
 // Manager's include step. They are found beside #scene-manager (index.html's import map in the browser, package.json's
 // "imports" in Node), as the X3D document route finds them, and loaded once. The airport crowd's parts (the assembly
 // function, the humanoid motion driver and movement model) load only for a world that has one.
-const ENGINE_FILES = Object.freeze({ wow: "../import/wow/to-scene.mjs", gltf: "../import/gltf/to-scene.mjs", scene: "./scene.mjs", renderer: "../x3d/own-x3d-render-adapter.mjs",
+const ENGINE_FILES = Object.freeze({ wow: "../import/wow/to-scene.mjs", gltf: "../import/gltf/to-scene.mjs", scene: "./scene.mjs", renderer: "../render/three/own-x3d-render-adapter.mjs",
   sensors: "../interaction/sensors.mjs", includes: "./includes.mjs" });
 const CROWD_FILES = Object.freeze({ assembly: "../assembly/avatar-record.mjs", driver: "../animation/drivers/humanoid/driver.mjs", movement: "../navigation/humanoid/locomotion.mjs" });
 let engineLoading = null, engine = null;

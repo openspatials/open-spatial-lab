@@ -11,7 +11,7 @@
 // and articulated `splat` components, extended `writeGeometry` ("POSITION", "NORMAL", "MORPH_WEIGHTS"), `writeSkinBind`
 // ("skin-bind"), `writeTriangleMask` ("triangle-mask") and `writeSplatMask` ("splat-mask").
 import { composeTRS, multiplyMat4 } from "../core/math.mjs";
-import { REQUIRED_ROLES, ROLE_ORDER } from "../process/rig/roles.mjs";
+import { REQUIRED_ROLES, ROLE_ORDER } from "../core/humanoid-roles.mjs";
 import { freezeDeep, validateField } from "./check.mjs";
 
 export const SCENE_SCHEMA = "scene/0";

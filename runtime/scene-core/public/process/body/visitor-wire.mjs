@@ -1,4 +1,4 @@
-// wire.mjs: the receiver's side of a body and items that arrive through a join (contract section 9, 9.8).
+// visitor-wire.mjs: the receiver's side of a body and items that arrive through a join (contract section 9, 9.8).
 //
 // A world copies the `body` and `items` it accepted onto the User it makes (RB.11). This module turns that wire form
 // into the receiver's own input (the shapes of <id>.body.json and of the item catalog, which fitting/ reads), checks the

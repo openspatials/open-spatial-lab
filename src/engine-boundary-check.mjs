@@ -64,6 +64,20 @@
 // file's face.arm.inner_half_m and solves them against the face's own mesh only, with no every-mesh first pass) and WebP
 // textures (rule 71: no importer decodes an image, and each scene view decodes an image from its own mimeType, so a WebP
 // image the glTF importer kept as bytes reaches the decoder as image/webp).
+// Rule 72 reads the engine files the application loads beside #scene-manager or #scene-description. Those paths are plain
+// strings handed to new URL(path, import.meta.resolve("#scene-manager")), so the import rules above do not see them. Each
+// application file may load only the engine files listed for it in BESIDE_ALLOWED, and a listed file it no longer loads
+// must leave the list.
+// Rule 73: the Scene Manager's host gives each content layer its sensors and its physics sink, in the same step that adds,
+// rolls back or removes the layer (SCENE-CONTRACT-V0 section 17). So scene/manager.mjs, and no other file of scene/, imports
+// interaction/sensors.mjs and physics/bullet/soft-body.mjs, and nothing else of those two systems.
+// Rule 74: scene/ imports nothing of process/. The humanoid role set both need is core/humanoid-roles.mjs.
+// Rule 75: the portal preview opens its Scenes through the Scene Manager (openPreviewScene). web/neutral-portal-preview.mjs
+// makes no Scene, adds no layer and calls no importer itself; rule 72 keeps it from loading them.
+// Rule 76: the Web of Worlds importer reads its format inside its own folder: import/wow/ imports only import/wow/, core/ and
+// the Scene's checks (scene/check.mjs, as the other importers and assets/ do).
+// Rule 77: the Three.js renderer's adapter lives in render/three/; x3d/own-x3d-render-adapter.mjs is only a forward to it, kept
+// for the two files the published renderer kit pins by content.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -147,7 +161,6 @@ const WOW_IMPORTER = "import/wow";
 const INCLUDES = "scene/includes.mjs";
 const RENDERER = { dirs: ["render", "render-adapter"], files: ["x3d/own-x3d-render-adapter.mjs"] };
 const rendererFiles = () => [...RENDERER.dirs.flatMap(filesIn), ...RENDERER.files.filter((f) => existsSync(join(ENGINE, f)))];
-const READER_FORWARDS = /^x3d\/(json-document|profile|scene-runtime)\.mjs$/;
 const DOCUMENT_METHODS = /loadDocument|cancelDocument|stepDocument|activateAnchor|pickRay|documentState|isX3dDocument|parseX3dDocument/;
 const FORMAT_NAME = /x3d|gltf|\bglb\b|\busdz?\b|collada|\bfbx\b/i;
 const MANAGER = "scene/manager.mjs";
@@ -238,6 +251,65 @@ const ASSEMBLY_READS = /^(process\/(rig|clips|items)|import\/gltf|core|assembly)
 // Module-level state a call could change: a top-level let or var, a top-level Map, Set, WeakMap or WeakSet, or a top-level
 // array or object literal that is not frozen.
 const MODULE_STATE = /^(export\s+)?(let|var)\s|^(export\s+)?const\s+[\w$]+\s*=\s*(new\s+(Weak)?(Map|Set)\b|[\[{])/;
+
+// The engine files application code loads beside a package import (rule 72). The anchors are package.json's "imports".
+const BESIDE_ANCHORS = { "#scene-manager": MANAGER, "#scene-description": "scene-description.mjs" };
+const BESIDE_ALLOWED = {
+    "web/avatar-equipment-layer.js": ["process/items/head-seat.mjs"],
+    "web/avatar/runtime/avatar-motion.mjs": ["animation/drivers/humanoid/avatar-motion.mjs"],
+    "web/avatar/runtime/equipment.mjs": ["process/items/placement.mjs"],
+    "web/avatar/runtime/fitting/holds.mjs": ["process/items/holds.mjs"],
+    "web/avatar/runtime/fitting/map-clips.mjs": ["process/clips/map-clips.mjs"],
+    "web/avatar/runtime/fitting/rig.mjs": ["process/rig/rig.mjs"],
+    "web/avatar/runtime/fitting/roles.mjs": ["process/rig/roles.mjs"],
+    "web/avatar/runtime/fitting/solvers.mjs": ["animation/drivers/humanoid/solvers.mjs"],
+    "web/avatar/runtime/fitting/vendor/avatar-ik.mjs": ["animation/drivers/humanoid/vendor/avatar-ik.mjs"],
+    "web/avatar/runtime/locomotion.mjs": ["navigation/humanoid/locomotion.mjs"],
+    "web/live-adapter-presence-transport.mjs": ["net/pose-quantizer.mjs", "net/presence-client.mjs", "net/presence-contract.mjs"],
+    "web/neutral-portal-preview.mjs": ["core/math.mjs"],
+    "web/own-x3d-document.mjs": ["import/gltf/to-scene.mjs", "import/wow/to-scene.mjs", "import/x3d/to-scene.mjs"],
+    "web/peer-avatar-presentation.mjs": ["core/math.mjs", "process/body/visitor-wire.mjs"],
+    "web/three-wow-presentation.mjs": [
+        "animation/drivers/humanoid/driver.mjs",
+        "assembly/avatar-record.mjs",
+        "import/gltf/to-scene.mjs",
+        "import/wow/to-scene.mjs",
+        "interaction/sensors.mjs",
+        "navigation/humanoid/locomotion.mjs",
+        "render/three/own-x3d-render-adapter.mjs",
+        "scene/includes.mjs",
+        "scene/scene.mjs",
+    ],
+    "web/wow-scene.mjs": ["import/wow/declarations.mjs"],
+    "web/x3dom-gltf-humanoid-provider.mjs": ["core/math.mjs"],
+};
+/**
+ * The engine files `text` (application file `file`) loads beside an anchor: { paths, unreadable }. A path is any quoted
+ * relative .mjs or .js name that is not an import's own specifier and not resolved from the file itself (import.meta.url).
+ * A path built from parts, or an anchor that is not a plain string, cannot be read and is reported.
+ */
+const engineBeside = (text) => {
+    if (!text.includes("import.meta.resolve")) return { paths: [], unreadable: [] };
+    const code = stripComments(text);
+    const anchors = resolvesOf(code).filter((s) => s in BESIDE_ANCHORS).map((s) => BESIDE_ANCHORS[s]);
+    const unreadable = [...code.matchAll(/\bimport\.meta\.resolve\s*\(\s*(?!["'\s])[^)]*\)?/g)].map((m) => m[0]);
+    if (!anchors.length) return { paths: [], unreadable };
+    const paths = new Set();
+    for (const m of code.matchAll(/(["'`])(\.\.?\/(?:\\.|(?!\1)[^\\\n])*)\1/g)) {
+        if (/(?:\bfrom|\bimport|\bimport\s*\()\s*$/.test(code.slice(Math.max(0, m.index - 40), m.index))) continue;
+        if (/^\s*,\s*import\.meta\.url\b/.test(code.slice(m.index + m[0].length, m.index + m[0].length + 40))) continue;
+        if (m[2].includes("${") || m[2].endsWith("/")) unreadable.push(m[0]);
+        else if (/\.m?js$/.test(m[2])) {
+            const at = [...new Set(anchors)].map((a) => target(a, m[2]));
+            paths.add(at.find((t) => existsSync(join(ENGINE, t))) ?? at[0]);
+        }
+    }
+    return { paths: [...paths], unreadable };
+};
+const PORTAL_PREVIEW = "web/neutral-portal-preview.mjs";
+const ADAPTER_FILE = "render/three/own-x3d-render-adapter.mjs", ADAPTER_FORWARD = "x3d/own-x3d-render-adapter.mjs";
+const MANAGER_SYSTEMS = ["interaction/sensors.mjs", "physics/bullet/soft-body.mjs"];
+const besideFiles = () => codeFiles().filter((f) => /^(web|runtime)\//.test(f));
 
 /** Each rule returns its crossings, as "file:line: what". */
 
@@ -352,8 +424,8 @@ const PICK_CALL = /\.pick\s*\(/;
 const RULES = {
     // M1
     "1 importers name no Three.js": (read) => IMPORTERS.flatMap(filesIn).flatMap((f) => lines(read(f)).filter(({ line }) => /three/i.test(line)).map(({ n, line }) => `${f}:${n}: ${line.trim()}`)),
-    "2 no renderer file imports an importer, a reader forward or the Scene Manager": (read) => rendererFiles().flatMap((f) => importsOf(read(f)).map((s) => [s, target(f, s)])
-        .filter(([, t]) => t.startsWith("import/") || READER_FORWARDS.test(t) || t === MANAGER).map(([s]) => `${f}: imports ${s}`)),
+    "2 no renderer file imports an importer or the Scene Manager": (read) => rendererFiles().flatMap((f) => importsOf(read(f)).map((s) => [s, target(f, s)])
+        .filter(([, t]) => t.startsWith("import/") || t === MANAGER).map(([s]) => `${f}: imports ${s}`)),
     "3 render-adapter/ has no loadDocument": (read) => filesIn("render-adapter").flatMap((f) => lines(read(f)).filter(({ line }) => /loadDocument/.test(line)).map(({ n }) => `${f}:${n}: loadDocument`)),
     "4 no renderer file has a document method": (read) => rendererFiles().flatMap((f) => lines(read(f)).filter(({ line }) => DOCUMENT_METHODS.test(line)).map(({ n, line }) => `${f}:${n}: ${line.trim().slice(0, 100)}`)),
     // M2
@@ -365,7 +437,7 @@ const RULES = {
             ...importsOf(text).filter((s) => target(MANAGER, s).startsWith("import/")).map((s) => `${MANAGER}: imports the importer ${s}`)];
     },
     "7 the Scene, Interaction and Physics import no renderer file": (read) => ["scene", "interaction", "physics", "core"].flatMap(filesIn).flatMap((f) => importsOf(read(f)).map((s) => [s, target(f, s)])
-        .filter(([s, t]) => /^three(\/|$)/.test(s) || /^render\//.test(t) || (t.startsWith("render-adapter/") && f !== "core/math.mjs")).map(([s]) => `${f}: imports ${s}`)),
+        .filter(([s, t]) => /^three(\/|$)/.test(s) || /^render\//.test(t) || t.startsWith("render-adapter/")).map(([s]) => `${f}: imports ${s}`)),
     // Skins in the Scene
     "8 on the document route only the Renderer calls bindSkin, setSkinPose or disposeSkin": (read) => {
         const renderer = new Set(rendererFiles());
@@ -385,7 +457,7 @@ const RULES = {
     "10 nothing under process/ imports a renderer file, the Scene Manager, an importer or a file outside the engine": (read) => filesIn(PROCESS).flatMap((f) => {
         const text = read(f);
         return [...importsOf(text), ...requiresOf(text), ...resolvesOf(text)].map((s) => [s, target(f, s)])
-            .filter(([s, t]) => /^(render|render-adapter)\//.test(t) || RENDERER.files.includes(t) || t === MANAGER || t.startsWith("import/") || READER_FORWARDS.test(t)
+            .filter(([s, t]) => /^(render|render-adapter)\//.test(t) || RENDERER.files.includes(t) || t === MANAGER || t.startsWith("import/")
                 || t.startsWith("..") || s.startsWith("/") || s.startsWith("#") || /(^|\/)web\//.test(s))
             .map(([s]) => `${f}: imports ${s}`);
     }),
@@ -481,7 +553,7 @@ const RULES = {
     // Avatar parts get engine folders, step 5: the motion driver and the movement model
     "22 nothing under animation/ or navigation/ imports a renderer file, the Scene Manager, an importer or a file outside the engine": (read) => MOVERS.flatMap(filesIn).flatMap((f) =>
         specifiersOf(read(f)).map((s) => [s, target(f, s)])
-            .filter(([s, t]) => /^(render|render-adapter)\//.test(t) || RENDERER.files.includes(t) || t === MANAGER || t.startsWith("import/") || READER_FORWARDS.test(t)
+            .filter(([s, t]) => /^(render|render-adapter)\//.test(t) || RENDERER.files.includes(t) || t === MANAGER || t.startsWith("import/")
                 || t.startsWith("..") || s.startsWith("/") || s.startsWith("#") || /(^|\/)web\//.test(s))
             .map(([s]) => `${f}: imports ${s}`)),
     "23 animation/ imports nothing of navigation/, and navigation/ nothing of animation/": (read) => MOVERS.flatMap((dir) => {
@@ -533,7 +605,7 @@ const RULES = {
         return [...lines(text).filter(({ line }) => FORMAT_NAME.test(line)).map(({ n, line }) => `${INCLUDES}:${n}: ${line.trim().slice(0, 100)}`),
             ...specifiersOf(text).filter((s) => target(INCLUDES, s).startsWith("import/")).map((s) => `${INCLUDES}: imports the importer ${s}`)];
     },
-    // One importer never needs another: shared maths lives in core/ (core/matrix.mjs), not in an importer's folder.
+    // One importer never needs another: shared maths lives in core/ (core/math.mjs), not in an importer's folder.
     "32 no file under import/<a>/ imports from import/<b>/": (read) => engineFiles().filter((f) => f.startsWith("import/")).flatMap((f) => {
         const own = f.split("/")[1];
         return specifiersOf(read(f)).map((s) => [s, target(f, s)]).filter(([, t]) => t.startsWith("import/") && t.split("/")[1] !== own)
@@ -1105,6 +1177,33 @@ const RULES = {
             .map(({ n, line }) => `${f}:${n}: decodes image bytes without their own mimeType: ${line.trim().slice(0, 100)}`));
         return [...decoders, ...fixedType];
     },
+    "72 application code loads engine files beside #scene-manager or #scene-description only as BESIDE_ALLOWED lists them": (read) => {
+        const files = besideFiles();
+        return [
+            ...files.flatMap((f) => {
+                const { paths, unreadable } = engineBeside(read(f)), allowed = BESIDE_ALLOWED[f] ?? [];
+                return [...paths.filter((t) => !allowed.includes(t)).map((t) => `${f}: loads ${t} beside the Scene Manager; it is not on its list`),
+                    ...allowed.filter((t) => !paths.includes(t)).map((t) => `${f}: no longer loads ${t}; take it off its list`),
+                    ...unreadable.map((p) => `${f}: loads an engine file by a path this check cannot read: ${p.slice(0, 80)}`)];
+            }),
+            ...Object.keys(BESIDE_ALLOWED).filter((f) => !files.includes(f)).map((f) => `${f}: missing; take it off the list`),
+        ];
+    },
+    "73 of Interaction and Physics, scene/ imports only interaction/sensors.mjs and physics/bullet/soft-body.mjs, and only from scene/manager.mjs": (read) => filesIn("scene").flatMap((f) =>
+        specifiersOf(read(f)).map((s) => target(f, s)).filter((t) => /^(interaction|physics)\//.test(t) && !(f === MANAGER && MANAGER_SYSTEMS.includes(t)))
+            .map((t) => `${f}: imports ${t}`)),
+    "74 scene/ imports nothing of process/": (read) => filesIn("scene").flatMap((f) =>
+        specifiersOf(read(f)).map((s) => target(f, s)).filter((t) => t.startsWith(`${PROCESS}/`)).map((t) => `${f}: imports ${t}`)),
+    "75 the portal preview opens its Scenes through the Scene Manager: web/neutral-portal-preview.mjs makes no Scene, adds no layer and calls no importer": (read) => [
+        ...codeLines(read(PORTAL_PREVIEW)).filter(({ line }) => /\bcreateScene\b|\.addLayer\s*\(|\.import\s*\(/.test(line)).map(({ n, line }) => `${PORTAL_PREVIEW}:${n}: ${line.trim().slice(0, 100)}`),
+        ...(/\bopenPreviewScene\s*\(/.test(stripComments(read(PORTAL_PREVIEW))) ? [] : [`${PORTAL_PREVIEW}: does not call openPreviewScene`]),
+    ],
+    "76 import/wow/ imports only import/wow/, core/ and scene/check.mjs": (read) => filesIn(WOW_IMPORTER).flatMap((f) => specifiersOf(read(f))
+        .map((s) => [s, target(f, s)]).filter(([s, t]) => !s.startsWith(".") || !(/^(import\/wow|core)\//.test(t) || t === "scene/check.mjs")).map(([s]) => `${f}: imports ${s}`)),
+    "77 x3d/ holds no renderer code: x3d/own-x3d-render-adapter.mjs is a one-line forward to render/three/": (read) => {
+        const text = read(ADAPTER_FORWARD);
+        return forwardsTo(text, ADAPTER_FILE) ? [] : [`${ADAPTER_FORWARD}: holds code; the adapter is ${ADAPTER_FILE}`];
+    },
 };
 
 const RULE_10 = Object.keys(RULES).find((r) => r.startsWith("10 ")), RULE_11 = Object.keys(RULES).find((r) => r.startsWith("11 ")), RULE_12 = Object.keys(RULES).find((r) => r.startsWith("12 "));
@@ -1113,6 +1212,12 @@ const [RULE_17, RULE_18, RULE_19, RULE_20, RULE_21] = ["17 ", "18 ", "19 ", "20 
 const [RULE_22, RULE_23, RULE_24, RULE_25] = ["22 ", "23 ", "24 ", "25 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const RULE_26 = Object.keys(RULES).find((r) => r.startsWith("26 "));
 const RULE_5 = Object.keys(RULES).find((r) => r.startsWith("5 ")), RULE_31 = Object.keys(RULES).find((r) => r.startsWith("31 "));
+const RULE_72 = Object.keys(RULES).find((r) => r.startsWith("72 "));
+const RULE_73 = Object.keys(RULES).find((r) => r.startsWith("73 "));
+const RULE_74 = Object.keys(RULES).find((r) => r.startsWith("74 "));
+const RULE_75 = Object.keys(RULES).find((r) => r.startsWith("75 "));
+const RULE_76 = Object.keys(RULES).find((r) => r.startsWith("76 "));
+const RULE_77 = Object.keys(RULES).find((r) => r.startsWith("77 "));
 const RULE_32 = Object.keys(RULES).find((r) => r.startsWith("32 "));
 const [RULE_33, RULE_34] = ["33 ", "34 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
 const [RULE_35, RULE_36, RULE_37] = ["35 ", "36 ", "37 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
@@ -1133,20 +1238,20 @@ const swap = (file, find, replace) => {
     return { [file]: text.replace(find, () => replace) };
 };
 const [RULE_27, RULE_28, RULE_29, RULE_30] = ["27 ", "28 ", "29 ", "30 "].map((n) => Object.keys(RULES).find((r) => r.startsWith(n)));
-const run = (overrides = {}) => Object.entries(RULES).map(([rule, check]) => ({ rule, crossings: check(reader(overrides)) }));
-const results = run();
+const results = Object.entries(RULES).map(([rule, check]) => ({ rule, crossings: check(reader({})) }));
 const broken = results.filter((r) => r.crossings.length);
 
 // One planted fault per rule: a file's text changed in memory; the rule must report a crossing.
 const append = (file, text) => ({ [file]: `${readFileSync(join(ENGINE, file), "utf8")}\n${text}\n` });
 const FAULTS = rootAt > 0 ? [] : [
     { rule: "1 importers name no Three.js", edit: append("import/x3d/to-scene.mjs", "// three") },
-    { rule: "2 no renderer file imports an importer, a reader forward or the Scene Manager", edit: append("render/three/scene-view.mjs", 'import { gltfImporter } from "../../import/gltf/to-scene.mjs";') },
+    { rule: "2 no renderer file imports an importer or the Scene Manager", edit: append("render/three/scene-view.mjs", 'import { gltfImporter } from "../../import/gltf/to-scene.mjs";') },
     { rule: "3 render-adapter/ has no loadDocument", edit: append("render-adapter/three-render-adapter.mjs", "function loadDocument() {}") },
-    { rule: "4 no renderer file has a document method", edit: append("x3d/own-x3d-render-adapter.mjs", "const pickRay = null;") },
+    { rule: "4 no renderer file has a document method", edit: append("render/three/own-x3d-render-adapter.mjs", "const pickRay = null;") },
     { rule: "5 importers import no Three.js and no renderer file", edit: append("import/gltf/read.mjs", 'import { createSceneView } from "../../render/three/scene-view.mjs";') },
     { rule: "6 scene/manager.mjs names no format and imports no importer", edit: append(MANAGER, 'const preferred = "gltf";') },
     { rule: "7 the Scene, Interaction and Physics import no renderer file", edit: append("interaction/sensors.mjs", 'import { createSceneView } from "../render/three/scene-view.mjs";') },
+    { rule: "7 the Scene, Interaction and Physics import no renderer file", edit: append("core/math.mjs", 'export * from "../render-adapter/spatial-math.mjs";') },
     { rule: "8 on the document route only the Renderer calls bindSkin, setSkinPose or disposeSkin", edit: { [CONTROLLER]: readFileSync(join(CODE, CONTROLLER), "utf8")
         .replace(ROUTE_BLOCK[1], `adapter.setSkinPose(binding, pose);\n  ${ROUTE_BLOCK[1]}`) } },
     { rule: "9 no engine file imports the garment processor", edit: append("scene/scene.mjs", 'import { loadSkinned } from "../../../../fitting/garments/skinned.mjs";') },
@@ -1326,13 +1431,30 @@ const FAULTS = rootAt > 0 ? [] : [
     { rule: RULE_70, edit: swap(FACE_FIT_FILE, "const got = solve([...own].flatMap((m) => m.tris));", "const got = solve(tris);") },
     { rule: RULE_71, edit: append("import/gltf/to-scene.mjs", "const decoded = (bytes) => createImageBitmap(new Blob([bytes], { type: \"image/webp\" }));") },
     { rule: RULE_71, edit: swap("render/three/scene-view.mjs", "new Blob([image.bytes], { type: image.mimeType ?? \"\" })", "new Blob([image.bytes], { type: \"image/png\" })") },
+    ...[
+        'const rigFile = "../process/rig/rig.mjs"; const rigParts = () => import(new URL(rigFile, import.meta.resolve("#scene-manager")).href);',
+        'const partFile = (part) => `../process/${part}.mjs`; const loadPart = (part) => import(new URL(partFile(part), import.meta.resolve("#scene-manager")).href);',
+        'const anchor = "#scene-manager"; const parts = () => import(new URL("../process/rig/rig.mjs", import.meta.resolve(anchor)).href);',
+    ].map((text) => ({ rule: RULE_72, edit: { "web/app.js": `${readFileSync(join(CODE, "web/app.js"), "utf8")}\n${text}\n` } })),
+    { rule: RULE_72, edit: { "web/x3dom-gltf-humanoid-provider.mjs": readFileSync(join(CODE, "web/x3dom-gltf-humanoid-provider.mjs"), "utf8").replace('"../core/math.mjs"', '"../process/items/head-seat.mjs"') } },
+    { rule: RULE_73, edit: append(MANAGER, 'import { loadAmmo } from "../physics/bullet/ammo.mjs";') },
+    { rule: RULE_73, edit: append(SCENE_FILE, 'import { createSensors } from "../interaction/sensors.mjs";') },
+    { rule: RULE_73, edit: append("scene/includes.mjs", 'const physics = () => import("../physics/bullet/soft-body.mjs");') },
+    { rule: RULE_74, edit: append(SCENE_FILE, 'import { REQUIRED_ROLES as roles } from "../process/rig/roles.mjs";') },
+    ...["const own = (manager) => manager.createScene();", "const more = (scene, layer) => scene.addLayer(layer, {});", "const read = (importer, source) => importer.import(source, {});"]
+        .map((text) => ({ rule: RULE_75, edit: { [PORTAL_PREVIEW]: `${readFileSync(join(CODE, PORTAL_PREVIEW), "utf8")}\n${text}\n` } })),
+    { rule: RULE_76, edit: append("import/wow/to-scene.mjs", 'import { describeScene } from "../../scene-description.mjs";') },
+    { rule: RULE_77, edit: append(ADAPTER_FORWARD, "export const extra = 1;") },
 ];
+// Only the fault's own rule runs on the edited files: the other rules' answers are not read, and running all of them for
+// every fault took the step past its time limit on a busy machine.
 const faults = FAULTS.map(({ rule, edit }) => {
-    const found = run(edit).find((r) => r.rule === rule).crossings;
+    const found = RULES[rule](reader(edit));
     return { rule, file: Object.keys(edit)[0], caught: found.length > 0, by: found[0] ?? null };
 });
 const missed = faults.filter((f) => !f.caught).length;
 console.log(JSON.stringify({ engine: relative(CODE, ENGINE) || ENGINE, rules: results.length, broken: broken.length, results,
+    engineBeside: Object.fromEntries(besideFiles().map((f) => [f, engineBeside(reader({})(f)).paths]).filter(([, paths]) => paths.length)),
     frozenCopies: codeFiles().filter((f) => FROZEN.some(({ copy }) => f.startsWith(copy))), faultsPlanted: faults.length, faultsCaught: faults.length - missed, faults }, null, 2));
 console.log(`engine boundary: ${results.length - broken.length}/${results.length} rules hold${broken.length ? ` (broken: ${broken.map((b) => b.rule.split(" ")[0]).join(", ")})` : ""}; ${faults.length - missed} of ${faults.length} planted faults caught`);
 process.exitCode = broken.length || missed ? 1 : 0;

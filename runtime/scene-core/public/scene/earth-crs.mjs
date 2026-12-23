@@ -34,14 +34,15 @@ export const WGS84 = freezeDeep({
 });
 
 /**
- * Explicit OGC GeoPose YPR sense erratum constant in the EUS topocentric frame
- * (`+X` East, `+Y` Up, `+Z` South; right-handed).
+ * OGC GeoPose 1.0 (21-056r11) Requirement 13: yaw, pitch and roll turn about local z, y, x of an east-north-up frame,
+ * in that order. Here in EUS (`+X` East, `+Y` Up, `+Z` South). The standard does not state the sense of a positive
+ * angle; right-handed is the assumption `status` names.
  */
 export const ROTATION_CONVENTION = freezeDeep({
     order: "yaw-pitch-roll",
     intrinsic: true,
     frame: "EUS",
-    axes: freezeDeep({ yaw: "+Y (Up)", pitch: "+X (East)", roll: "-Z (North)" }),
+    axes: freezeDeep({ yaw: "+Y (Up)", pitch: "-Z (North)", roll: "+X (East)" }),
     status: "assumption-pending-geopose-wg-confirmation",
 });
 
@@ -238,11 +239,16 @@ export function yprDegToQuaternion(angles) {
     const pitch = assertFiniteNumber(angles.pitch ?? 0, "angles.pitch") * DEG2RAD;
     const roll = assertFiniteNumber(angles.roll ?? 0, "angles.roll") * DEG2RAD;
     const qYaw = axisAngleQuat([0, 1, 0], yaw);
-    const qPitch = axisAngleQuat([1, 0, 0], pitch);
-    const qRoll = axisAngleQuat([0, 0, -1], roll);
+    const qPitch = axisAngleQuat([0, 0, -1], pitch);
+    const qRoll = axisAngleQuat([1, 0, 0], roll);
     const q = mulQuat(mulQuat(qYaw, qPitch), qRoll);
     const norm = Math.hypot(q[0], q[1], q[2], q[3]) || 1.0;
     return [q[0] / norm, q[1] / norm, q[2] / norm, q[3] / norm];
+}
+
+/** A GeoPose quaternion turns an east-north-up frame (Requirement 15); this is the same turn in EUS. */
+function enuQuaternionToEus([x, y, z, w]) {
+    return [...enuToEusVec3([x, y, z]), w];
 }
 
 /**
@@ -258,16 +264,15 @@ export function readGeoPose(geoPose) {
         rotationQuaternion = yprDegToQuaternion(geoPose.angles);
     } else if (geoPose.quaternion != null) {
         const q = geoPose.quaternion;
-        const raw = Array.isArray(q) ? q : [q.x, q.y, q.z, q.w];
-        if (raw.length !== 4) {
-            throw crsError("precision-loss-or-nonfinite-transform", "GeoPose quaternion must have 4 elements");
+        if (typeof q !== "object" || Array.isArray(q)) {
+            throw crsError("precision-loss-or-nonfinite-transform", "GeoPose quaternion must be an object { x, y, z, w }");
         }
-        const vals = raw.map((v, i) => assertFiniteNumber(v, `geoPose.quaternion[${i}]`));
+        const vals = ["x", "y", "z", "w"].map((k) => assertFiniteNumber(q[k], `geoPose.quaternion.${k}`));
         const norm = Math.hypot(vals[0], vals[1], vals[2], vals[3]);
         if (norm < 1e-12) {
             throw crsError("precision-loss-or-nonfinite-transform", "GeoPose quaternion has zero norm");
         }
-        rotationQuaternion = vals.map((v) => v / norm);
+        rotationQuaternion = enuQuaternionToEus(vals.map((v) => v / norm));
     } else {
         rotationQuaternion = [0.0, 0.0, 0.0, 1.0];
     }

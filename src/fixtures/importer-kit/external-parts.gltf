@@ -1,0 +1,74 @@
+{
+ "asset": {
+  "version": "2.1",
+  "generator": "importer-kit fixture"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "room",
+   "children": [
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "name": "chair by the door",
+   "translation": [
+    2,
+    0,
+    0
+   ],
+   "externalAsset": 0
+  },
+  {
+   "name": "chair by the window",
+   "translation": [
+    -2,
+    0,
+    0
+   ],
+   "externalAsset": 0
+  },
+  {
+   "name": "embedded table",
+   "externalAsset": 1
+  }
+ ],
+ "files": [
+  {
+   "uri": "parts/chair.glb",
+   "mimeType": "model/gltf-binary"
+  },
+  {
+   "uri": "data:model/gltf+json,%7B%22asset%22%3A%7B%22version%22%3A%222.0%22%7D%7D",
+   "mimeType": "model/gltf+json"
+  },
+  {
+   "uri": "parts/unplaced.glb",
+   "mimeType": "model/gltf-binary"
+  }
+ ],
+ "externalAssets": [
+  {
+   "name": "chair",
+   "file": 0
+  },
+  {
+   "name": "table",
+   "file": 1
+  },
+  {
+   "name": "unplaced",
+   "file": 2
+  }
+ ]
+}

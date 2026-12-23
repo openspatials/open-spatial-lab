@@ -11,7 +11,7 @@ import { nodeChecks } from "../tools/behavior/node-checks.mjs";
 register("../tools/renderer/node-fixture-loader.mjs", import.meta.url);
 const THREE = await import("three");
 const ENGINE = "../runtime/scene-core/public/";
-const { OwnX3dRenderAdapter } = await import(`${ENGINE}x3d/own-x3d-render-adapter.mjs`);
+const { OwnX3dRenderAdapter } = await import(`${ENGINE}render/three/own-x3d-render-adapter.mjs`);
 const {
     CANONICAL_ASSET_ADD_ORDER,
     createLayerWriter,

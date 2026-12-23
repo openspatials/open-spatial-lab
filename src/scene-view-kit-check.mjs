@@ -15,7 +15,7 @@ import { nodeChecks } from "../tools/behavior/node-checks.mjs";
 register("../tools/renderer/node-fixture-loader.mjs", import.meta.url);
 const THREE = await import("three");
 const ENGINE = "../runtime/scene-core/public/";
-const { OwnX3dRenderAdapter } = await import(`${ENGINE}x3d/own-x3d-render-adapter.mjs`);
+const { OwnX3dRenderAdapter } = await import(`${ENGINE}render/three/own-x3d-render-adapter.mjs`);
 const { createScene } = await import(`${ENGINE}scene/scene.mjs`);
 const { createSceneView } = await import(`${ENGINE}render/three/scene-view.mjs`);
 const { multiplyMat4, transformPoint } = await import(`${ENGINE}core/math.mjs`);
@@ -1499,7 +1499,7 @@ await check("articulated-splat-avatar", "Articulated Gaussian splats support rig
 
 const VIEW = "runtime/scene-core/public/render/three/scene-view.mjs", SCENE = "runtime/scene-core/public/scene/scene.mjs";
 const AVATARS = "runtime/scene-core/public/render/three/avatar-representations.mjs";
-const ADAPTER = "runtime/scene-core/public/x3d/own-x3d-render-adapter.mjs", SENSORS = "runtime/scene-core/public/interaction/sensors.mjs";
+const ADAPTER = "runtime/scene-core/public/render/three/own-x3d-render-adapter.mjs", SENSORS = "runtime/scene-core/public/interaction/sensors.mjs";
 const fault = (statement, name, file, find, replace, expect, more = []) => ({ statement, name, expect, edits: [{ file, find, replace }, ...more.map((edit) => ({ file, ...edit }))] });
 await finish({ checkFile: "src/scene-view-kit-check.mjs", faults: [
     fault("bent-pose", "a written pose is not applied", VIEW, "adapter.setSkinPose(body.binding, scene.get(ref).components.skin.pose);", "void body;", /bent pose is drawn/),
@@ -1526,7 +1526,7 @@ await finish({ checkFile: "src/scene-view-kit-check.mjs", faults: [
         [{ find: "Object.assign(answer, { uv: [hit.uv.x, hit.uv.y] });", replace: "Object.assign(answer, { uv: [hit.uv.x, hit.uv.y], primitive: hit.object.userData.primitive ?? 0 });" }]),
     fault("skin-world-matrix", "scene.worldMatrix places a skinned entity by its transform", SCENE, "if (skin) { layer.matrices.set(id, skin.pose.rootMatrix); return skin.pose.rootMatrix; }", "void skin;", /not its pose's rootMatrix/),
     fault("application-layer-in-place", "an application layer that fills or empties rebuilds the view", VIEW, 'return header.source?.format === "application" &&', 'return false && header.source?.format === "application" &&', /first entity added to an empty application layer rebuilt the view/),
-    fault("swap-visitor", "the rebuild retires the skins the new view just bound", "runtime/scene-core/public/x3d/own-x3d-render-adapter.mjs", "...skins.map((skin) => () => this.disposeSkin(skin)),", "...[...this._skins].map((skin) => () => this.disposeSkin(skin)),", /live skins, not exactly one|nothing is drawn for the visitor|not the live skin's/),
+    fault("swap-visitor", "the rebuild retires the skins the new view just bound", "runtime/scene-core/public/render/three/own-x3d-render-adapter.mjs", "...skins.map((skin) => () => this.disposeSkin(skin)),", "...[...this._skins].map((skin) => () => this.disposeSkin(skin)),", /live skins, not exactly one|nothing is drawn for the visitor|not the live skin's/),
     fault("skinned-mesh-garments-mask", "triangleVisibilityMask index views are ignored when building modular body meshes", AVATARS, 'if (!hiding || hiding.hidingMode !== "triangle-mask") return baseIndices;', 'if (true || !hiding || hiding.hidingMode !== "triangle-mask") return baseIndices;', /body-base index view did not hide covered triangles/),
     fault("multi-primitive-slot-hiding", "multi-primitive per-primitive hiding falls back to unkeyed slot.hiding", AVATARS, 'if (hiding.byPrimitive !== undefined) {', 'if (false && hiding.byPrimitive !== undefined) {', /initial prim0 activeIndices mismatch|cross-primitive/),
     fault("procedural-body-in-place", "writeSkinBind leaves live Skeleton.boneInverses untouched", AVATARS, "skeletonAsset.inverseBindMatrices.forEach((m, i) => binding.skeleton.boneInverses[i].fromArray(m));", "void skeletonAsset;", /writeSkinBind did not update live boneInverses/),

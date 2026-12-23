@@ -18,39 +18,9 @@
 //       the lab's twenty VRM attachment point names (code/src/equipment-foundation.js) and ActionForge's bones
 //   TORSO_ROLES, HAND_SET(side), FOOT_SET(side), SIDES, sideName(side), fingerRoles(side)
 
-export const SIDES = ['l', 'r'];
-export const sideName = (s) => (s === 'l' ? 'left' : 'right');
-const FINGER_JOINTS = {
-  Thumb: ['Metacarpal', 'Proximal', 'Distal', 'Tip'],
-  Index: ['Proximal', 'Intermediate', 'Distal', 'Tip'],
-  Middle: ['Proximal', 'Intermediate', 'Distal', 'Tip'],
-  Ring: ['Proximal', 'Intermediate', 'Distal', 'Tip'],
-  Little: ['Proximal', 'Intermediate', 'Distal', 'Tip'],
-};
+import { SIDES, sideName, FINGER_JOINTS, ROLE_PARENT, ROLE_AIM, ROLE_ORDER, REQUIRED_ROLES } from '../../core/humanoid-roles.mjs';
+export { SIDES, sideName, ROLE_PARENT, ROLE_AIM, ROLE_ORDER, REQUIRED_ROLES };
 
-export const ROLE_PARENT = { hips: 'root', spine: 'hips', chest: 'spine', upperChest: 'chest', neck: 'upperChest', head: 'neck', headTip: 'head' };
-export const ROLE_AIM = { spine: 'chest', chest: 'upperChest', upperChest: 'neck', neck: 'head', head: 'headTip' };
-for (const s of SIDES) {
-  const n = sideName(s);
-  const chain = (list, top) => list.forEach((r, i) => {
-    ROLE_PARENT[n + r] = i ? n + list[i - 1] : top;
-    if (i + 1 < list.length) ROLE_AIM[n + r] = n + list[i + 1];
-  });
-  chain(['Shoulder', 'UpperArm', 'LowerArm', 'Hand'], 'upperChest');
-  chain(['UpperLeg', 'LowerLeg', 'Foot', 'Toes', 'ToeTip'], 'hips');
-  for (const [f, joints] of Object.entries(FINGER_JOINTS)) chain(joints.map((j) => f + j), `${n}Hand`);
-  ROLE_AIM[`${n}Hand`] = `${n}MiddleProximal`;
-}
-
-// Parents before children.
-export const ROLE_ORDER = (() => {
-  const out = ['root'];
-  const left = new Set(Object.keys(ROLE_PARENT));
-  while (left.size) for (const r of [...left]) if (out.includes(ROLE_PARENT[r])) { out.push(r); left.delete(r); }
-  return out;
-})();
-
-export const REQUIRED_ROLES = ['hips', 'spine', 'head', ...SIDES.flatMap((s) => ['UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot'].map((r) => sideName(s) + r))];
 export const TORSO_ROLES = ['hips', 'spine', 'chest', 'upperChest'];
 export const fingerRoles = (side) => Object.entries(FINGER_JOINTS).flatMap(([f, joints]) => joints.map((j) => `${sideName(side)}${f}${j}`));
 export const HAND_SET = (side) => [`${sideName(side)}Hand`, ...fingerRoles(side)];

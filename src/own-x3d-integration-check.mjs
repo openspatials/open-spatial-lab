@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import * as Engine from "three";
 import * as boundary from "../runtime/scene-core/public/render-adapter/render-adapter.mjs";
 import { chooseRenderAdapter } from "../runtime/scene-core/public/render-adapter/registry.mjs";
-import { OwnX3dRenderAdapter } from "../runtime/scene-core/public/x3d/own-x3d-render-adapter.mjs";
+import { OwnX3dRenderAdapter } from "../runtime/scene-core/public/render/three/own-x3d-render-adapter.mjs";
 import { createSoftBodyWorld } from "../runtime/scene-core/public/x3d/soft-body.mjs";
 import { prepareWorld } from "../web/soft-body-world.mjs";
 import { createApplicationState } from "../web/application-state.mjs";
@@ -17,7 +17,10 @@ const { check, finish } = nodeChecks("own-x3d-integration");
 const root = new URL("../", import.meta.url), read = path => readFileSync(new URL(path, root), "utf8");
 const deferred = () => { let resolve, reject; const promise = new Promise((a,b) => { resolve=a; reject=b; }); return {promise,resolve,reject}; };
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const until = async predicate => { for(let i=0;i<100&&!predicate();i++) await tick(); assert.ok(predicate(),"fixture phase reached"); };
+// A phase can wait on work off the main thread (the file digest), so the limit is time, not a number of turns: on a busy
+// machine a hundred turns pass before that work is done.
+const PHASE_LIMIT_MS = 30000;
+const until = async predicate => { const end=performance.now()+PHASE_LIMIT_MS; while(!predicate()&&performance.now()<end) await tick(); assert.ok(predicate(),"fixture phase reached"); };
 const createCanvas = () => ({ width:0,height:0,getContext:()=>({measureText:s=>({width:s.length*32}),clearRect(){},fillText(){}}) });
 const sourceURL = new URL("web/scene-runtime-controller.mjs", root);
 const source = read("web/scene-runtime-controller.mjs")

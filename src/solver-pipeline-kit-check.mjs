@@ -884,7 +884,6 @@ await check('renderer-neutrality', 'Every file under animation/solvers/ has zero
 
   const allowedTargets = new Set([
     'core/math.mjs',
-    'core/matrix.mjs',
     'process/rig/roles.mjs',
     'process/rig/rig.mjs',
     'process/items/holds.mjs',

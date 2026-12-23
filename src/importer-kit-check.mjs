@@ -40,6 +40,7 @@ const FIXTURE_LIST = [
     gltfText("reserved.gltf"),
     gltfText("linked.gltf", { linked: true }),
     gltfText("webp-texture.gltf"),
+    gltfText("external-parts.gltf"),
     wow("denver-skyport", "web/worlds/denver-skyport.json", "/worlds/denver-skyport.json"),
     wow("extension-world", "src/fixtures/importer-kit/extension-world.json", "extension-world.json"),
     wow("place-world", "src/fixtures/importer-kit/place-world.json", "place-world.json"),
@@ -52,6 +53,8 @@ const REJECTIONS = [
     { name: "gltf-draco-required", importer: gltfImporter, source: { text: readFileSync(join(FIXTURES, "draco-required.gltf"), "utf8") }, mode: "report", options: { decoders: false }, expect: /refused: .*compressed-mesh decoder/, refused: true },
     { name: "gltf-basisu-required", importer: gltfImporter, source: { text: readFileSync(join(FIXTURES, "basisu-required.gltf"), "utf8") }, mode: "report", options: { decoders: false }, expect: /refused: .*compressed-texture decoder/, refused: true },
     { name: "gltf-version-1", importer: gltfImporter, source: { text: readFileSync(join(FIXTURES, "version-1.gltf"), "utf8") }, mode: "report", expect: /not glTF 2/ },
+    { name: "gltf-external-asset-missing", importer: gltfImporter, source: { text: JSON.stringify({ asset: { version: "2.1" }, scenes: [{ nodes: [0] }], nodes: [{ externalAsset: 0 }] }) }, mode: "report", expect: /nodes\/0: missing external asset 0/ },
+    { name: "gltf-strict-stops-at-embedded-external-asset", importer: gltfImporter, source: { text: readFileSync(join(FIXTURES, "external-parts.gltf"), "utf8") }, mode: "strict", expect: /externalAssets\/1: embedded in this file.*mode "report" keeps it/ },
     { name: "gltf-not-json", importer: gltfImporter, source: { bytes: new Uint8Array([1, 2, 3]) }, mode: "report", expect: /does not parse/ },
     { name: "gltf-linked-without-resolve", importer: gltfImporter, source: { text: readFileSync(join(FIXTURES, "linked.gltf"), "utf8") }, mode: "report", expect: /needs the application's resolve; the importer never fetches/ },
     { name: "gltf-strict-stops-at-tangent", importer: gltfImporter, source: { bytes: new Uint8Array(read("web/assets/worlds/BoomBox.glb")) }, mode: "strict", expect: /attributes\/TANGENT: .*mode "report" keeps it/ },
@@ -100,7 +103,7 @@ async function sourcePaths(fixture) {
         return new TextDecoder().decode(bytes.subarray(20, 20 + view.getUint32(12, true)));
     })());
     const paths = [];
-    for (const kind of ["scenes", "nodes", "materials", "textures", "samplers", "images", "cameras", "skins", "animations", "accessors"]) (json[kind] ?? []).forEach((_, i) => paths.push({ path: `${kind}/${i}`, type: kind }));
+    for (const kind of ["scenes", "nodes", "materials", "textures", "samplers", "images", "cameras", "skins", "animations", "accessors", "files", "externalAssets"]) (json[kind] ?? []).forEach((_, i) => paths.push({ path: `${kind}/${i}`, type: kind }));
     (json.meshes ?? []).forEach((mesh, i) => mesh.primitives.forEach((_, j) => paths.push({ path: `meshes/${i}/primitives/${j}`, type: "primitive" })));
     (json.extensions?.KHR_lights_punctual?.lights ?? []).forEach((_, i) => paths.push({ path: `extensions/KHR_lights_punctual/lights/${i}`, type: "light" }));
     for (const extension of json.extensionsUsed ?? []) paths.push({ path: extension, type: "extension" });
@@ -254,6 +257,22 @@ const GLOBAL_CHECKS = {
         }
         if (report.kept.some((k) => k.path.includes("EXT_texture_webp"))) throw new Error("webp-texture: EXT_texture_webp is reported as not read");
     },
+    // glTF 2.1 external assets: the linked one is fetched once and placed under both of its nodes; every external asset
+    // that brings no content is named in the report, also when nothing resolves the includes.
+    "external-assets": async (mutate = (r) => r) => {
+        const { layer, report } = mutate(await runImport(FIXTURE_LIST.find((f) => f.name === "external-parts")));
+        const calls = [], glb = new Uint8Array(read("web/assets/worlds/Duck.glb"));
+        const resolve = async (uri) => { calls.push(uri); return { bytes: glb, mediaType: "model/gltf-binary" }; };
+        const { layer: made } = await resolveIncludes(layer, { resolve, importers: { "model/gltf-binary": gltfImporter }, mode: "report" });
+        for (const id of ["nodes/1", "nodes/2"]) {
+            const children = made.entities.filter((e) => e.parent === id);
+            if (!children.length) throw new Error(`external-parts: ${id} places an external asset and has no children`);
+            if (!report.diagnostics.some((d) => d.path === id && d.reason.includes("parts/chair.glb"))) throw new Error(`external-parts: the report does not name the file ${id} waits for`);
+        }
+        if (calls.join() !== "parts/chair.glb") throw new Error(`external-parts: fetched ${calls.join() || "nothing"}, expected parts/chair.glb once`);
+        if (!report.kept.some((k) => k.path === "externalAssets/1")) throw new Error("external-parts: the embedded external asset is not reported");
+        createScene().addLayer(made, { name: "world" });
+    },
     // A claimed include (the application fills it itself; Scene contract section 14, ruling of the airport crowd): the
     // admit rule answers { claimed: true }; nothing is read for it, its entities stay empty and the report lists them.
     "claimed-includes": async (step = resolveIncludes) => {
@@ -313,6 +332,8 @@ const FAULTS = [
     { check: "no-renderer-imports", name: "an importer file that imports three", run: () => GLOBAL_CHECKS["no-renderer-imports"]({ [join(IMPORT_DIR, "gltf", "planted.mjs")]: 'import * as THREE from "three";\n' }) },
     { check: "webp-textures", name: "an importer that takes a texture's PNG fallback over its WebP image", run: () => GLOBAL_CHECKS["webp-textures"]((r) => ({ ...r, layer: { ...r.layer, assets: { ...r.layer.assets,
         textures: Object.fromEntries(Object.entries(r.layer.assets.textures).map(([k, t]) => [k, t.extras.gltf?.fallbackImage ? { ...t, image: t.extras.gltf.fallbackImage } : t])) } } })) },
+    { check: "external-assets", name: "an importer that returns an external asset's node empty", run: () => GLOBAL_CHECKS["external-assets"]((r) => ({ ...r, layer: { ...r.layer,
+        entities: r.layer.entities.map((e) => { const { include, ...components } = e.components; return { ...e, components }; }) } })) },
     { check: "claimed-includes", name: "an included-source step that fetches a claimed include", run: () => GLOBAL_CHECKS["claimed-includes"]((layer, options) => resolveIncludes(layer, { ...options,
         resolve: async (uri, o) => { const answer = await options.resolve(uri, o); return answer?.claimed ? { bytes: new Uint8Array(read("web/assets/worlds/Duck.glb")), mediaType: "model/gltf-binary" } : answer; } })) },
     { check: "rejections", name: "an importer that swallows a refusal", run: () => GLOBAL_CHECKS.rejections([{ ...REJECTIONS[3], importer: { import: async (s, o) => gltfImporter.import(s, o).catch(() => ({ layer: null, report: null })) } }]) },

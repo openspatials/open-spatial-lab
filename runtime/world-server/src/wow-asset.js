@@ -41,6 +41,8 @@
  *   spec HEAD /  ->  HEAD /wow/asset/{assetId}/
  *   spec GET  /  ->  GET  /wow/asset/{assetId}/
  *   spec /wow/asset -> GET /wow/asset/{assetId}/wow/asset
+ *   spec /status    -> GET /wow/asset/{assetId}/status   (WoWAPI@0c88876, 2026-12-14, renamed /wow/asset to /status;
+ *                      both answer with the same descriptor)
  *
  * NO ENDPOINT IS INVENTED. Bare `GET /wow/asset` (an index/catalogue) is NOT in
  * the spec and is therefore NOT served — it 404s. Discovery is by URL, which is

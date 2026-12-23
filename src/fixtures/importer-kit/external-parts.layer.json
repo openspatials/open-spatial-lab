@@ -1,0 +1,297 @@
+{
+ "layer": {
+  "schema": "scene-layer/0",
+  "name": "world",
+  "kind": "content",
+  "visible": true,
+  "placement": {
+   "translation": [
+    0,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  "source": {
+   "uri": "external-parts.gltf",
+   "format": "gltf",
+   "scene": "scenes/0",
+   "header": {
+    "$sha256": "503966dbe8b661b6082b56e9b56402aae3358279ecb0410ccccef610d2566720"
+   }
+  },
+  "info": null,
+  "navigation": null,
+  "environment": {
+   "background": null,
+   "color": null,
+   "intensity": null,
+   "image": null
+  },
+  "entities": [
+   {
+    "id": "nodes/0",
+    "name": "room",
+    "parent": null,
+    "transform": {
+     "translation": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {},
+    "source": {
+     "path": "nodes/0",
+     "type": "node"
+    },
+    "extras": {}
+   },
+   {
+    "id": "nodes/1",
+    "name": "chair by the door",
+    "parent": "nodes/0",
+    "transform": {
+     "translation": [
+      2,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {
+     "include": {
+      "uri": "parts/chair.glb",
+      "mediaType": "model/gltf-binary"
+     }
+    },
+    "source": {
+     "path": "nodes/1",
+     "type": "node",
+     "externalAsset": "externalAssets/0"
+    },
+    "extras": {
+     "gltf": {
+      "externalAsset": {
+       "name": "chair",
+       "file": {
+        "path": "files/0"
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "nodes/2",
+    "name": "chair by the window",
+    "parent": "nodes/0",
+    "transform": {
+     "translation": [
+      -2,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {
+     "include": {
+      "uri": "parts/chair.glb",
+      "mediaType": "model/gltf-binary"
+     }
+    },
+    "source": {
+     "path": "nodes/2",
+     "type": "node",
+     "externalAsset": "externalAssets/0"
+    },
+    "extras": {
+     "gltf": {
+      "externalAsset": {
+       "name": "chair",
+       "file": {
+        "path": "files/0"
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "nodes/3",
+    "name": "embedded table",
+    "parent": "nodes/0",
+    "transform": {
+     "translation": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {},
+    "source": {
+     "path": "nodes/3",
+     "type": "node",
+     "externalAsset": "externalAssets/1"
+    },
+    "extras": {
+     "gltf": {
+      "externalAsset": {
+       "name": "table",
+       "file": {
+        "path": "files/1"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "assets": {
+   "geometries": {},
+   "materials": {},
+   "textures": {},
+   "images": {}
+  },
+  "report": {
+   "translated": {
+    "node": 4,
+    "scene": 1,
+    "externalAsset": 2
+   },
+   "kept": [
+    {
+     "path": "externalAssets/1",
+     "type": "external asset",
+     "reason": "embedded in this file; only linked external assets are loaded, so its nodes stay empty"
+    }
+   ],
+   "skipped": [
+    {
+     "path": "externalAssets/2",
+     "type": "external asset",
+     "reason": "no node of the shown scene places it"
+    },
+    {
+     "path": "files/2",
+     "type": "file",
+     "reason": "no placed external asset names it"
+    }
+   ],
+   "refused": [],
+   "diagnostics": [
+    {
+     "path": "nodes/1",
+     "type": "external asset",
+     "reason": "externalAssets/0: parts/chair.glb is loaded only when the Scene Manager resolves this node's include"
+    },
+    {
+     "path": "nodes/2",
+     "type": "external asset",
+     "reason": "externalAssets/0: parts/chair.glb is loaded only when the Scene Manager resolves this node's include"
+    }
+   ]
+  },
+  "extras": {
+   "gltf": {
+    "scenes": [
+     {
+      "name": null,
+      "nodes": [
+       "nodes/0"
+      ],
+      "extras": null
+     }
+    ]
+   }
+  }
+ },
+ "report": {
+  "translated": {
+   "node": 4,
+   "scene": 1,
+   "externalAsset": 2
+  },
+  "kept": [
+   {
+    "path": "externalAssets/1",
+    "type": "external asset",
+    "reason": "embedded in this file; only linked external assets are loaded, so its nodes stay empty"
+   }
+  ],
+  "skipped": [
+   {
+    "path": "externalAssets/2",
+    "type": "external asset",
+    "reason": "no node of the shown scene places it"
+   },
+   {
+    "path": "files/2",
+    "type": "file",
+    "reason": "no placed external asset names it"
+   }
+  ],
+  "refused": [],
+  "diagnostics": [
+   {
+    "path": "nodes/1",
+    "type": "external asset",
+    "reason": "externalAssets/0: parts/chair.glb is loaded only when the Scene Manager resolves this node's include"
+   },
+   {
+    "path": "nodes/2",
+    "type": "external asset",
+    "reason": "externalAssets/0: parts/chair.glb is loaded only when the Scene Manager resolves this node's include"
+   }
+  ]
+ }
+}

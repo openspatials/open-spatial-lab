@@ -38,6 +38,7 @@ const CLIENT = [
   "src/scene-lifecycle-check.mjs",
   "src/application-debug-check.mjs",
   "src/own-x3d-integration-check.mjs",
+  "src/neutral-portal-preview-check.mjs",
   "src/live-adapter-diagnostics-check.mjs",
   "src/application-status-check.mjs",
   "src/application-boot-check.mjs",

@@ -20,12 +20,14 @@ import {
     ecefToEus,
     ecefToGeodetic,
     enuToEusVec3,
+    eusToEnuVec3,
     eusToEcef,
     evaluateEarthCrsOrigin,
     frameFromGeoPose,
     geodeticToEcef,
     geodeticToEus,
     measureGpuFloat32ErrorM,
+    readGeoPose,
     ROTATION_CONVENTION,
     vec3Norm,
     vec3Sub,
@@ -36,6 +38,7 @@ import {
     evaluateWorldModelLayer,
     IDENTITY_PLACEMENT,
 } from "../runtime/scene-core/public/scene/world-model-layer.mjs";
+import * as wowGeoPose from "../web/wow-geopose.mjs";
 import { createRenderAdapterRegistry } from "../runtime/scene-core/public/render-adapter/registry.mjs";
 import { createSceneView } from "../runtime/scene-core/public/render/three/scene-view.mjs";
 
@@ -427,6 +430,56 @@ await check(
     },
 );
 
+const GEOPOSE_ANGLES = [
+    { yaw: 90, pitch: 0, roll: 0 },
+    { yaw: 0, pitch: 10, roll: 0 },
+    { yaw: 0, pitch: 0, roll: 10 },
+    { yaw: 30, pitch: 20, roll: 10 },
+    { yaw: -135, pitch: -40, roll: 170 },
+];
+
+function assertSameRotation(geoPose, angles, label) {
+    const frame = frameFromGeoPose(SEATTLE, geoPose);
+    const expected = wowGeoPose.rotationFromAngles(angles);
+    for (const axis of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) {
+        const enu = eusToEnuVec3(axis);
+        const want = enuToEusVec3(expected.map((row) => row[0] * enu[0] + row[1] * enu[1] + row[2] * enu[2]));
+        const got = [0, 1, 2].map((r) => frame.matrix[r] * axis[0] + frame.matrix[4 + r] * axis[1] + frame.matrix[8 + r] * axis[2]);
+        assert.ok(vec3Norm(vec3Sub(got, want)) < 1e-12, `${label} ${JSON.stringify(angles)}: local axis [${axis}] points to [${got}], web/wow-geopose.js says [${want}]`);
+    }
+}
+
+await check(
+    "geopose-readers-agree-on-angles",
+    "earth-crs.mjs and web/wow-geopose.js turn a frame the same way for the same GeoPose yaw, pitch and roll",
+    () => {
+        for (const angles of GEOPOSE_ANGLES) assertSameRotation({ position: SEATTLE, angles }, angles, "GeoPose angles");
+    },
+);
+
+/** The GeoPose Basic-Quaternion form of yaw about z, then pitch about y, then roll about x (Requirements 13 and 15). */
+function geoPoseQuaternion({ yaw, pitch, roll }) {
+    const [cy, cp, cr] = [yaw, pitch, roll].map((deg) => Math.cos((deg * Math.PI) / 360));
+    const [sy, sp, sr] = [yaw, pitch, roll].map((deg) => Math.sin((deg * Math.PI) / 360));
+    return {
+        x: cy * cp * sr - sy * sp * cr,
+        y: cy * sp * cr + sy * cp * sr,
+        z: sy * cp * cr - cy * sp * sr,
+        w: cy * cp * cr + sy * sp * sr,
+    };
+}
+
+await check(
+    "geopose-quaternion-turns-east-north-up",
+    "A GeoPose Basic-Quaternion turns the east-north-up frame, so it gives the same rotation as the same turn in angles",
+    () => {
+        for (const angles of GEOPOSE_ANGLES) {
+            assertSameRotation({ position: SEATTLE, quaternion: geoPoseQuaternion(angles) }, angles, "GeoPose quaternion for");
+        }
+        assert.throws(() => readGeoPose({ position: SEATTLE, quaternion: [0, 0, 0, 1] }), /must be an object \{ x, y, z, w \}/);
+    },
+);
+
 await check(
     "earth-crs-atomic-rtc-three-and-filament-3813km",
     "Camera move from Seattle to NYC (>3,813 km) atomically re-roots Three.js and Filament RTC layer uniforms with 0 buffer rebuilds and <1mm GPU jitter",
@@ -634,6 +687,26 @@ await finish({
                 file: "runtime/scene-core/public/scene/earth-crs.mjs",
                 find: "const WGS84_INV_F = 298.257223563;",
                 replace: "const WGS84_INV_F = 300.0;",
+            }],
+        },
+        {
+            statement: "geopose-readers-agree-on-angles",
+            name: "earth-crs-pitch-about-east",
+            expect: /GeoPose angles .*local axis/,
+            edits: [{
+                file: "runtime/scene-core/public/scene/earth-crs.mjs",
+                find: "const qPitch = axisAngleQuat([0, 0, -1], pitch);",
+                replace: "const qPitch = axisAngleQuat([1, 0, 0], pitch);",
+            }],
+        },
+        {
+            statement: "geopose-quaternion-turns-east-north-up",
+            name: "earth-crs-quaternion-read-as-eus",
+            expect: /GeoPose quaternion for .*local axis/,
+            edits: [{
+                file: "runtime/scene-core/public/scene/earth-crs.mjs",
+                find: "rotationQuaternion = enuQuaternionToEus(vals.map((v) => v / norm));",
+                replace: "rotationQuaternion = vals.map((v) => v / norm);",
             }],
         },
         {

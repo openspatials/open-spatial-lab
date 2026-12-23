@@ -38,12 +38,12 @@ function embeddedNodes(root) {
 
 /**
  * The client's reader (web/wow-scene.mjs normalizeGraph), real or mutated. wow-scene.mjs now imports
- * normalizeGraph from the shared scene description (#scene-description), so a mutant edits that module.
+ * normalizeGraph from the Web of Worlds importer's graph reading (through #scene-description), so a mutant edits that module.
  */
-const SCENE_DESCRIPTION = 'runtime/scene-core/public/scene-description.mjs';
+const GRAPH_READING = 'runtime/scene-core/public/import/wow/graph.mjs';
 async function clientReader(impl) {
   if (impl && impl.clientEdits) {
-    return (await loadEsmMutant(SCENE_DESCRIPTION, impl.clientEdits, [])).normalizeGraph;
+    return (await loadEsmMutant(GRAPH_READING, impl.clientEdits, [])).normalizeGraph;
   }
   return (await import(require('url').pathToFileURL(path.join(ROOT, 'web', 'wow-scene.mjs')).href)).default.normalizeGraph;
 }
