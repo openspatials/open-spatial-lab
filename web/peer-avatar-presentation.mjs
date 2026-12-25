@@ -124,6 +124,7 @@ function withFit(layer, pose) {
  * Each peer is a present user of the world: its avatar carries the shared user label (web/wow-handshake.mjs,
  * userLabel), with the name and pilot the world reads for that user (`readUser(playerId)`, GET /wow/user/{id}).
  * A present user who made no handshake reads pilot "unstated", so its label says "pilot not stated".
+ * A visitor for whom the world has no User (one met on the live line only) has no pilot to show: the label is the name.
  * `makeLabel(text)` draws the label (a three.js object placed above the avatar), or returns null.
  */
 export function createPeerAvatarPresentation({
@@ -221,7 +222,7 @@ export function createPeerAvatarPresentation({
       user = null;
     }
     if (disposed || layers.get(clientId) !== layer) return;
-    const text = userLabel({ ...(user || {}), name: (user && user.name) || peer.display_name, pilot: user && user.pilot });
+    const text = user ? userLabel({ ...user, name: user.name || peer.display_name }) : peer.display_name || "Visitor";
     layer.__peerLabel = text;
     const sprite = typeof makeLabel === "function" ? makeLabel(text) : null;
     if (sprite && layer.avatarRig) {

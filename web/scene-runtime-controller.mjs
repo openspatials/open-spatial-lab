@@ -106,7 +106,7 @@ export function createSceneRuntimeController({
       if(!canvas)return null;
       const texture=new THREE.CanvasTexture(canvas);
       const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false}));
-      sprite.scale.set(1.5,1.5*canvas.height/canvas.width,1);
+      sprite.scale.set(0.9,0.9*canvas.height/canvas.width,1);
       sprite.position.y=2.25;
       return sprite;
     },

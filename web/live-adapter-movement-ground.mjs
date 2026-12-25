@@ -64,7 +64,7 @@ function localWalkWorld(opts, resolved, identity, spawn) {
       _provenance: identity.provenance,
       avatar_id: "avatar-local-001",
       continuity_id: "avatar-local-001",
-      display_name: "poc-user",
+      display_name: "Visitor",
       spawn_position: spawn.position.slice(),
       rotation_y: spawn.yaw,
     },

@@ -297,7 +297,7 @@ export function worldFromLive(role, wowWorld, wowPortal, wowUser) {
     _provenance: LIVE_PROVENANCE,
     avatar_id: avatar.avatar_id || "avatar-local-001",
     continuity_id: avatar.continuity_id || "avatar-local-001",
-    display_name: avatar.display_name || "poc-user",
+    display_name: avatar.display_name || "Visitor",
     spawn_position: isSource ? sourceSpawn : [0, 0, 3.2],
     rotation_y: 0,
   };

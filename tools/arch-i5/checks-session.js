@@ -611,7 +611,7 @@ async function playerArrivalCheck(ports, arrivalAt) {
 async function presentPilotCheck(ports) {
   // ---- ID11 -------------------------------------------------------------------------------------------
   const presenceReadAsHuman = { server: { users: [["            pilot : 'unstated', // a present user made no handshake, so it stated no pilot: never human\n", "            pilot : 'human',\n"]] } };
-  const labelWithoutPilot = { web: { 'peer-avatar-presentation.mjs': [['    const text = userLabel({ ...(user || {}), name: (user && user.name) || peer.display_name, pilot: user && user.pilot });\n', '    const text = (user && user.name) || peer.display_name;\n']] } };
+  const labelWithoutPilot = { web: { 'peer-avatar-presentation.mjs': [['    const text = user ? userLabel({ ...user, name: user.name || peer.display_name }) : peer.display_name || "Visitor";\n', '    const text = (user && user.name) || peer.display_name;\n']] } };
   const userReadFails = { web: { 'scene-runtime-controller.mjs': [['      const base=lastPeerDebug?.active?.backend_base_url;\n', '      return null;\n']] } };
   let browser = null;
   try {

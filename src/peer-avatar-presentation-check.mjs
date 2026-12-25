@@ -6,14 +6,14 @@ const {check,finish}=nodeChecks("peer-avatar-presentation");
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const peer=(changes={})=>({client_id:"peer",player_id:"person",co_present:true,location_id:"a",position:[0,0,0],rotation_y:0,avatar_variant:"chosen",...changes});
-function fixture() {
+function fixture(more={}) {
   const layers=[],logs=[];
   const owner=createPeerAvatarPresentation({isPlayer:true,getLocalAvatar:()=>({position:[0,0,0],rotation_y:0}),variants:{chosen:{},other:{}},logLine:value=>logs.push(value),createLayer:()=>{
     const load=deferred(),variant=deferred();
     const layer={load,variant,ready:load.promise,status:{avatar_variant:"default"},shown:[],switches:[],disposed:0,isSettled:()=>true,
       setAvatar(pose){this.shown.push(pose);},async switchAvatarVariant(value){this.switches.push(value);await variant.promise;this.status.avatar_variant=value;},dispose(){this.disposed++;}};
     layers.push(layer);return layer;
-  }});
+  },...more});
   return {owner,layers,logs};
 }
 await check("prime-before-reveal","Latest keyed pose appears only after its own model is active",async()=>{
@@ -66,7 +66,16 @@ await check("overlap","Visual overlap correction preserves source pose and obser
   assert.deepEqual(pose.position,[0,0,0]);assert.deepEqual(separated.position,[0.72,0,0]);assert.equal(separated.visual_separation.reason,"same_spawn_player_view_overlap");
   assert.equal(playerViewSeparatedPeerAvatar(pose,0,false,local),pose);assert.equal(playerViewSeparatedPeerAvatar({...pose,position:[2,0,0]},1,true,local).visual_separation,undefined);
 });
+await check("sign","The sign over another visitor: only the name where the world has no User; else the name and the pilot, as the contract says",async()=>{
+  const signOf=async(user,changes={})=>{const drawn=[],{owner,layers}=fixture({readUser:async()=>user,makeLabel:text=>{drawn.push(text);return null;}});owner.sync({peer_players:[peer(changes)]});await tick();await tick();assert.equal(layers[0].__peerLabel,drawn[0]);owner.dispose();return drawn[0];};
+  assert.equal(await signOf(null),"Visitor","no User and no name");
+  assert.equal(await signOf(null,{display_name:"Ada"}),"Ada","no User, a name");
+  assert.equal(await signOf({id:1,name:"Ada",pilot:"agent"}),"Ada (agent)");assert.equal(await signOf({id:1,name:"Ada",pilot:"hybrid"}),"Ada (agent)");
+  assert.equal(await signOf({id:1,name:"Ada",pilot:"human"}),"Ada (human)");assert.equal(await signOf({id:1,name:"Ada",pilot:"unstated"}),"Ada (pilot not stated)","a User whose pilot is unstated");
+});
 await finish({checkFile:"src/peer-avatar-presentation-check.mjs",faults:[
+  {statement:"sign",name:"brackets for a visitor without a User",expect:/no User/,edits:[{file:"web/peer-avatar-presentation.mjs",find:"const text = user ? userLabel({ ...user, name: user.name || peer.display_name })",replace:"const text = true ? userLabel({ ...(user || {}), name: user?.name || peer.display_name })"}]},
+  {statement:"sign",name:"an unstated pilot is left out",expect:/pilot is unstated/,edits:[{file:"web/peer-avatar-presentation.mjs",find:"const text = user ? userLabel(",replace:"const text = user && user.pilot !== \"unstated\" ? userLabel("}]},
   {statement:"prime-before-reveal",name:"reveal before variant",expect:/default model never revealed/,edits:[{file:"web/peer-avatar-presentation.mjs",find:"await layer.ready;",replace:"await layer.ready; layer.setAvatar(pose);"}]},
   {statement:"retired-loads",name:"retired peer revives",expect:/retired peer never reveals/,edits:[{file:"web/peer-avatar-presentation.mjs",find:"if (disposed || layers.get(clientId) !== layer) return;",replace:"/* stale generation guard removed */"},{file:"web/peer-avatar-presentation.mjs",find:"if (disposed || layers.get(clientId) !== layer) return;",replace:"/* stale generation guard removed */"}]},
   {statement:"identity-reducer",name:"removed peer not disposed",expect:/Expected values/,edits:[{file:"web/peer-avatar-presentation.mjs",find:"layer.dispose();",replace:"/* disposal omitted */"}]},

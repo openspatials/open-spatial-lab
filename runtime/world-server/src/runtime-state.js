@@ -104,7 +104,7 @@ function createRuntime(opts)
         state.session.connected_clients = [];
         state.avatar.avatar_id = 'avatar-local-001';
         state.avatar.continuity_id = 'avatar-local-001';
-        state.avatar.display_name = 'poc-user';
+        state.avatar.display_name = 'Visitor';
         state.avatar.transform.position = [ 0, 0, 0 ];
         state.avatar.transform.rotation_y = 0;
         state.avatar.transform.orientation = [ 0, 0, 0, 1 ];

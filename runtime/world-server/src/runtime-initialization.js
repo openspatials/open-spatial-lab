@@ -55,7 +55,7 @@ function initialAvatar()
     return {
         avatar_id : 'avatar-local-001',
         continuity_id : 'avatar-local-001',
-        display_name : 'poc-user',
+        display_name : 'Visitor',
         transform : {
             position : [ 0, 0, 0 ],
             rotation_y : 0,
