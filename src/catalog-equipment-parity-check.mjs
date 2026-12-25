@@ -13,6 +13,7 @@
 //   6. Selector multi-slot isolation (head/face/chest/back/twoHands sharing head/upperChest bones) and X3D upperChest
 //      anchor + 1:1 metre scaling vs 5x legacy equip-*.glb scaling.
 //   node src/catalog-equipment-parity-check.mjs
+import { missingPillow, runWith } from "../tools/check-needs.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -67,6 +68,7 @@ function faultConfig() {
 const FAULTS = faultConfig();
 
 // Node image decoder for embedded WebP/PNG textures in real avatar and item GLBs.
+runWith(missingPillow());
 const decoderCheck = spawnSync(
   process.env.PYTHON || "python3",
   ["-c", "from PIL import features; assert features.check('webp'), 'Pillow has no WebP support'"],

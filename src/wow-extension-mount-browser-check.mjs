@@ -29,6 +29,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { nodeChecks } from "../tools/behavior/node-checks.mjs";
+import { missingSandbox, runWith } from "../tools/check-needs.mjs";
 import { findBrowser } from "../tools/find-browser.mjs";
 import { startNetServer } from "./fixtures/extension-host/net-server.mjs";
 import { sleep, startServers, stopBrowser, stopServer } from "./fixtures/extension-host/check-server.mjs";
@@ -37,6 +38,7 @@ import { UE_TEST_MODULES } from "./fixtures/extension-host/test-modules.mjs";
 import { integrityOf } from "../runtime/extension-host/extension-host.mjs";
 
 const { check, finish } = nodeChecks("wow-extension-mount-browser");
+runWith(await missingSandbox());
 const PORT = Number(process.env.OSL_UE_MOUNT_BROWSER_PORT) || 18351;
 const PAGE = "/__ue-mount-check.html";
 const RESULT_MARK = "ue-mount-case ";

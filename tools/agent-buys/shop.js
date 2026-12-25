@@ -116,7 +116,7 @@ async function openShop({ config, auth, barred, gate, depart, resource }) {
     const agent = await agentOf(req);
     const { note, proof } = await readJson(req);
     const claims = await lib.opened(KINDS.note, note);
-    if (!claims || !claims.cnf || !claims.errand || claims.sub !== claims.iss) throw failure(400, 'errand_unreadable', 'The note is not signed by the key it names.');
+    if (!claims || !claims.cnf || !claims.errand || !Number.isFinite(claims.exp) || claims.sub !== claims.iss) throw failure(400, 'errand_unreadable', 'The note is not signed by the key it names.');
     if (claims.aud !== resource) throw failure(403, 'errand_elsewhere');
     if (!(claims.exp * 1000 > Date.now())) throw failure(403, 'errand_ended');
     if (claims.exp > Date.now() / 1000 + limits.pass_s + CLOCKS_APART_S) throw failure(403, 'errand_too_long');
@@ -203,7 +203,9 @@ async function openShop({ config, auth, barred, gate, depart, resource }) {
     if (req.method === 'POST' && route.startsWith('buy/')) return buy(req, res, items.get(route.slice('buy/'.length)));
     if (req.method === 'GET' && route.startsWith('errand/')) {
       const agent = await agentOf(req);
-      const errand = errands.get(decodeURIComponent(route.slice('errand/'.length)));
+      let name = null;
+      try { name = decodeURIComponent(route.slice('errand/'.length)); } catch (e) { /* a broken escape names no errand */ }
+      const errand = errands.get(name);
       if (!errand || errand.agent !== agent) throw failure(404, 'errand_unknown', 'This shop has no such errand from you.');
       return send(res, 200, { lines: errand.lines });
     }

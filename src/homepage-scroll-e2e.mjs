@@ -6,6 +6,8 @@ import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isGraphicsNotice } from "../tools/graphics-notices.mjs";
+import { plantIn, planted, plantedRuns } from "../tools/planted-page.mjs";
 
 import {
   createDemoLauncherCatalog,
@@ -115,7 +117,8 @@ function bindHealth(page, label, health) {
   page.on("console", (message) => {
     const fact = { label, type: message.type(), text: message.text() };
     health.console.push(fact);
-    if (active && ["warn", "warning", "error"].includes(message.type())) health.consoleProblems.push(fact);
+    if (isGraphicsNotice(fact)) health.graphicsNotices.push(fact);
+    else if (active && ["warn", "warning", "error"].includes(message.type())) health.consoleProblems.push(fact);
   });
   page.on("pageerror", (error) => {
     if (active) health.pageErrors.push({ label, message: error.message, stack: error.stack });
@@ -657,6 +660,7 @@ async function runProfile(browser, profile, health) {
   const integrated = await browser.newPage();
   const stopIntegratedHealth = bindHealth(integrated, `${profile.name}:integrated`, health);
   try {
+    await plantIn(integrated);
     record.world = await openIntegrated(integrated, profile, profile.name === "desktop-1440x1000");
     record.integrated = await runSurface(integrated, "integrated", profile);
     if (profile.name === "desktop-1440x1000") record.lifecycle = await lifecycleProof(integrated, profile);
@@ -699,7 +703,7 @@ async function main() {
     ports,
     profilePath,
     profiles: [],
-    health: { console: [], consoleProblems: [], pageErrors: [], requestFailures: [], teardownAborts: [], httpErrors: [], avatarAssetRequests: [] },
+    health: { console: [], graphicsNotices: [], consoleProblems: [], pageErrors: [], requestFailures: [], teardownAborts: [], httpErrors: [], avatarAssetRequests: [] },
     cleanup: { browser: false, frontend: false, backends: false, portsReleased: false, profileRemoved: false },
   };
   let backends = null;
@@ -750,7 +754,7 @@ async function main() {
     assert.match(identity.userAgent, new RegExp(`Chrome/${browserMajor}\\.`));
     await identityPage.close();
 
-    for (const profile of profiles) diagnostics.profiles.push(await runProfile(browser, profile, diagnostics.health));
+    for (const profile of planted ? profiles.slice(-1) : profiles) diagnostics.profiles.push(await runProfile(browser, profile, diagnostics.health));
     diagnostics.health.unrelatedWorldAssetAborts = diagnostics.health.requestFailures.filter((failure) => (
       failure.error === "net::ERR_ABORTED" && /\/assets\/(avatars|mocap)\//.test(failure.url)
     ));
@@ -800,8 +804,9 @@ async function main() {
     await writeFile(chromeLogPath, `${JSON.stringify(chromeOutput, null, 2)}\n`, "utf8");
     await writeFile(evidencePath, `${JSON.stringify(diagnostics, null, 2)}\n`, "utf8");
   }
-  process.stdout.write(`runtime headed homepage scroll: ${diagnostics.outcome} profiles=${diagnostics.profiles.length}/${profiles.length} diagnostics=${evidencePath}\n`);
+  process.stdout.write(`runtime headed homepage scroll: ${diagnostics.outcome} profiles=${diagnostics.profiles.length}/${profiles.length} graphics notices of the browser=${diagnostics.health.graphicsNotices.length} diagnostics=${evidencePath}\n`);
   if (failure) throw failure;
+  if (process.argv.includes("--faults") && !plantedRuns(fileURLToPath(import.meta.url))) throw new Error("a planted fault was not caught for its own reason");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

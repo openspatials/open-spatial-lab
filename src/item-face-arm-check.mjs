@@ -13,12 +13,16 @@
 //                             of the two lenses (the model's two thin forward-facing panes, as tools/items/glasses-lenses.mjs
 //                             finds them)
 //   attach_point (head item)  the model's bottom centre (holds.mjs fitWorn: "the item's attach point (its bottom centre)")
+// Besides the measures, no triangle of an item file may run against its own surface direction (its corners' normals): glTF
+// says that the front of a triangle is the side on which its corners run counter-clockwise, and a reader that goes by it
+// lights a wrong-way item from inside, so it looks black. Every item file under web/assets is looked at, also one that no
+// catalog names. Not looked at: web/vendor/avatar-evaluator-v1, a copy of the Avatars release that no Lab page loads.
 // Not taken from a model, and said so in the output: a face item's arm.z[0] (where the tested length starts is a choice),
 // held items' grip and contact points (chosen on the model, not marked in it), and a back item's attach_point.
 // Standalone hand-maintained web/assets/equip-catalog.json is retired (replaced by SHARED_CATALOG_ITEMS from assets.json).
 // Each measure kind has one planted fault.
 //   node src/item-face-arm-check.mjs [--list]      --list: print every measure, stated and taken from the model
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { nodeChecks } from "../tools/behavior/node-checks.mjs";
 import { readGlb, readAccessor, pieces, isLens } from "../tools/items/glasses-lenses.mjs";
 import { SHARED_CATALOG_ITEMS } from "../web/shared-catalog-items.mjs";
@@ -120,7 +124,34 @@ const retiredMenuExists = existsSync(new URL(RETIRED_MENU, WEB));
 const off = (m) => Math.abs(m.stated - m.model);
 if (LIST) for (const m of measures) console.log(m.why ? `  ${m.item}  ${m.name}: not from the model: ${m.why}` : `  ${m.item}  ${m.name}: stated ${m.stated} m, model ${m.model} m, ${(off(m) * 1000).toFixed(1)} mm${off(m) > TOLERANCE_M ? "  OVER" : ""}`);
 
+// Every item file: those of the catalogs, and every other model beside them.
+const itemFiles = new Map(items.map((item) => [new URL(item.file, new URL(item.catalog, WEB)).pathname, item]));
+for (const [folder, isItem] of [["assets/", /^equip-.*\.glb$/], ["assets/actionforge/items/", /\.glb$/]]) {
+  for (const name of readdirSync(new URL(folder, WEB), { recursive: folder.endsWith("items/") }).map(String)) {
+    const url = new URL(folder + name, WEB);
+    if (isItem.test(name) && !itemFiles.has(url.pathname)) itemFiles.set(url.pathname, { id: name, file: name, catalog: folder });
+  }
+}
+/** How many of a model's triangles run against their corners' normals, of those that have an area. */
+function wrongWay({ P, N, tris }) {
+  const at = (A, i) => [A[i * 3], A[i * 3 + 1], A[i * 3 + 2]];
+  return tris.filter(([a, b, c]) => {
+    const [p, q, r] = [at(P, a), at(P, b), at(P, c)], u = q.map((v, d) => v - p[d]), v = r.map((w, d) => w - p[d]);
+    const front = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    return Math.hypot(...front) > 1e-14 && front.reduce((sum, w, d) => sum + w * (N[a * 3 + d] + N[b * 3 + d] + N[c * 3 + d]), 0) < 0;
+  }).length;
+}
+
 const { check, finish } = nodeChecks("item-measures");
+await check("front-side", "No triangle of any item file runs against its own surface direction", () => {
+  const wrong = [];
+  for (const [path, item] of itemFiles) {
+    const m = model(item), name = path.split("/").at(-1);
+    if (m.N.length !== m.P.length || !m.tris.length) wrong.push(`${name}: has corners without a surface direction`);
+    else if (wrongWay(m)) wrong.push(`${name}: ${wrongWay(m)} of ${m.tris.length} triangles run the wrong way`);
+  }
+  if (itemFiles.size < items.length || wrong.length) throw new Error(wrong.join("; ") || "an item file was not found");
+});
 const KINDS = {
   size: "Every item's size_m is its model's box size within 2 mm",
   "arm-spread": "A face item's arm spread (face.arm.inner_half_m) is its arms' inner half-width behind the hinge within 2 mm",
@@ -160,6 +191,7 @@ await finish({
     plant("lens-centre", "the glasses' eye point 4 mm above the lenses", { code: `${glasses}.placement.attach_point = [0, 0.004, 0];`, expect: "glasses attach_point y" }),
     plant("attach-point", "the crown's attach point 0.1 units off its bottom centre", { code: "items.find((i) => i.id === \"crown\").placement.attach_point = [0.1, 0.6, 0];", expect: "crown attach_point x" }),
     plant("chest-rear", "the name badge's rear_z_m 4 mm too far forward", { code: "items.find((i) => i.id === \"name_badge\").placement.chest.rear_z_m += 0.004;", expect: "name_badge placement.chest.rear_z_m" }),
+    { statement: "front-side", name: "one triangle of the crown turned round", expect: /equip-crown\.glb: 1 of 176 triangles run the wrong way/, edits: [{ file: "src/item-face-arm-check.mjs", find: "  return { P: Float32Array.from(P), N: Float32Array.from(N), tris };", replace: "  if (item.id === \"crown\") tris[7].reverse();\n  return { P: Float32Array.from(P), N: Float32Array.from(N), tris };" }] },
     { statement: "retired-menu", name: "retired equip-catalog.json treated as still present", expect: /retired file still exists/, edits: [{ file: "src/item-face-arm-check.mjs", find: "const retiredMenuExists = existsSync(new URL(RETIRED_MENU, WEB));", replace: "const retiredMenuExists = true;" }] },
   ],
 });

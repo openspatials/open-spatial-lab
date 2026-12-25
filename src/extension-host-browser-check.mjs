@@ -9,10 +9,12 @@
 // headers for the page's origin; its address reaches the page as ?net=. The browser and both ports are always closed,
 // including on failure.
 import { nodeChecks } from "../tools/behavior/node-checks.mjs";
+import { missingSandbox, runWith } from "../tools/check-needs.mjs";
 import { CASES, isPanelCase } from "./fixtures/extension-host/cases.mjs";
 import { runHostPage } from "./fixtures/extension-host/host-page-run.mjs";
 
 const { check, finish } = nodeChecks("extension-host-browser");
+runWith(await missingSandbox());
 const PORT = Number(process.env.OSL_EXTENSION_HOST_BROWSER_PORT) || 18341;
 
 const { results, problem } = await runHostPage({ port: PORT, part: "host" });

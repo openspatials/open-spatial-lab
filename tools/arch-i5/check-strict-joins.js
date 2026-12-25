@@ -11,6 +11,8 @@
  *   J4  the same three faults in the Lab's own form of join, as an agent sends it
  *   J5  a value nobody expects, a second spelling of an ID and a changed statement get a plain reason
  *   J6  a world with terms and no passes lets go of the agreements of those who left, and of nobody else's
+ *   J7  a visit that has ended makes room in a full world, and cannot agree again with the same pass
+ *   J8  nobody joins with the end of an agreement
  *
  * Each part takes ports of its own, so the parts can run side by side. Each planted fault must fail its part, for the
  * reason named with it. No page and no browser.
@@ -293,6 +295,50 @@ async function j6({ edits = {} }) {
   } finally { await world.close(); }
 }
 
+/** A join is made under an agreement, not under the end of one. */
+async function j8({ edits = [] }) {
+  const n = notes();
+  const hs = await client();
+  const lib = await webModule('wow-terms.mjs');
+  const world = await open(PORT + 60, { edits, handshake: { terms: require('../crossing-demo/terms/world-b.json') } });
+  try {
+    const terms = await world.agreements.served();
+    const key = await hs.visitKey();
+    const joinUnder = async (record) => world.join({ ...await ownJoin(world.base, { key }), agreement: { record, visitor_signature: await lib.signRecord(record, key) } });
+    const first = await joinUnder(await lib.draft(terms, { refuses: ['adverts'], agreements: ['https://customercommons.org/myterm/SD-BY/0.9/'] }, { visitor: key.did }));
+    n.enters('a visitor who agrees', first);
+    n.denied('a second join with the end of that agreement', await joinUnder(await lib.ending(first.answer.agreement.record)), /a join needs an agreement, not the end of one/);
+    n.equal('the agreement is still in force', Boolean(world.agreements.current(key.did)), true);
+    n.equal('users', await world.present(), 1);
+    return n.verdict('the first agreement stays in force');
+  } finally { await world.close(); }
+}
+
+/** An ended visit makes room in a full list, but it stays ended while its pass lives. */
+async function j7({ edits = [] }) {
+  const n = notes();
+  const hs = await client();
+  const lib = await webModule('wow-terms.mjs');
+  const world = await open(PORT + 70, { edits: { agreements: [['HOLDERS_KEPT = 2000', 'HOLDERS_KEPT = 1'], ...edits] }, handshake: { terms: require('../crossing-demo/terms/world-b.json') } });
+  try {
+    const terms = await world.agreements.served();
+    const wishes = { refuses: ['adverts'], agreements: ['https://customercommons.org/myterm/SD-BY/0.9/'] };
+    const settler = async (holder) => { const key = await hs.visitKey(); return {
+      agree: async () => settle(await lib.draft(terms, wishes, { visitor: key.did })),
+      end: async ({ agreement }) => settle(await lib.ending(agreement.record), true),
+    }; async function settle(record, last) { return world.agreements.settle({ record, visitor_signature: await lib.signRecord(record, key) }, { holder, visitor: key.did, last }); } };
+    const [guest, next] = [await settler('guest-1'), await settler('guest-2')];
+    const first = await guest.agree();
+    n.equal('a visit that agrees and ends', [first.ok, (await guest.end(first)).ok], [true, true]);
+    n.equal('the ended visit asks again', (await guest.agree()).reason, 'this visit has ended');
+    n.equal('the next visitor, who takes its place', (await next.agree()).ok, true);
+    n.equal('the ended visit asks again in the full world', (await guest.agree()).reason, 'this visit has ended');
+    world.agreements.forget('guest-1');
+    n.equal('after its pass is over, the full world', (await guest.agree()).reason, 'this world holds as many agreements as it can; try again later');
+    return n.verdict('an ended visit makes room and stays ended until its pass is over');
+  } finally { await world.close(); }
+}
+
 const RESTART = ["        if (made + 1000 <= startedAt) return what + ' was made before this world started; please try again';\n", ''];
 const PARTS = [
   ['J1', 'a Universal Manifest join counts once, also when two arrive together and after a restart', j1, [
@@ -327,6 +373,13 @@ const PARTS = [
   ['J6', 'a world with terms and no passes keeps agreements only for those who are there, and a full list pushes nobody out', j6, [
     { name: 'agreements stay when their visitors leave, as before', impl: { edits: { handshake: [['        if (holder && ![ ...holders.values() ].includes(holder)) agreements.forget(holder);\n', '']] } }, because: /after both left/ },
     { name: 'the list has no end', impl: { edits: { agreements: [['            if (held.size >= HOLDERS_KEPT) return no(', '            if (false) return no(']] } }, because: /one more when the list is full: 201/ },
+  ]],
+  ['J8', 'nobody joins with the end of an agreement', j8, [
+    { name: 'the world settles whatever record a join carries, as before', impl: { edits: [["        if (signed && signed.record && signed.record.state === 'ended') return { ok : false, reason : 'a join needs an agreement, not the end of one' };\n", '']] }, because: /a second join with the end of that agreement: 201/ },
+  ]],
+  ['J7', 'a visit that has ended makes room in a full world, and cannot agree again with the same pass', j7, [
+    { name: 'the clean-up of a full list forgets that a visit has ended, as before', impl: { edits: [['> OLD_MS) held.delete(one);', '> OLD_MS) forget(one);']] }, because: /the ended visit asks again in the full world/ },
+    { name: 'a visit can agree again after its end', impl: { edits: [["        if (over.has(holder)) return no('this visit has ended');\n", '']] }, because: /the ended visit asks again:/ },
   ]],
 ];
 

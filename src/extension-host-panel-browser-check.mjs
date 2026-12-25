@@ -10,10 +10,12 @@
 // the Scene from runtime/scene-core/; the server serves the whole code folder. The browser and both ports are always
 // closed, including on failure.
 import { nodeChecks } from "../tools/behavior/node-checks.mjs";
+import { missingSandbox, runWith } from "../tools/check-needs.mjs";
 import { CASES, isPanelCase } from "./fixtures/extension-host/cases.mjs";
 import { runHostPage } from "./fixtures/extension-host/host-page-run.mjs";
 
 const { check, finish } = nodeChecks("extension-host-panel-browser");
+runWith(await missingSandbox());
 const PORT = Number(process.env.OSL_EXTENSION_HOST_PANEL_BROWSER_PORT) || 18342;
 
 const { results, problem } = await runHostPage({ port: PORT, part: "panel" });

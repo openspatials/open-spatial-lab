@@ -712,7 +712,9 @@ function createHandshake(cfg, deps)
     {
         const holder = subject || visitor;
         const mine = agreements.current(holder);
-        return !signed && mine ? { ok : true, reason : null, agreement : mine } : agreements.settle(signed, { holder, visitor });
+        if (!signed && mine) return { ok : true, reason : null, agreement : mine };
+        if (signed && signed.record && signed.record.state === 'ended') return { ok : false, reason : 'a join needs an agreement, not the end of one' };
+        return agreements.settle(signed, { holder, visitor });
     }
 
     /** Handle one join by the bearer `by` (WHO MAY JOIN above). Returns { status, answer }. */

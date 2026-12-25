@@ -1,5 +1,6 @@
 // Named checks that run in Node, and the planted faults that prove each one can fail. A check file lists its checks with
-// check(id, says, fn), then ends with finish({ checkFile, faults }). A failed check prints "FAIL id: message".
+// check(id, says, fn), then ends with finish({ checkFile, faults }). A failed check prints "FAIL id: message". A check that
+// throws NotRun (tools/check-needs.mjs) prints "NOT RUN id: what is missing"; it is counted apart, and its faults do not run.
 //
 // A fault is { statement, name, expect, edits: [{ file, find, replace }] }. Each runs the check file's own copy inside a
 // copy of the code with the edits applied (plantFaults), and counts as caught only when that copy exits non-zero and
@@ -15,6 +16,7 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { CODE, HarnessError, plantFaults } from "../arch-i4/main-demo/lab.mjs";
 import { newTag, signalTagged } from "../process-sweep.mjs";
+import { NotRun, runWith } from "../check-needs.mjs";
 
 const FAULT_LIMIT_MS = 180000;
 
@@ -109,6 +111,7 @@ async function runFaults(checkFile, faults, title, parallelPortEnv) {
 export function nodeChecks(title, { alone = false } = {}) {
   const single = alone ? process.env.OSL_PLANTED_STATEMENT : null;
   const ran = { passed: 0, failed: 0 };
+  const notRun = new Map();
   const known = new Set();
   return {
     async check(id, says, fn) {
@@ -119,13 +122,20 @@ export function nodeChecks(title, { alone = false } = {}) {
         ran.passed += 1;
         console.log(`PASS  ${id}: ${says}`);
       } catch (error) {
+        if (error instanceof NotRun) {
+          notRun.set(id, error.message);
+          console.log(`NOT RUN ${id}: ${oneLine(error)}`);
+          return;
+        }
         ran.failed += 1;
         console.log(`FAIL ${id}: ${oneLine(error)}`);
       }
     },
     async finish({ checkFile, faults = [], parallelPortEnv = null }) {
       const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1].split(",") : null;
-      const chosen = faults.filter((fault) => !only || only.includes(fault.statement));
+      const chosen = faults.filter((fault) => (!only || only.includes(fault.statement)) && !notRun.has(fault.statement));
+      const apart = notRun.size ? `, ${notRun.size} not run` : "";
+      if (notRun.size && !ran.passed && !ran.failed) runWith([...new Set(notRun.values())].join("; "));
       let code = ran.failed ? 1 : 0;
       const planted = !process.env.OSL_PLANTED && !process.argv.includes("--checks-only") && !ran.failed;
       for (const fault of planted ? chosen : []) {
@@ -133,10 +143,10 @@ export function nodeChecks(title, { alone = false } = {}) {
       }
       if (planted && code === 0) {
         const counts = await runFaults(checkFile, chosen, title, parallelPortEnv);
-        console.log(`${title}: ${ran.passed} checks pass; ${counts.caught} faults caught, ${counts.missed} missed, ${counts.harness} harness errors`);
+        console.log(`${title}: ${ran.passed} checks pass${apart}; ${counts.caught} faults caught, ${counts.missed} missed, ${counts.harness} harness errors`);
         code = counts.harness ? 2 : counts.missed ? 1 : 0;
       } else if (!planted) {
-        console.log(`${title}: ${ran.passed} checks pass, ${ran.failed} fail`);
+        console.log(`${title}: ${ran.passed} checks pass, ${ran.failed} fail${apart}`);
       }
       // A module under test may leave a timer running, which would keep this process alive for ever.
       process.exit(code);

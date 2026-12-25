@@ -46,7 +46,8 @@ const checks = (did, bytes, signature) => {
 
 /** The claims of a signed statement of one kind, if `did` signed it (or, without `did`, whoever its `iss` names). */
 export async function opened(typ, statement, did) {
-  const [head, body, signature, more] = String(statement).split(".");
+  if (typeof statement !== "string") return null;
+  const [head, body, signature, more] = statement.split(".");
   let header, claims;
   try { [header, claims] = [head, body].map((p) => JSON.parse(new TextDecoder().decode(base64UrlToBytes(p)))); } catch { return null; }
   if (more !== undefined || !signature || !header || header.alg !== "EdDSA" || header.typ !== typ || !claims || typeof claims !== "object") return null;

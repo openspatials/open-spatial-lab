@@ -34,6 +34,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { nodeChecks } from "./behavior/node-checks.mjs";
+import { missingSandbox, runWith } from "./check-needs.mjs";
 import { findBrowser } from "./find-browser.mjs";
 import { sleep, startServers, stopBrowser, stopServer } from "../src/fixtures/extension-host/check-server.mjs";
 import { startNetServer } from "../src/fixtures/extension-host/net-server.mjs";
@@ -43,6 +44,7 @@ import { integrityOf } from "../runtime/extension-host/extension-host.mjs";
 import { storeCopyName } from "../web/wow-extension-place-store.mjs";
 
 const { check, finish } = nodeChecks("extension-leak");
+runWith(await missingSandbox());
 const PORT = Number(process.env.OSL_UE_LEAK_BROWSER_PORT) || 18355;
 // A copy run with a planted fault (OSL_PLANTED) saves no screenshot.
 const SHOT_DIR = process.env.OSL_PLANTED ? "" : process.env.OSL_UE_LEAK_SHOT_DIR || "";

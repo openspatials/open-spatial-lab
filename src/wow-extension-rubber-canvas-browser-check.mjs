@@ -18,10 +18,12 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { nodeChecks } from "../tools/behavior/node-checks.mjs";
+import { missingSandbox, runWith } from "../tools/check-needs.mjs";
 import { findBrowser } from "../tools/find-browser.mjs";
 import { sleep, startServers, stopBrowser, stopServer } from "./fixtures/extension-host/check-server.mjs";
 
 const { check, finish } = nodeChecks("wow-extension-rubber-canvas-browser");
+runWith(await missingSandbox());
 const PORT = Number(process.env.OSL_UE_RC_BROWSER_PORT) || 18368;
 const SHOT_DIR = process.env.OSL_PLANTED ? "" : process.env.OSL_UE_RC_SHOT_DIR || "";
 const PANEL_WORLD_PATH = "/fixtures/extension-host/world/extension-world-panel.json";

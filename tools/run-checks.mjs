@@ -11,7 +11,9 @@
 //
 // Every step runs with a time limit, and the run goes on after a failure. A step's output goes to
 // diagnostics/test/. One line per step: PASS, FAIL, KNOWN-RED (red today, with its reason and the phase that takes
-// it), or SKIP (with its reason; a skip is not a pass). A KNOWN-RED step that passes is a FAIL: take it off the list.
+// it), or NOT RUN (with what is missing on this computer; that is not a pass, and it is counted by itself). A step says so
+// with exit code 77 and a line "not run: ..." (tools/check-needs.mjs). When only some statements of a step lack something,
+// its line says how many, and so does the last line. A KNOWN-RED step that passes is a FAIL: take it off the list.
 // Exit code 1 when any step fails.
 //
 // Ports: every step takes its ports from OSL_TEST_PORT_BASE (default 36400) and the 99 numbers after it.
@@ -23,6 +25,7 @@ import { existsSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, 
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { KNOWN_RED, STEPS } from "./run-checks-lists.mjs";
+import { NOT_RUN } from "./check-needs.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const STEP_GROUP = join(ROOT, "tools", "run-step-group.mjs");
@@ -141,18 +144,26 @@ function attempt(step, ctx) {
   return step.lab ? runWithLab(step, ctx, env) : spawnStep(step, ctx, env);
 }
 
-/** One step: skip, run (once more after a timeout), then judge it against the known-red list. */
+/** What a step says it lacks: the reason when it did not run at all, and its statements that did not run. */
+function missingIn(logFile) {
+  const lines = logFile ? readFileSync(logFile, "utf8").split("\n") : [];
+  return { whole: lines.filter((line) => /^not run: ./.test(line)).pop(), parts: lines.filter((line) => /^NOT RUN [^ ]+: ./.test(line)).map((line) => line.replace(/^NOT RUN [^ ]+: /, "")) };
+}
+
+/** One step: run it (once more after a timeout) when its browser is there, then judge it against the known-red list. */
 function runOne(step, ctx) {
-  if (step.browser && !ctx.chrome.path) return { status: "SKIP", reason: `no Chrome for Testing found (${ctx.chrome.why})` };
+  if (step.browser && !ctx.chrome.path) return { status: "NOT RUN", reason: `not run: Chrome for Testing (${ctx.chrome.why})` };
   const started = Date.now();
   let result = attempt(step, ctx);
   if (result.timedOut) result = { ...attempt(step, ctx), rerun: true };
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   const red = ctx.knownRed[step.file];
+  const missing = missingIn(result.logFile);
+  if (result.code === NOT_RUN && missing.whole) return { status: "NOT RUN", seconds, reason: missing.whole };
   const passed = result.code === 0 && !result.timedOut;
   const why = result.why || (result.timedOut ? `timed out after ${limitOf(step, ctx)} s, run twice` : `exit ${result.code}`);
   if (passed && red) return { status: "FAIL", seconds, reason: `known-red step passes: remove it from the list in tools/run-checks-lists.mjs` };
-  if (passed) return { status: "PASS", seconds };
+  if (passed) return { status: "PASS", seconds, notRun: missing.parts.length, ...(missing.parts.length ? { reason: `${missing.parts.length} statement(s) not run: ${[...new Set(missing.parts)].join("; ")}` } : {}) };
   if (red) return { status: "KNOWN-RED", seconds, reason: `${red.reason} (${red.phase})` };
   return { status: "FAIL", seconds, reason: why, logFile: result.logFile };
 }
@@ -164,18 +175,20 @@ function tail(logFile, lines = 8) {
 /** Runs the steps in order and returns the counts and the exit code the run earns. */
 export function runSteps(steps, ctx) {
   mkdirSync(ctx.out, { recursive: true });
-  const counts = { PASS: 0, FAIL: 0, "KNOWN-RED": 0, SKIP: 0 };
+  const counts = { PASS: 0, FAIL: 0, "KNOWN-RED": 0, "NOT RUN": 0 };
+  let statements = 0;
   const results = [];
   for (const step of steps) {
     const result = runOne(step, ctx);
     counts[result.status] += 1;
+    statements += result.notRun || 0;
     results.push({ step, ...result });
     const label = step.file || step.argv.join(" ");
     const timing = result.seconds ? `  (${result.seconds} s)` : "";
     ctx.log(`${result.status.padEnd(9)}  ${label}${result.reason ? `  ${result.reason}` : ""}${timing}`);
     if (result.status === "FAIL" && result.logFile) ctx.log(tail(result.logFile));
   }
-  ctx.log(`\n${counts.PASS} PASS, ${counts.FAIL} FAIL, ${counts["KNOWN-RED"]} KNOWN-RED, ${counts.SKIP} SKIP, of ${steps.length} steps`);
+  ctx.log(`\n${counts.PASS} PASS, ${counts.FAIL} FAIL, ${counts["KNOWN-RED"]} KNOWN-RED, ${counts["NOT RUN"]} NOT RUN, of ${steps.length} steps${statements ? `; ${statements} statement(s) not run inside steps that pass` : ""}`);
   return { counts, results, exitCode: counts.FAIL ? 1 : 0 };
 }
 
@@ -212,7 +225,11 @@ function selfCheck() {
     { name: "a failing step", step: fake("fake-fail", "process.exit(3)"), status: "FAIL", exit: 1 },
     { name: "a known-red step that fails", step: fake("fake-red-fails", "process.exit(1)"), knownRed: red("fake-red-fails"), status: "KNOWN-RED", exit: 0 },
     { name: "a known-red step that passes", step: fake("fake-red-passes", "process.exit(0)"), knownRed: red("fake-red-passes"), status: "FAIL", exit: 1, says: "remove it from the list" },
-    { name: "a skipped step", step: fake("fake-skip", "process.exit(0)", { browser: true }), status: "SKIP", exit: 0, noPass: true },
+    { name: "a step without its browser", step: fake("fake-no-browser", "process.exit(0)", { browser: true }), status: "NOT RUN", exit: 0, noPass: true, says: "not run: Chrome for Testing" },
+    { name: "a step that lacks something", step: fake("fake-lacks", "console.log('not run: a fake tool'); process.exit(77)"), status: "NOT RUN", exit: 0, noPass: true, says: "not run: a fake tool" },
+    { name: "a step that ends as not run and does not say why", step: fake("fake-lacks-silent", "process.exit(77)"), status: "FAIL", exit: 1, says: "exit 77" },
+    { name: "a step that says it did not run, and fails", step: fake("fake-lacks-fails", "console.log('not run: a fake tool'); process.exit(1)"), status: "FAIL", exit: 1, says: "exit 1" },
+    { name: "a passing step with one statement that did not run", step: fake("fake-lacks-part", "console.log('NOT RUN one-part: a fake folder')"), status: "PASS", exit: 0, says: "1 statement(s) not run: a fake folder" },
     { name: "a step that times out", step: fake("fake-timeout", "setTimeout(() => {}, 20000)", { timeoutS: 0.5 }), status: "FAIL", exit: 1, says: "timed out" },
     { name: "a step that times out leaves no child running", step: fake("fake-timeout-child", `require("node:fs").writeFileSync(${JSON.stringify(CHILD_PID_FILE)}, String(require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" }).pid)); setTimeout(() => {}, 20000)`, { timeoutS: 1 }), status: "FAIL", exit: 1, says: "timed out", childGone: CHILD_PID_FILE },
     { name: "a step that times out leaves no detached child running", step: fake("fake-timeout-detached", detachedChild(DETACHED_TIMEOUT_PID_FILE, "setTimeout(() => {}, 20000)"), { timeoutS: 1 }), status: "FAIL", exit: 1, says: "timed out", childGone: DETACHED_TIMEOUT_PID_FILE },

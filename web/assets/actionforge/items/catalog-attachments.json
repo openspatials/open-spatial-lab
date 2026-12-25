@@ -9,7 +9,7 @@
       "url": "/assets/equip-hat.glb",
       "label": "Wide-brim explorer hat",
       "file": "../../equip-hat.glb",
-      "asset_sha256": "850c6894ad2ef01a77e318b560c73c879c01855700cd57ee320aa882b7255c44",
+      "asset_sha256": "f604b4b3cdf91441ff2193a6ff2640f550dc7be7ffb963400d1767e4378557bf",
       "attachment": {
         "schema": "osl-equipment-attachment/1",
         "glb": {
@@ -68,7 +68,7 @@
       "url": "/assets/equip-helmet.glb",
       "label": "Iron helmet",
       "file": "../../equip-helmet.glb",
-      "asset_sha256": "2cb7f2bf12579af3af46290c460493eefe447325aa6c7de9d67cbab8aad550c2",
+      "asset_sha256": "f30e020dd0846cdd58d0d4c5c1773f51155c5688be1e1fa906ae56e2152f4c9d",
       "attachment": {
         "schema": "osl-equipment-attachment/1",
         "glb": {
@@ -136,7 +136,7 @@
       "url": "/assets/equip-crown.glb",
       "label": "Gold crown",
       "file": "../../equip-crown.glb",
-      "asset_sha256": "5a406e5e51efc1f0f46e045e7982c9582886ccc9ad20784d32f982e4b20b29c1",
+      "asset_sha256": "3ba7937bac42e79c88716259ce3148bea737309ce6688ed6f10de87dc526383d",
       "attachment": {
         "schema": "osl-equipment-attachment/1",
         "glb": {
@@ -204,7 +204,7 @@
       "url": "/assets/equip-hammer.glb",
       "label": "War hammer",
       "file": "../../equip-hammer.glb",
-      "asset_sha256": "5389974f4990a2995b00fb29d4156c15449ad3d09f4e549e52e61b9717f4d7af",
+      "asset_sha256": "8d5acaad98c615b185ea4785846cbd2a078dbfda945ab65760500bc62603244d",
       "attachment": {
         "schema": "osl-equipment-attachment/1",
         "glb": {
@@ -272,7 +272,7 @@
       "url": "/assets/equip-torch.glb",
       "label": "Torch",
       "file": "../../equip-torch.glb",
-      "asset_sha256": "240a10ba9ace4296cef98952efc6da3b900a870efdb2e64c3df52f8b28cb8eac",
+      "asset_sha256": "75ef198a2c79ed6d9e26fd81c9d822962d78cef60e6904f83d0ca84828d916f7",
       "attachment": {
         "schema": "osl-equipment-attachment/1",
         "glb": {
@@ -408,7 +408,7 @@
       "url": "/assets/equip-mug.glb",
       "label": "Tankard",
       "file": "../../equip-mug.glb",
-      "asset_sha256": "d4fbaf4895ee84691aa499bacfbc609bfde4b46029cd3ec2acdf3267e6393cfb",
+      "asset_sha256": "2a8dfcd26db1cbd90296cbc74939abe1583ed05dbf22512cde9a6f6578518c5a",
       "attachment": {
         "schema": "osl-equipment-attachment/1",
         "glb": {

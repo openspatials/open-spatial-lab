@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nodeChecks } from "../tools/behavior/node-checks.mjs";
+import { NotRun, missingCompiler } from "../tools/check-needs.mjs";
 import { findBrowser } from "../tools/find-browser.mjs";
 import { sleep, stopBrowser } from "./fixtures/extension-host/check-server.mjs";
 
@@ -363,6 +364,9 @@ async function runFlow() {
 }
 
 const facts = await runFlow();
+// Without the compiler there is no widget to look at. Both must say so: this check's own look at the computer, and the kit.
+const noCompiler = !facts.cmdBuild?.ok && /declarec compiler not found:/.test(facts.cmdBuild?.stderr || "") && missingCompiler();
+const needsCompiler = () => { if (noCompiler) throw new NotRun(noCompiler); };
 const must = (cond, message) => { if (!cond) throw new Error(`${message}${facts.problem ? ` (${facts.problem})` : ""}`); };
 
 await check("kit-validation", "CLI new refuses invalid slugs and titles exceeding glance limits", () => {
@@ -381,6 +385,7 @@ await check("kit-new", "CLI new scaffolds widget.declare and widget.config.json 
 });
 
 await check("kit-build", "CLI build compiles with declarec (--render=dom --kernel=js), packs via ue-declare-pack, and writes dist/build.json", () => {
+  needsCompiler();
   must(facts.cmdBuild?.ok && facts.cmdBuild.json?.command === "build", `build failed: ${JSON.stringify(facts.cmdBuild)}`);
   must(facts.buildFiles?.bundleExists && facts.buildFiles?.buildJsonExists, `missing dist build files: ${JSON.stringify(facts.buildFiles)}`);
   const meta = facts.buildFiles.buildJson;
@@ -389,6 +394,7 @@ await check("kit-build", "CLI build compiles with declarec (--render=dom --kerne
 });
 
 await check("kit-sign", "CLI sign generates a test-key signed v0.6 carrier and local world bound to module.integrity", () => {
+  needsCompiler();
   must(facts.cmdSign?.ok && facts.cmdSign.json?.command === "sign", `sign failed: ${JSON.stringify(facts.cmdSign)}`);
   must(facts.cmdSign.json.keyMode === "test" && /TEST KEY ONLY/i.test(facts.cmdSign.json.disclaimer), `missing test-key disclaimer: ${JSON.stringify(facts.cmdSign.json)}`);
   must(facts.signFiles?.carrierExists && facts.signFiles?.worldExists, `missing carrier/world files: ${JSON.stringify(facts.signFiles)}`);
@@ -398,6 +404,7 @@ await check("kit-sign", "CLI sign generates a test-key signed v0.6 carrier and l
 });
 
 await check("kit-quiet-discovery", "Preview loads quietly: glance renders before selection with 0 widget frames and 0 module fetches at load", () => {
+  needsCompiler();
   must(facts.previewReady?.ready === true && /\/index\.html\?role=source&intro=bypass&wow=\/__kit\/world\.json$/.test(facts.previewReady.url),
     `unexpected preview URL: ${JSON.stringify(facts.previewReady)}`);
   const glances = facts.glancesBefore || [];
@@ -412,6 +419,7 @@ await check("kit-quiet-discovery", "Preview loads quietly: glance renders before
 });
 
 await check("kit-select-and-paint", "Selecting the glance fetches the built module once, mounts the Declare widget ready in the page panel, and paints the 3D world card", () => {
+  needsCompiler();
   const afterPaths = (facts.requestsAfterSelect || []).map(pathOf);
   const moduleFetches = afterPaths.filter((p) => p === facts.previewReady.modulePath);
   must(moduleFetches.length === 1, `expected 1 module fetch after selection, saw ${moduleFetches.length}: ${JSON.stringify(afterPaths)}`);
@@ -422,6 +430,7 @@ await check("kit-select-and-paint", "Selecting the glance fetches the built modu
 });
 
 await check("kit-interactive-post", "Clicking the widget button triggers postToHost, updates DOM state, repaints the 3D card, and produces 0 console/page errors", () => {
+  needsCompiler();
   must(facts.domBefore && /Count: 0 \(0 taps\)/.test(facts.domBefore.text) && facts.domBefore.incrementBtn,
     `initial DOM state missing expected readout/button: ${JSON.stringify(facts.domBefore)}`);
   const inc = facts.incrementClick;
@@ -438,6 +447,7 @@ await check("kit-interactive-post", "Clicking the widget button triggers postToH
 });
 
 await check("kit-teardown-cleanup", "Preview server exits cleanly, releases its loopback port, and temp widget folder is removed", () => {
+  needsCompiler();
   must(facts.previewExit && facts.previewExit.code === 0, `preview did not exit cleanly with code 0: ${JSON.stringify(facts.previewExit)}`);
   must(facts.portStillOpen === false, "preview loopback port remained open after SIGTERM");
   must(facts.tmpRemoved === true, `temp folder was not removed: ${facts.tmpRoot}`);
@@ -446,6 +456,12 @@ await check("kit-teardown-cleanup", "Preview server exits cleanly, releases its 
 await finish({
   checkFile: "src/ue-declare-kit-check.mjs",
   faults: [
+    {
+      statement: "kit-build",
+      name: "the kit no longer finds the compiler that OSL_DECLAREC names",
+      expect: /build failed: .*declarec compiler not found/,
+      edits: [{ file: "tools/ue-declare-kit.mjs", find: 'for (const envName of ["OSL_DECLAREC", "DECLAREC"]) {', replace: 'for (const envName of ["OSL_DECLARECC"]) {' }],
+    },
     {
       statement: "kit-validation",
       name: "kit new skips glance line1 length check on --title",

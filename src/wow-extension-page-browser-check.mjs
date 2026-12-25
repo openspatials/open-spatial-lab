@@ -35,11 +35,13 @@ import { join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { nodeChecks } from "../tools/behavior/node-checks.mjs";
+import { missingSandbox, runWith } from "../tools/check-needs.mjs";
 import { findBrowser } from "../tools/find-browser.mjs";
 import { startNetServer } from "./fixtures/extension-host/net-server.mjs";
 import { WORLD_5A_ORIGIN, WORLD_5A_PATH, sleep, startServers, stopBrowser, stopServer } from "./fixtures/extension-host/check-server.mjs";
 
 const { check, finish } = nodeChecks("wow-extension-page-browser");
+runWith(await missingSandbox());
 const PORT = Number(process.env.OSL_UE_PAGE_BROWSER_PORT) || 18354;
 const PLAIN_WORLD_PATH = "/__ue-page-check/world-without-extensions.json";
 const MARKUP_WORLD_PATH = "/__ue-page-check/world-markup-glance.json";

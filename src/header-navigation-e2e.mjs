@@ -6,6 +6,8 @@ import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isGraphicsNotice } from "../tools/graphics-notices.mjs";
+import { plantIn, planted, plantedRuns } from "../tools/planted-page.mjs";
 
 const require = createRequire(import.meta.url);
 /** Runs a command and returns its output; a non-zero exit rejects. The browser guard replaces execFile, so it is not used here. */
@@ -407,7 +409,8 @@ async function runProfile(browser, profile, health) {
   page.on("console", (message) => {
     const fact = { profile: profile.name, type: message.type(), text: message.text() };
     health.console.push(fact);
-    if (["warn", "warning", "error"].includes(message.type())) health.relatedConsoleProblems.push(fact);
+    if (isGraphicsNotice(fact)) health.graphicsNotices.push(fact);
+    else if (["warn", "warning", "error"].includes(message.type())) health.relatedConsoleProblems.push(fact);
   });
   page.on("pageerror", (error) => health.pageErrors.push({ profile: profile.name, message: error.message }));
   page.on("requestfailed", (request) => {
@@ -425,6 +428,7 @@ async function runProfile(browser, profile, health) {
   try {
     await page.setViewport({ width: profile.width, height: profile.height, deviceScaleFactor: 1 });
     await page.evaluateOnNewDocument(() => { localStorage.clear(); sessionStorage.clear(); });
+    await plantIn(page);
     await page.goto(`http://127.0.0.1:${ports.frontend}/index.html?role=player&active=source&intro=0&avatar_variant=collection-megan`, {
       waitUntil: "domcontentloaded", timeout: 60000,
     });
@@ -611,7 +615,7 @@ async function main() {
     browser: { executable: null, pid: null },
     profiles: [],
     health: {
-      console: [], relatedConsoleProblems: [], pageErrors: [], requestFailures: [],
+      console: [], graphicsNotices: [], relatedConsoleProblems: [], pageErrors: [], requestFailures: [],
       expectedLocalAssetCancellations: [], teardownRequestAborts: [], httpErrors: [],
     },
     cleanup: {
@@ -661,11 +665,11 @@ async function main() {
     diagnostics.profile.processes_at_launch = await profileProcesses();
     assert.ok(diagnostics.browser.pid, "headed browser PID was not observable");
     assert.ok(diagnostics.profile.processes_at_launch.length > 0, "worker-owned browser profile has no observable process");
-    for (const profile of profiles) diagnostics.profiles.push(await runProfile(browser, profile, diagnostics.health));
-    assert.equal(diagnostics.health.relatedConsoleProblems.length, 0, "headed page emitted console warnings/errors");
-    assert.equal(diagnostics.health.pageErrors.length, 0, "headed page emitted page errors");
-    assert.equal(diagnostics.health.requestFailures.length, 0, "headed page had request failures");
-    assert.equal(diagnostics.health.httpErrors.length, 0, "headed page had HTTP errors");
+    for (const profile of planted ? profiles.slice(0, 1) : profiles) diagnostics.profiles.push(await runProfile(browser, profile, diagnostics.health));
+    assert.deepEqual(diagnostics.health.relatedConsoleProblems, [], "headed page emitted console warnings/errors");
+    assert.deepEqual(diagnostics.health.pageErrors, [], "headed page emitted page errors");
+    assert.deepEqual(diagnostics.health.requestFailures, [], "headed page had request failures");
+    assert.deepEqual(diagnostics.health.httpErrors, [], "headed page had HTTP errors");
     diagnostics.outcome = "PASS";
   } catch (error) {
     failure = error;
@@ -716,8 +720,9 @@ async function main() {
     diagnostics.completed_at = new Date().toISOString();
     await writeFile(evidencePath, `${JSON.stringify(diagnostics, null, 2)}\n`, "utf8");
   }
-  process.stdout.write(`runtime headed header navigation: ${diagnostics.outcome} profiles=${diagnostics.profiles.length}/2 diagnostics=${evidencePath}\n`);
+  process.stdout.write(`runtime headed header navigation: ${diagnostics.outcome} profiles=${diagnostics.profiles.length}/2 graphics notices of the browser=${diagnostics.health.graphicsNotices.length} diagnostics=${evidencePath}\n`);
   if (failure) throw failure;
+  if (process.argv.includes("--faults") && !plantedRuns(fileURLToPath(import.meta.url))) throw new Error("a planted fault was not caught for its own reason");
 }
 
 async function terminateAfterFlush(code, error = null) {

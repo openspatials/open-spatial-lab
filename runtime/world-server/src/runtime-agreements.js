@@ -95,7 +95,7 @@ function createAgreements({ terms, base, now = () => Date.now(), methods = [ 'Ed
         if (current(holder) !== before) return no('another agreement was made at the same time');
         if (!held.has(holder) && held.size >= HOLDERS_KEPT)
         {
-            for (const one of [ ...held.keys() ]) if (!current(one) || now() - Date.parse(last(one).record.at) > OLD_MS) forget(one);
+            for (const one of [ ...held.keys() ]) if (!current(one) || now() - Date.parse(last(one).record.at) > OLD_MS) held.delete(one); // not forget(): the mark of an ended visit stays as long as its pass
             if (held.size >= HOLDERS_KEPT) return no('this world holds as many agreements as it can; try again later');
         }
         held.set(holder, [ ...(held.get(holder) || []), agreement ].slice(-lib.KEPT));

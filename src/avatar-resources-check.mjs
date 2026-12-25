@@ -1,5 +1,6 @@
 // Real distributed-input numerical qualification; browser pixels remain a
 // separate common-application qualification. No listener or browser is started.
+import { missingPillow, runWith } from "../tools/check-needs.mjs";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +19,7 @@ import { readAvatarBindDescription, readEvaluatedAvatarPose } from "../web/evalu
 import { ThreeRenderAdapter } from "../runtime/scene-core/public/render-adapter/three-render-adapter.mjs";
 
 assert.equal(THREE.REVISION, "186", "use --loader ./tools/renderer/node-fixture-loader.mjs to qualify the actual browser engine");
+runWith(missingPillow());
 const decoder = spawnSync(process.env.PYTHON || "python3", ["-c", "from PIL import features; assert features.check('webp'), 'Pillow has no WebP support'"], { encoding: "utf8" });
 assert.equal(decoder.status, 0, `Avatar resource check requires Python with Pillow and WebP decoding; set PYTHON to that interpreter. ${decoder.error?.message || decoder.stderr || "decoder prerequisite failed"}`);
 globalThis.self = globalThis;

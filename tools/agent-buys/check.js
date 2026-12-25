@@ -88,12 +88,12 @@ async function open(faults = {}, change = (config) => config) {
   };
 
   /** An agent written here, step by step, so that a check can do what no honest agent does. */
-  api.byHand = async (person, { limit = LIMIT, seconds = 120, agent = demo.config.agent.id, known = true, aud = demo.b } = {}) => {
+  api.byHand = async (person, { limit = LIMIT, seconds = 120, until = Math.floor(Date.now() / 1000) + seconds, agent = demo.config.agent.id, known = true, aud = demo.b } = {}) => {
     const { config } = demo;
     const steps = await agentSteps(agent === OTHER ? { ...config.agent, ...config.agent.other } : config.agent);
     const [key, agentKey] = [await lib.newKey(), await lib.newKey()];
-    const note = await lib.writeNote({ key, agentKey: agentKey.did, shop: aud, buy: shop.sells[0].url, until: Math.floor(Date.now() / 1000) + seconds });
-    if (known) await person.account.ask('errand', { note, limit });
+    const note = await lib.writeNote({ key, agentKey: agentKey.did, shop: aud, buy: shop.sells[0].url, until });
+    if (known && Number.isFinite(until)) await person.account.ask('errand', { note, limit });
     const own = { base: demo.b, token: await steps.ownToken(demo.b) };
     const proof = await lib.proveHolder({ key: agentKey, note, shop: demo.b, agent });
     const brought = await steps.ask(own, 'POST', 'door/shop/errand', { note, proof });
@@ -177,6 +177,15 @@ const checks = {
     expect(without.status === 403 && without.json.code === 'no_errand', 'the shop sold to an agent with no errand: ' + without.status);
     const page = await fetch(demo.b + 'door/shop', { headers: { Origin: demo.page.slice(0, -1) } });
     expect(page.status === 403, 'the shop answers pages');
+    const broken = await real.steps.ask(real.own, 'GET', 'door/shop/errand/%E0%A4%A');
+    expect(broken.status === 404 && broken.json.code === 'errand_unknown', `a name with a broken escape: ${broken.status}`);
+    const odd = { toString: 1 };
+    for (const [what, token, route, body] of [['a stop that is no text', false, 'stop', { stop: odd }], ['a note that is no text', true, 'errand', { note: odd, proof: 1 }], ['a note inside a list', true, 'errand', { note: [real.note], proof: odd }]]) {
+      const r = await real.steps.ask(token ? real.own : { base: demo.b }, 'POST', 'door/shop/' + route, body);
+      expect(r.status === 400, `${what}: ${r.status}`);
+    }
+    const endless = await demo.byHand(ada, { until: odd });
+    expect(endless.brought.status === 400 && endless.brought.json.code === 'errand_unreadable', `a note whose end is no time: ${endless.brought.status}`);
     return 'the bank confirmed the errand and named nobody; an errand made up by the agent: errand_unknown; no errand: no_errand; a page: refused';
   }),
 
@@ -479,6 +488,9 @@ const FAULTS = {
     { name: 'the shop does not say whom to pay', faults: { shop: [['accepts: [terms(item)]', 'accepts: [{ ...terms(item), payTo: undefined }]']] }, because: /payment does not match|did not cross, ask, pay and buy/ },
   ],
   A2: [
+    { name: 'the shop reads a statement that is no text, as before', faults: { shop: [["const lib = await import('./errand.mjs');", "const real = await import('./errand.mjs');\n  const lib = { ...real, opened: (kind, statement, did) => real.opened(kind, String(statement), did) };"]] }, because: /a stop that is no text: 500; a note that is no text: 500/ },
+    { name: 'the shop does arithmetic with any end of a note, as before', faults: { shop: [[' || !Number.isFinite(claims.exp)', '']] }, because: /a note whose end is no time: 500/ },
+    { name: 'a broken escape in a name is an error of the shop, as before', faults: { shop: [['try { name = decodeURIComponent(', 'try { throw null; } catch (e) { name = decodeURIComponent('], [' } catch (e) { /* a broken escape names no errand */ }', ' }']] }, because: /a name with a broken escape: 500/ },
     { name: 'the shop does not ask the bank', faults: { shop: [['    if (!answer.known) throw failure(403, answer.reason);\n', '']] }, because: /an errand the agent made up was let in/ },
   ],
   N1: [

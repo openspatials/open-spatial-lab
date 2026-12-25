@@ -9,12 +9,13 @@
 // the test server's host whenever a request asks for credentials; a host that sends none never adds it.
 import { loadExtension } from "../runtime/extension-host/extension-host.mjs";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nodeChecks } from "../tools/behavior/node-checks.mjs";
+import { NotRun } from "../tools/check-needs.mjs";
 import { CASES, loadFixtures } from "./fixtures/extension-host/cases.mjs";
 import { startNetServer } from "./fixtures/extension-host/net-server.mjs";
 
@@ -86,6 +87,7 @@ await check("package-tree", "A site tree built by build-app-tree.mjs has the ext
   // real code folder, in deploy/.
   const realCode = dirname(realpathSync(join(CODE_DIR, "node_modules")));
   const builder = join(realCode, "..", "deploy", "cloudflare", "candidates", "2026-11-01-lab-app-pages", "build-app-tree.mjs");
+  if (!existsSync(join(realCode, "..", "deploy"))) throw new NotRun("the folder deploy/ beside the code, which is not in this repository");
   const tmp = mkdtempSync(join(tmpdir(), "ue-site-tree-"));
   try {
     // A code folder for the builder: web/ without its 81 MB of assets, this code's runtime/extension-host/, src/serve.js
