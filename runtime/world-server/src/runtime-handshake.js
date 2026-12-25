@@ -374,10 +374,18 @@ function createHandshake(cfg, deps)
         return { ok : true, reason : null, pilot : body.pilot };
     }
 
+    /** Whether `signer` signed `signed`: { ok, reason }. A key or a name that cannot be read is a reason, not a failure of this world. */
+    async function signedBy(signer, signed)
+    {
+        const { signing } = await load();
+        try { return await signing.verifyManifestProfileA(signed, { didOrKey : signer }); }
+        catch (e) { return { ok : false, reason : 'its key cannot be read: ' + String(e && e.message || e).slice(0, REASON_CHARS) }; }
+    }
+
     /** The integrity check and the holder proof. Returns { ok, reason, subject, pilot }. */
     async function verifyPresentation(body, at)
     {
-        const { signing, shared } = await load();
+        const { shared } = await load();
         const manifest = body && body.manifest;
         const proof = body && body.proof;
         if (!isObject(manifest) || !isObject(manifest.claims) || typeof manifest.subject !== 'string')
@@ -385,11 +393,11 @@ function createHandshake(cfg, deps)
         if (!manifest.subject.startsWith('did:key:'))
             return { ok : false, reason : 'the manifest subject is not a did:key' };
         // The integrity check: the manifest, as received, is what its subject signed.
-        const integrity = await signing.verifyManifestProfileA(manifest, { didOrKey : manifest.subject });
+        const integrity = await signedBy(manifest.subject, manifest);
         if (!integrity.ok) return { ok : false, reason : 'integrity check failed: ' + integrity.reason };
         // The holder proof.
         if (!isObject(proof) || proof.type !== shared.HOLDER_PROOF_TYPE) return { ok : false, reason : 'holder proof missing' };
-        const held = await signing.verifyManifestProfileA(proof, { didOrKey : manifest.subject });
+        const held = await signedBy(manifest.subject, proof);
         if (!held.ok) return { ok : false, reason : 'holder proof failed: not signed by the manifest subject (' + held.reason + ')' };
         if (proof.manifest_digest !== await shared.manifestDigest(manifest)) return { ok : false, reason : 'holder proof failed: it was made for another manifest' };
         if (!sameBase(proof.audience, spec.base)) return { ok : false, reason : 'holder proof failed: it was made for ' + String(proof.audience).slice(0, REASON_CHARS) + ', not this world' };
@@ -408,7 +416,7 @@ function createHandshake(cfg, deps)
     /** One asked claim: { satisfied, trust, reason }. Reads only claims the world asked for. */
     async function claimStatus(claim, manifest)
     {
-        const { signing, shared } = await load();
+        const { shared } = await load();
         const entry = manifest.claims[claim.name];
         if (!isObject(entry) || entry.value === undefined) return { satisfied : false, reason : 'not sent' };
         const shape = SHAPES[claim.name];
@@ -423,7 +431,7 @@ function createHandshake(cfg, deps)
             const c = entry.credential;
             if (!isObject(c) || c.type !== shared.CREDENTIAL_TYPE || typeof c.issuer !== 'string' || !c.issuer.startsWith('did:key:'))
                 return { satisfied : false, reason : 'its credential is malformed' };
-            const v = await signing.verifyManifestProfileA(c, { didOrKey : c.issuer });
+            const v = await signedBy(c.issuer, c);
             if (!v.ok) return { satisfied : false, reason : 'its credential does not verify (' + v.reason + ')' };
             if (c.subject !== manifest.subject || c.claim !== claim.name || JSON.stringify(c.value) !== JSON.stringify(entry.value))
                 return { satisfied : false, reason : 'its credential was issued for another subject or value' };

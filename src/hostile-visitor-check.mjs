@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { readdirSync, statSync } from "node:fs";
 import { connect } from "node:net";
 import { nodeChecks } from "../tools/behavior/node-checks.mjs";
+import * as handshake from "../web/wow-handshake.mjs";
+import * as signing from "../web/signing/index.mjs";
 import { frame, pose, rawLine, sleep, startLab, until, visitor } from "./hostile-visitor-kit.mjs";
 
 const { check, finish } = nodeChecks("hostile-visitor", { alone: true });
@@ -228,6 +230,42 @@ await check("joins-kept", "The records of refused joins do not pile up for ever"
   assert.ok(JSON.stringify(record).length < 20000, `one refused join leaves a record of ${JSON.stringify(record).length} characters`);
 }));
 
+const HERE = "http://127.0.0.1:9/";
+await check("long-name", "A join with a name longer than any real one is refused at once, with the reason, and the next visitor is served meanwhile", () => inLab({ world: "a", options: { handshake: { base: HERE, claims: [{ name: "display_name", required: true }] } } }, async (lab) => {
+  const come = async (key, credentials) => lab.post("/wow/user", await handshake.presentation({ values: { display_name: "Ada" }, key, credentials, audience: HERE, pilot: "human" }));
+  const key = await handshake.visitKey(), long = `did:key:z${"z".repeat(100000)}`, signature = { algorithm: "Ed25519", canonicalization: "JCS-RFC8785", value: "AA" };
+  assert.equal((await come(key)).status, 201, "a visitor with a did:key does not get in");
+  // The long name as the visitor's own, and as the one who signed a claim of a visitor whose own name is good.
+  const signed = await handshake.presentation({ values: {}, key, audience: HERE, pilot: "human" });
+  const manifest = await signing.attachSignatureProfileA({ type: signed.manifest.type, subject: key.did, claims: { display_name: { value: "Ada", credential: { type: handshake.CREDENTIAL_TYPE, issuer: long, signature } } } }, key.privateKey, { created: null });
+  const { signature: _, ...open } = signed.proof;
+  const proof = await signing.attachSignatureProfileA({ ...open, manifest_digest: await handshake.manifestDigest(manifest) }, key.privateKey, { created: null });
+  for (const [what, body] of [["name", { manifest: { subject: long, claims: {}, signature }, proof: {} }], ["issuer", { manifest, proof, pilot: "human" }]]) {
+    const before = await lab.ask("cpu"), from = performance.now();
+    const [refused, waited] = await Promise.all([lab.post("/wow/user", body), sleep(50).then(() => lab.get("/wow/world")).then(() => performance.now() - from)]);
+    const cost = (await lab.ask("cpu")) - before;
+    assert.ok(cost < 1000 && waited < 5000, `a long ${what} costs the world ${cost.toFixed(0)} ms of processor time, and the next visitor waited ${waited.toFixed(0)} ms`);
+    assert.equal(refused.status, 403, `a long ${what} is answered ${refused.status}`);
+    assert.match(JSON.stringify(refused.body.not_satisfied), /too long/, `the answer to a long ${what} does not say why`);
+    assert.ok(JSON.stringify(refused.body).length < 20000, `the answer to a long ${what} has ${JSON.stringify(refused.body).length} characters`);
+  }
+  // A short name that no key can be read from is refused in the same way, and a good visitor still gets in.
+  const unread = await lab.post("/wow/user", { manifest: { subject: "did:key:zzz", claims: {}, signature }, proof: {} });
+  assert.equal(unread.status, 403, `a name that is not a key is answered ${unread.status}`);
+  assert.equal((await come(await handshake.visitKey(), { display_name: await handshake.visitKey() })).status, 201, "a visitor with a did:key and a signed claim does not get in any more");
+  // The other kinds of name: the signature of each is still read, and a long key in a did:web document is not.
+  const pair = await signing.generateKeyPair(), pkh = signing.publicKeyToDidPkhSolana(pair.rawPublicKey, "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"), web = "did:web:demo.example";
+  const by = (member) => ({ didOrKey: web, documentLoader: async () => ({ id: web, verificationMethod: [{ id: `${web}#key-1`, ...member }] }) });
+  const letter = await signing.attachSignatureProfileA({ hello: "world" }, pair.privateKey, { created: null, keyRef: pkh });
+  const multibase = signing.publicKeyToDidKey(pair.rawPublicKey).slice("did:key:".length), base58 = pkh.split(":").at(-1);
+  for (const [what, options] of [["did:pkh", { didOrKey: pkh }], ["did:web, publicKeyMultibase", by({ publicKeyMultibase: multibase })], ["did:web, publicKeyBase58", by({ publicKeyBase58: base58 })]])
+    assert.ok((await signing.verifyManifestProfileA(letter, options)).ok, `a good signature by ${what} is refused`);
+  for (const member of [{ publicKeyMultibase: long.slice("did:key:".length) }, { publicKeyBase58: "z".repeat(100000) }])
+    await assert.rejects(signing.verifyManifestProfileA(letter, { ...by(member), didOrKey: `${web}#key-1` }), /too long/, `a long ${Object.keys(member)[0]} is read`);
+  // The limit stays near the longest real value, 48 characters.
+  assert.throws(() => signing.base58btcDecode("z".repeat(65)), /too long/, "a text of 65 characters is read");
+}));
+
 await check("gone-line", "Lines whose machine goes away without a goodbye are let go, and the visitor on one leaves the world", () => inLab({ front: true }, async (lab) => {
   const ann = await visitor(lab, "ann", { path: "/api/a/presence" }), open = [];
   const bob = await rawLine(lab.port, "/api/a/presence");
@@ -302,6 +340,9 @@ await finish({ checkFile: "src/hostile-visitor-check.mjs", parallelPortEnv: "OSL
   fault("sign-in-name", "a name that cannot be read is not caught", /the server stopped after one sign-in/, edit(`${S}world-auth.js`, "catch (e) { return null; }\n        }\n        else if", "catch (e) { throw e; }\n        }\n        else if")),
   fault("joins-kept", "every record is kept", /6000 records are kept/, edit(`${S}runtime-handshake.js`, "if (records.length > RECORDS_KEPT) recordsById.delete(records.shift().id);", "")),
   fault("joins-kept", "a record keeps whatever was sent", /a record of \d+ characters/, edit(`${S}runtime-handshake.js`, "member.slice(0, 2 * REASON_CHARS)", "member")),
+  fault("long-name", "a name of any length is read", /a long name costs the world \d+ ms/, edit("web/signing/codecs.mjs", "if (s.length > BASE58BTC_MAX_CHARS)", "if (false)")),
+  fault("long-name", "the limit is far above any real name", /a text of 65 characters is read/, edit("web/signing/codecs.mjs", "BASE58BTC_MAX_CHARS = 64;", "BASE58BTC_MAX_CHARS = 50000;")),
+  fault("long-name", "a name that cannot be read is not caught", /a long name is answered 500/, edit(`${S}runtime-handshake.js`, "catch (e) { return { ok : false, reason : 'its key cannot be read: '", "catch (e) { throw e; return { ok : false, reason : 'its key cannot be read: '")),
   fault("gone-line", "nobody hears that the other half of a line has ended", /ends of 60 lines are kept/, edit(`${S}server.js`, "        socket.on('end', () => socket.destroy());\n", "")),
   fault("front-goes-on", "nobody hears the errors of a stream's socket", /the server stopped after streams/, edit(FRONT, "  clientSocket.on('error', () => clientSocket.destroy());\n", "")),
 ] });

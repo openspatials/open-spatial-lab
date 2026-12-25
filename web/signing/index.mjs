@@ -68,6 +68,7 @@ export {
 
 // Codecs (exported for tests and adjacent tooling).
 export {
+  BASE58BTC_MAX_CHARS,
   base58btcDecode,
   base58btcEncode,
   base64ToBytes,
