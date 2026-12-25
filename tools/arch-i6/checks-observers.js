@@ -174,7 +174,7 @@ async function observerChecks(ports) {
     { name: '/debug/state shown with people', because: /debug\/state without the presence grant shows/, impl: serverEdit('return sendJson(res, 200, peopleFor(req, runtime.getDebugState()));', 'return sendJson(res, 200, runtime.getDebugState());') },
     { name: 'GET /wow/user/{userId} under a read grant for the world', because: /without the presence grant answered 200/, impl: policyEdit("if (USER_PATH.test(p)) return { scope : 'read', resource : 'users' };", "if (USER_PATH.test(p)) return { scope : 'read', resource : 'world' };") },
     { name: 'the /events hello shown with its users', because: /hello without the presence grant shows/, impl: serverEdit('sendFrame(view.event(runtime.getWowEventsHello()));', 'sendFrame(runtime.getWowEventsHello());') },
-    { name: 'the /runtime-state stream shown with people', because: /state without the presence grant shows/, impl: serverEdit("sendFrame({ type : 'state', state : view.state(snapshot) })", "sendFrame({ type : 'state', state : snapshot })") },
+    { name: 'the /runtime-state stream shown with people', because: /state without the presence grant shows/, impl: serverEdit("const seen = view.state(snapshot);", "const seen = snapshot;") },
   ]);
 
   // ---- G2d ----------------------------------------------------------------------------------------------
@@ -216,7 +216,7 @@ async function observerChecks(ports) {
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : detail };
   }, {}, [
     { name: 'a web client that puts the token in the stream URL', because: /a token in the URL GET/, impl: { web: { observe: [['const socket = new WS(url);', 'const socket = new WS(url + (opts.token ? (url.includes("?") ? "&" : "?") + "access_token=" + encodeURIComponent(opts.token) : ""));']] } } },
-    { name: 'an agent that sends no Authorization header with its join', because: /the agent's join answered 401/, impl: { web: { handshake: [['  const body = await presentation({ values, key, audience: base, credentials, pilot });\n  const r = await f(new URL("wow/user", base).href, {', '  const body = await presentation({ values, key, audience: base, credentials, pilot });\n  const r = await globalThis.fetch(new URL("wow/user", base).href, {']] } } },
+    { name: 'an agent that sends no Authorization header with its join', because: /the agent's join answered 401/, impl: { web: { handshake: [['  const body = await presentation({ values, key, audience: base, credentials, pilot, methods });\n  const r = await f(new URL("wow/user", base).href, {', '  const body = await presentation({ values, key, audience: base, credentials, pilot, methods });\n  const r = await globalThis.fetch(new URL("wow/user", base).href, {']] } } },
     { name: 'a world that does not refuse a token in a URL', because: /a URL carrying a token answered 401, not 400/, impl: authEdit("        if (tokenInUrl(url)) return refuse(req, res, 400, 'invalid_request', null, 'a token is never accepted in a URL; send it in the Authorization header');\n", '') },
   ]);
 }

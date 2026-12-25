@@ -15,7 +15,8 @@
  *                 the handshake's identity base, else http://127.0.0.1:{port}{base_path}/.
  *   issuer        the issuer identifier (default: the resource). Two worlds of one operator may share one, with
  *                 one signing key; then only the audience tells their tokens apart.
- *   signing_seed  a 32-byte Ed25519 seed in hex (default: a key made when the world starts).
+ *   signing_seed  a 32-byte Ed25519 seed in hex (default: a key made when the world starts). Only for a world whose first
+ *                 signature method is Ed25519.
  *   clients       [{ client_id, client_secret }]: who may ask the token endpoint for a token, each as itself (the
  *                 client id is the subject of its grant records). Secrets are kept as SHA-256 digests.
  *   grants        [{ subject, scope, resource, expires_at?, acting_for?, subject_issuer? }]: the grant records the
@@ -23,11 +24,16 @@
  *                 with acting_for lets its subject act for that party (delegation, below), and covers nothing the
  *                 subject asks for with its own token. The world holds them; grants.add() and grants.withdraw()
  *                 change them.
- *   trusted_issuers [{ issuer, public_key }]: the other authorization servers whose tokens this world accepts as the
- *                 subject of a token exchange (public_key: the issuer's Ed25519 key, 32 bytes in hex). trust.add()
+ *   trusted_issuers [{ issuer, public_key, method? }]: the other authorization servers whose tokens this world accepts as the
+ *                 subject of a token exchange (public_key in hex; method: Ed25519 by default, or
+ *                 ES384, whose key is the 97-byte point; it must be in this world's list). trust.add()
  *                 and trust.withdraw() change the list; a withdrawn issuer's tokens are refused from then on.
  *   token_ttl_s   how long a token lives (default 300 s).
  *   log_size, log_each   how many decisions the log keeps, in all (default 1000) and for each subject (default: no limit).
+ *   barred(name)  whether this world has banned a party, a visitor or an agent (default: nobody). It is asked about the
+ *                 subject and every actor of a token, when a token is issued and at each request and stream.
+ *   note_subject(claims)  for a note a visitor signed with the key of their own ID (iss and sub are that did:key): this
+ *                 world's own name for that visitor, or null (default). The note is then a subject token (DELEGATION).
  * Served (outside the world's base path, as RFC 9728 §3 and RFC 8414 §3 derive the addresses):
  *   GET {origin}/.well-known/oauth-protected-resource{path prefix}     protected resource metadata: resource (the
  *       base URL), authorization_servers, scopes_supported, bearer_methods_supported ["header"]
@@ -38,8 +44,10 @@
  *       carries only scopes this world's grant records hold for that client.
  *     and token exchange (RFC 8693, grant_type urn:ietf:params:oauth:grant-type:token-exchange): see DELEGATION.
  *
- * TOKENS are short-lived signed values: a JWT access token (RFC 9068 shape: typ at+jwt), signed with Ed25519 by the
- * Lab's own signing code (web/signing, EdDSA, RFC 8037), carrying iss, aud (the base URL), sub, client_id, scope,
+ * TOKENS are short-lived signed values: a JWT access token (RFC 9068 shape: typ at+jwt), signed by the Lab's own signing
+ * code (web/signing/methods.mjs) with the first method of the world's setting `signing_methods` (signing-methods.js;
+ * Ed25519 without it). A token's header never chooses the method: it must name the one this world, or the trusted
+ * issuer's entry, already holds. A token carries iss, aud (the base URL), sub, client_id, scope,
  * iat, exp and jti, and, when issued by exchange, act (and sub_iss). No new crypto dependency.
  *
  * THE CHECK (gate). A request outside the open routes needs `Authorization: Bearer <token>` (RFC 6750 §2.1; a token
@@ -61,7 +69,8 @@
  * DELEGATION (RFC 8693, the delegation form: there is always an actor). An exchange takes:
  *   subject_token  the token of the party acted for: a token of this world, or of an issuer on its trusted list
  *                  whose audience is this world's base URL or the acting party. Anything else: 400 invalid_request
- *                  (RFC 8693 §2.2.2), also from an issuer the world has stopped trusting.
+ *                  (RFC 8693 §2.2.2), also from an issuer the world has stopped trusting. A note the visitor signed
+ *                  counts when note_subject names the visitor; the issued token carries that name, never the did:key.
  *   actor_token    a token of this world for the acting party (an agent, a helper, or a host named by its base
  *                  URL), as its client credentials gave it; not itself a token issued by exchange.
  *   resource       optional; this world's base URL only (else invalid_target).
@@ -90,6 +99,7 @@ const crypto = require('crypto');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const policy = require('./world-auth-policy');
+const { signingMethods, KEY_HEX } = require('./signing-methods');
 
 const SIGNING = pathToFileURL(path.join(__dirname, '..', '..', '..', 'web', 'signing', 'index.mjs')).href;
 let signingLib = null;
@@ -202,16 +212,17 @@ function createGrantStore(now)
     };
 }
 
-/** The issuers whose tokens a world accepts as the subject of an exchange: { issuer, public_key, trusted_at, withdrawn_at }. */
-function createTrustStore(now)
+/** The issuers whose tokens a world accepts as the subject of an exchange: { issuer, public_key, method, trusted_at, withdrawn_at }. `methods` are those this world accepts. */
+function createTrustStore(now, methods = [ 'Ed25519' ])
 {
     const entries = [];
     return {
-        add({ issuer, public_key })
+        add({ issuer, public_key, method = 'Ed25519' })
         {
             if (typeof issuer !== 'string' || !issuer) throw new Error('a trusted issuer names its issuer identifier');
-            if (!/^[0-9a-f]{64}$/i.test(String(public_key || ''))) throw new Error('a trusted issuer gives its Ed25519 public key as 64 hex digits');
-            const entry = { issuer, public_key : String(public_key).toLowerCase(), trusted_at : new Date(now()).toISOString(), withdrawn_at : null };
+            if (!methods.includes(method)) throw new Error('this world accepts ' + methods.join(' or ') + ' signatures, not ' + method);
+            if (!KEY_HEX[method].test(String(public_key || ''))) throw new Error('a trusted issuer gives its ' + method + ' public key in hex');
+            const entry = { issuer, public_key : String(public_key).toLowerCase(), method, trusted_at : new Date(now()).toISOString(), withdrawn_at : null };
             entries.push(entry);
             return Object.assign({}, entry);
         },
@@ -262,9 +273,13 @@ function createWorldAuth(cfg, deps)
 
     const grants = createGrantStore(now);
     for (const g of settings.grants || []) grants.add(g);
-    const trust = createTrustStore(now);
+    const methods = signingMethods(cfg).list;
+    if (settings.signing_seed && methods[0] !== 'Ed25519') throw new Error('signing_seed is an Ed25519 seed, but this world signs with ' + methods[0]);
+    const trust = createTrustStore(now, methods);
     for (const t of settings.trusted_issuers || []) trust.add(t);
     const log = [];
+    const barred = settings.barred || (() => false);
+    const noteSubject = settings.note_subject || (() => null);
     const clients = new Map((settings.clients || []).map((c) => [ String(c.client_id), sha256(c.client_secret) ]));
     const owners = new Map();
 
@@ -272,10 +287,7 @@ function createWorldAuth(cfg, deps)
     function key()
     {
         if (!keyPromise)
-            keyPromise = signing().then(async (lib) => {
-                const seed = settings.signing_seed ? lib.hexToBytes(settings.signing_seed) : (await lib.generateKeyPair()).seed;
-                return { lib, privateKey : await lib.importPrivateKey(seed), publicKey : await lib.derivePublicKeyRaw(seed) };
-            });
+            keyPromise = signing().then(async (lib) => ({ lib, own : await lib.makeKey(methods[0], settings.signing_seed ? { seed : lib.hexToBytes(settings.signing_seed) } : {}) }));
         return keyPromise;
     }
 
@@ -295,6 +307,7 @@ function createWorldAuth(cfg, deps)
     async function issueToken(subject, opts)
     {
         opts = opts || {};
+        if (barred(subject)) return null;
         const granted = grantedScopes(subject);
         const asked = opts.scope === undefined ? granted : String(opts.scope).split(' ').filter(Boolean);
         const scopes = policy.SCOPES.filter((s) => asked.includes(s) && granted.includes(s));
@@ -305,21 +318,21 @@ function createWorldAuth(cfg, deps)
         return signClaims(claims);
     }
 
-    /** A JWT access token (typ at+jwt, EdDSA) carrying `claims`, signed with this world's key. */
+    /** A JWT access token (typ at+jwt) carrying `claims`, signed with this world's key. */
     async function signClaims(claims)
     {
-        const { lib, privateKey } = await key();
-        const header = { alg : 'EdDSA', typ : 'at+jwt' };
+        const { lib, own } = await key();
+        const header = { alg : lib.jwtName(own.method), typ : 'at+jwt' };
         const input = b64u(JSON.stringify(header)) + '.' + b64u(JSON.stringify(claims));
-        const signature = await lib.signBytes(new Uint8Array(Buffer.from(input, 'utf8')), privateKey);
+        const signature = await lib.signWith(own, new Uint8Array(Buffer.from(input, 'utf8')));
         return input + '.' + b64u(signature);
     }
 
-    /** This world's public key (Ed25519, 32 bytes) in hex: what another world lists to trust its tokens as subject tokens. */
+    /** This world's public key in hex: what another world lists, with this world's `method`, to trust its tokens as subject tokens. */
     async function publicKeyHex()
     {
-        const { lib, publicKey } = await key();
-        return lib.bytesToHex(publicKey);
+        const { lib, own } = await key();
+        return lib.bytesToHex(own.publicKey);
     }
 
     /** The scopes of the records that let `actor` act for `principal` ({ sub, iss }), each once, in the order of SCOPES. */
@@ -344,9 +357,9 @@ function createWorldAuth(cfg, deps)
         let claims = null;
         try { header = JSON.parse(fromB64u(parts[0]).toString('utf8')); claims = JSON.parse(fromB64u(parts[1]).toString('utf8')); }
         catch (e) { return { ok : false, reason : 'the token cannot be read' }; }
-        if (!header || header.alg !== 'EdDSA' || header.typ !== 'at+jwt' || !claims || typeof claims !== 'object') return { ok : false, reason : 'the token is not an access token of this kind' };
-        const { lib, publicKey } = await key();
-        const signed = await lib.verifyBytes(new Uint8Array(Buffer.from(parts[0] + '.' + parts[1], 'utf8')), new Uint8Array(fromB64u(parts[2])), publicKey);
+        const { lib, own } = await key();
+        if (!header || header.alg !== lib.jwtName(own.method) || header.typ !== 'at+jwt' || !claims || typeof claims !== 'object') return { ok : false, reason : 'the token is not an access token of this kind' };
+        const signed = await lib.verifyWith(own.method, own.publicKey, new Uint8Array(Buffer.from(parts[0] + '.' + parts[1], 'utf8')), new Uint8Array(fromB64u(parts[2])));
         if (!signed) return { ok : false, reason : 'the token\'s signature does not verify' };
         if (claims.iss !== ISSUER) return { ok : false, reason : 'the token was issued by another authorization server' };
         if (!audienceIsThisWorld(claims.aud)) return { ok : false, reason : 'the token was issued for another world' };
@@ -371,11 +384,13 @@ function createWorldAuth(cfg, deps)
         catch (e) { header = null; claims = null; }
         if (parts.length !== 3 || !header || !claims || typeof claims !== 'object') return { ok : false, reason : 'the subject token is not a signed value' };
         if (claims.iss === ISSUER) return verifyToken(token);
-        const entry = trust.active(claims.iss);
-        if (!entry) return { ok : false, reason : 'the subject token\'s issuer is not one this world trusts' };
-        if (header.alg !== 'EdDSA') return { ok : false, reason : 'the subject token is not signed with EdDSA' };
+        const visitor = claims.iss === claims.sub ? noteSubject(claims) : null;
         const { lib } = await key();
-        const signed = await lib.verifyBytes(new Uint8Array(Buffer.from(parts[0] + '.' + parts[1], 'utf8')), new Uint8Array(fromB64u(parts[2])), lib.hexToBytes(entry.public_key));
+        const entry = visitor ? { method : lib.methodOfDid(claims.iss) } : trust.active(claims.iss);
+        if (!entry) return { ok : false, reason : 'the subject token\'s issuer is not one this world trusts' };
+        if (header.alg !== lib.jwtName(entry.method)) return { ok : false, reason : 'the subject token is not signed with ' + entry.method + ', the method of its issuer\'s key' };
+        const publicKey = visitor ? await lib.publicKeyOf(claims.iss, header.jwk).catch(() => null) : lib.hexToBytes(entry.public_key);
+        const signed = publicKey && await lib.verifyWith(entry.method, publicKey, new Uint8Array(Buffer.from(parts[0] + '.' + parts[1], 'utf8')), new Uint8Array(fromB64u(parts[2])));
         if (!signed) return { ok : false, reason : 'the subject token\'s signature does not verify with its issuer\'s key' };
         const lapsed = !Number.isFinite(claims.exp) || claims.exp <= now() / 1000;
         if (lapsed) return { ok : false, reason : 'the subject token has expired' };
@@ -383,6 +398,7 @@ function createWorldAuth(cfg, deps)
         if (!audiences.includes(RESOURCE) && !audiences.includes(actorSub)) return { ok : false, reason : 'the subject token names neither this world nor the acting party as its audience' };
         if (typeof claims.sub !== 'string' || !claims.sub) return { ok : false, reason : 'the subject token names no subject' };
         if (claims.act !== undefined) return { ok : false, reason : 'a subject token of another issuer that names actors is not accepted' };
+        if (visitor) return { ok : true, claims : { iss : ISSUER, sub : visitor, exp : claims.exp }, scopes : [], actors : [], foreign : true };
         return { ok : true, claims, scopes : String(claims.scope || '').split(' ').filter(Boolean), actors : [], foreign : true };
     }
 
@@ -405,9 +421,16 @@ function createWorldAuth(cfg, deps)
         return { sub : verified.claims.sub, iss : issuerOf(verified.claims) };
     }
 
+    /** Whether this world has banned the subject of a verified token, or any actor in its chain. */
+    function anyBarred(verified)
+    {
+        return [ verified.claims.sub, ...verified.actors.map((a) => a.sub) ].some(barred);
+    }
+
     /** Whether a verified token, and its holder's grant records here, cover `need`. */
     function covers(verified, need)
     {
+        if (anyBarred(verified)) return false;
         if (verified.actors && verified.actors.length) return actorCovers(verified, need);
         return verified.scopes.includes(need.scope) && grants.holds(verified.claims.sub, need.scope, need.resource);
     }
@@ -585,8 +608,10 @@ function createWorldAuth(cfg, deps)
         const subjectV = await verifySubjectToken(subjectToken, actor);
         if (!subjectV.ok) return { error : 'invalid_request', description : 'the subject token: ' + subjectV.reason };
         const principal = currentParty(subjectV);
+        const refused = { error : 'invalid_request', description : 'no grant record of this world lets ' + actor + ' act for ' + principal.sub };
+        if (barred(actor) || anyBarred(subjectV)) return refused;
         const allowed = grantedScopesFor(actor, principal);
-        if (!allowed.length) return { error : 'invalid_request', description : 'no grant record of this world lets ' + actor + ' act for ' + principal.sub };
+        if (!allowed.length) return refused;
         const asked = scope === undefined ? allowed : String(scope).split(' ').filter(Boolean);
         const scopes = policy.SCOPES.filter((s) => asked.includes(s) && allowed.includes(s));
         if (!scopes.length) return { error : 'invalid_scope', description : 'no grant record for acting covers the scope asked for' };
@@ -615,7 +640,7 @@ function createWorldAuth(cfg, deps)
 
     /**
      * The check of one request (see THE CHECK above). Calls next() when the request may go on, with
-     * req.oslAuth = { subject, actor, scopes, presence }; otherwise answers it. The request body is held while the token is
+     * req.oslAuth = { subject, actor, actors, scopes, presence }; otherwise answers it. The request body is held while the token is
      * verified, so the handler that runs next still reads all of it.
      */
     function gate(req, res, next)
@@ -645,7 +670,7 @@ function createWorldAuth(cfg, deps)
             if (!covers(verified, need)) { req.resume(); note(req, p, verified, 'refused'); return refuse(req, res, 403, 'insufficient_scope', need, 'no grant of this world covers ' + need.scope + (need.resource === 'users' ? ' of its User resources' : '')); }
             if (need.ownUser !== undefined && owners.get(String(need.ownUser)) !== ownerKey(verified.claims.sub, (verified.actors[0] || {}).sub)) { req.resume(); note(req, p, verified, 'refused'); return refuse(req, res, 403, 'insufficient_scope', need, 'a visitor may remove only its own User'); }
             note(req, p, verified, 'allowed');
-            req.oslAuth = { subject : verified.claims.sub, actor : verified.actors.length ? verified.actors[0].sub : null, scopes : verified.scopes.slice(), presence : presenceOf(verified) };
+            req.oslAuth = { subject : verified.claims.sub, actor : verified.actors.length ? verified.actors[0].sub : null, actors : verified.actors.map(({ sub }) => sub), scopes : verified.scopes.slice(), presence : presenceOf(verified) };
             req.oslRecheck = () => {
                 const lapsed = !(now() / 1000 < verified.claims.exp);
                 if (!lapsed && covers(verified, need)) return true;
@@ -758,6 +783,8 @@ function createWorldAuth(cfg, deps)
         trust,
         decisions : () => log.map((d) => Object.assign({}, d, { actors : d.actors.slice() })),
         publicKey : publicKeyHex,
+        method : methods[0],
+        methods,
         exchangeToken,
         grantedScopes,
         grantedScope,

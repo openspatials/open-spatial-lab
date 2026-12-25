@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walk into a real place</title>
+<meta name="description" content="Choose a real place and walk into its world.">
+<link rel="icon" href="data:,">
+<link rel="alternate" type="application/json" href="/places.json" title="The same list as data">
+<link rel="stylesheet" href="/places/places.css">
+<script type="importmap">
+{ "imports": {
+  "#universal-manifest": "/vendor/universal-manifest/universal-manifest.mjs",
+  "#um-lab-evaluator": "/vendor/universal-manifest/lab-evaluator.mjs"
+} }
+</script>
+<script type="module" src="/places/places.mjs"></script>
+</head>
+<body>
+<a class="skip" href="#places">Skip to the places</a>
+<main>
+  <header>
+    <h1>Walk into a real place</h1>
+    <p>Choose one of these. A made-up room opens for it.</p>
+  </header>
+  <div class="map" id="map" aria-hidden="true"></div>
+  <form role="search" id="find">
+    <label><span>Search</span><input id="search" type="search" autocomplete="off" placeholder="Place, city or host"></label>
+  </form>
+  <p id="count" role="status">Loading</p>
+  <ul id="places" aria-label="Places" tabindex="-1"></ul>
+  <footer>
+    <p>The rooms are not copies of the real places.</p>
+    <details><summary>Credits and data</summary>
+      <p>Place data: Overture Maps Foundation, CDLA-Permissive-2.0. Heights: Copernicus DEM, © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under Copernicus by the European Union and ESA. Map outline: Natural Earth, public domain.</p>
+      <p><a href="/places.json">This list as data</a></p>
+    </details>
+  </footer>
+</main>
+</body>
+</html>

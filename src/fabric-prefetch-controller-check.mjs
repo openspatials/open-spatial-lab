@@ -634,6 +634,21 @@ await check("warm completion resumes at 3:0 while cold starts at null with exact
   assert.equal(cold.controller.completionDebug().origin_prefetch.resume_cursor, null);
 });
 
+await check("a placed ring is never the anchor of a completion: a configured one is, or none", async () => {
+  const ring = { ...portal("1"), portal_id: 1, placed: true };
+  const alone = makeEnv();
+  alone.controller.reset({ world: world([ring], "destination"), clientMode: "player" });
+  alone.controller.startCompletion({ origin_entity_ids: [], origin_entity_count: 0 });
+  await settle(alone);
+  assert.deepEqual(alone.urls, []);
+  const mixed = makeEnv();
+  mixed.controller.reset({ world: world([ring, portal("a")], "destination"), clientMode: "player" });
+  mixed.queue.push(chunk({ id: "full", totals: { fabric_entities: 0 } }));
+  mixed.controller.startCompletion({ origin_entity_ids: [], origin_entity_count: 0 });
+  await settle(mixed);
+  assert.ok(mixed.urls.some((url) => /region\?anchor_portal_id=a&/.test(url)) && !mixed.urls.some((url) => /anchor_portal_id=1&/.test(url)), String(mixed.urls));
+});
+
 await check("completion pacing, 64-chunk ceiling, cancellation, unsupported response, and errors are contained", async () => {
   const paced = makeEnv();
   const a = portal("a");
@@ -1166,6 +1181,6 @@ await catchMutation("debug-shape-drift", async () => {
   assert.equal(env.controller.debug().keyed.portal_count, 1);
 });
 
-assert.equal(assertions, 23);
+assert.equal(assertions, 24);
 assert.equal(mutationsCaught, 19);
 process.stdout.write(`feature_FABRIC_PREFETCH_CONTROLLER PASS ${assertions}/${assertions} mutations=${mutationsCaught}/${mutationsCaught}\n`);

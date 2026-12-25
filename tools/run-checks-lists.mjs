@@ -170,6 +170,7 @@ const MORE = [
   { file: "src/homepage-scroll-e2e.mjs", ports: one("OSL_HOMEPAGE_SCROLL_PORT"), browser: true, timeoutS: 600 },
   { file: "src/x3d-route-check.mjs", ports: (p) => ({ OSL_TEST_PORT_BASE: p(0) }), browser: true, timeoutS: 1800, faultsFlag: true, faultsTimeoutS: 3600 },
   { file: "src/x3d-portal-optics-check.mjs", ports: (p) => ({ OSL_TEST_PORT_BASE: p(0) }), browser: true, timeoutS: 1800, faultsFlag: true, faultsTimeoutS: 3600 },
+  { file: "tools/places/check.mjs", args: ["--only", "rules,signed,slow,loops,agent,lines"], ports: one("OSL_PLACES_PORT") },
   { file: "tools/check-worlds.mjs", lab: true },
 ];
 

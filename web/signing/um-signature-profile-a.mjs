@@ -186,10 +186,11 @@ export function computeSigningInputString(manifest, opts = {}) {
  *   embedPublicKey  default true — sets publicKeySpkiB64 (suite escape hatch)
  *   created         default: new Date().toISOString(); pass null to omit
  *   exclude         extra top-level members to exclude from the signing input
+ *   publicKey       the raw public half; needed for a private CryptoKey that cannot be copied out
  */
 export async function sign(obj, privateKeyInput, opts = {}) {
   const privateKey = await importPrivateKey(privateKeyInput);
-  const rawPublicKey = await derivePublicKeyRaw(privateKey);
+  const rawPublicKey = opts.publicKey ?? await derivePublicKeyRaw(privateKey);
   const spki = rawPublicKeyToSpki(rawPublicKey);
 
   const didKey = publicKeyToDidKey(rawPublicKey);

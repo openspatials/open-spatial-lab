@@ -1,7 +1,7 @@
 'use strict';
 
 /*
- * The whole of check.js over HTTPS, as the demo would run in public: four host names behind one proxy, each forwarded to
+ * The whole of check.js over HTTPS, as the demo would run in public: five host names behind one proxy, each forwarded to
  * its own port.
  *
  *   node tools/crossing-demo/check-https.js [the same options as check.js]
@@ -22,7 +22,7 @@ const { makeTempDir } = require('../arch-i1/lib');
 const args = process.argv.slice(2);
 const PORT = args.includes('--port') ? Number(args[args.indexOf('--port') + 1]) : 17940;
 const PROXY = PORT + 8;
-const NAMES = ['page.localhost', 'world-a.localhost', 'world-b.localhost', 'agent.localhost'];
+const NAMES = ['page.localhost', 'world-a.localhost', 'world-b.localhost', 'agent.localhost', 'world-c.localhost'];
 
 function certificate() {
   const dir = makeTempDir('https');

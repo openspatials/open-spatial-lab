@@ -1,0 +1,424 @@
+{
+  "host": {
+    "name": "Ocean host"
+  },
+  "room": "#5cc4b8",
+  "places": [
+    {
+      "key": "sydney-opera-house",
+      "kit": "stage",
+      "asks": [
+        {
+          "name": "display_name",
+          "required": true
+        },
+        {
+          "name": "preferences",
+          "required": false
+        }
+      ],
+      "name": "Sydney Opera House",
+      "locality": "Sydney",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": -33.858667,
+            "lon": 151.214028,
+            "h": 32.5
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "5d5da283-f42e-494b-8b6d-2d5a4c420a71",
+            "seen": "2026-12-16.0",
+            "name": "सिडनी ओपेरा हाउस"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q45178",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "ueno-zoo",
+      "kit": "zoo",
+      "asks": [
+        {
+          "name": "display_name",
+          "required": true
+        },
+        {
+          "name": "preferences",
+          "required": false
+        }
+      ],
+      "name": "Ueno Zoo",
+      "locality": "Tokyo",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 35.71687856,
+            "lon": 139.77015097,
+            "h": 45.7
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "dd8120ff-d32d-465f-ae03-1c3476a64ff9",
+            "seen": "2026-12-16.0",
+            "name": "上野動物園"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q162722",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "gardens-by-the-bay",
+      "kit": "park",
+      "asks": [
+        {
+          "name": "display_name",
+          "required": true
+        },
+        {
+          "name": "preferences",
+          "required": false
+        }
+      ],
+      "name": "Gardens by the Bay",
+      "locality": "Singapore",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 1.282175603996362,
+            "lon": 103.86373024963896,
+            "h": 12
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "ce3398cf-fa03-4c79-a524-ea38391712b6",
+            "seen": "2026-12-16.0",
+            "name": "濱海灣花園"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q630135",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "central-park",
+      "kit": "park",
+      "asks": [
+        {
+          "name": "display_name",
+          "required": true
+        },
+        {
+          "name": "preferences",
+          "required": false
+        }
+      ],
+      "name": "Central Park",
+      "locality": "New York",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 40.782609,
+            "lon": -73.96554785,
+            "h": 8.4
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "93e8cf9b-1ec8-48ec-ae76-87692f8252a6",
+            "seen": "2026-12-16.0",
+            "name": "Central Park"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q160409",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "space-needle",
+      "kit": "landmark",
+      "asks": [
+        {
+          "name": "display_name",
+          "required": true
+        },
+        {
+          "name": "preferences",
+          "required": false
+        }
+      ],
+      "name": "Space Needle",
+      "locality": "Seattle",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 47.62050346772,
+            "lon": -122.34930484786,
+            "h": 14.4
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "2f099609-47e9-4c3e-bfeb-072ccd609a03",
+            "seen": "2026-12-16.0",
+            "name": "Space Needle"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q5317",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "griffith-observatory",
+      "kit": "observatory",
+      "asks": [
+        {
+          "name": "display_name",
+          "required": true
+        },
+        {
+          "name": "preferences",
+          "required": false
+        }
+      ],
+      "name": "Griffith Observatory",
+      "locality": "Los Angeles",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 34.11838642576691,
+            "lon": -118.30036819647808,
+            "h": 317.7
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "bf06b83c-9d72-469d-a948-e1df01437bda",
+            "seen": "2026-12-16.0",
+            "name": "Griffith Observatory"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q575901",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "stanley-park",
+      "kit": "park",
+      "asks": [
+        {
+          "name": "display_name",
+          "required": true
+        },
+        {
+          "name": "preferences",
+          "required": false
+        }
+      ],
+      "name": "Stanley Park",
+      "locality": "Vancouver",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 49.30425716,
+            "lon": -123.14425031,
+            "h": 21.3
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "f23d66b1-c4ab-4eb1-b474-77c848de5128",
+            "seen": "2026-12-16.0",
+            "name": "Stanley Park"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q1126258",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "colosseum",
+      "kit": "landmark",
+      "asks": [
+        {
+          "name": "display_name",
+          "required": true
+        },
+        {
+          "name": "preferences",
+          "required": false
+        }
+      ],
+      "name": "Colosseum",
+      "locality": "Rome",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 41.890169444444,
+            "lon": 12.492269444444,
+            "h": 66.7
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "ffc60cc2-9582-444f-b8dc-61b602d2949b",
+            "seen": "2026-12-16.0",
+            "name": "Κολοσσαίο"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q10285",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    }
+  ]
+}

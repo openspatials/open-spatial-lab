@@ -538,8 +538,12 @@ async function joinWire(base, opts)
         }
         // A join without a pilot statement (a client that predates it): it proceeds, and its User reads pilot "unstated".
         {
-            const body = await hs.presentation({ values: Object.assign({}, opts.wallet.claims), key: await hs.visitKey(), audience: base + '/', pilot });
+            const { signForm } = await import(require('url').pathToFileURL(require('path').join(__dirname, '..', '..', 'web', 'signing', 'index.mjs')).href);
+            const oldKey = await hs.visitKey();
+            const body = await hs.presentation({ values: Object.assign({}, opts.wallet.claims), key: oldKey, audience: base + '/', pilot });
             delete body.pilot;
+            const { signature, pilot: unsaid, ...older } = body.proof; // its proof did not hold the statement either
+            body.proof = await signForm(older, oldKey);
             const r = await request('POST', base + '/wow/user', body, { Accept: WOW });
             const a = r.json || {};
             const made = /^wow\/user\/(\d+)$/.exec(a.user || '');

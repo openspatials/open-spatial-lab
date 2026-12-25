@@ -492,7 +492,7 @@ await runCheck("C3-crossing-handshake-extension-airport-cutover", async () => {
     },
     audience: "https://skyport.world.example/",
     pilot: "agent",
-    created: "2026-11-26T20:05:00Z",
+    created: "2026-11-26T20:05:10Z",
   });
   const joined = await hs.join(pres);
   assert.equal(joined.status, 201, `v0.7 handshake join failed: ${JSON.stringify(joined.answer)}`);

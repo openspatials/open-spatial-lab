@@ -9,6 +9,8 @@
  *   CROSSING_WORLD    this world's public address, ending in "/"
  *   CROSSING_PAGE     the demo page's address; no other page may use this world
  *   CROSSING_SECRET   the agent's secret at this world, 32 characters or more, agreed with whoever runs the page
+ *   CROSSING_RECORDS, CROSSING_MODERATOR and CROSSING_CONTACT   optional; see start.js
+ *   CROSSING_B_SIGNING  (optional) the signature methods this world accepts; see start.js
  */
 
 const path = require('path');

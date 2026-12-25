@@ -12,8 +12,9 @@
  *   G2a-G2d   observers: the observe grant, people only under the presence grant on every path, every       (checks-observers.js)
  *             revision to every observer, the token as the stream's first message and never in a URL
  *   G3a-G3b   withdrawal: the next request refused, the stream closed within 5 seconds; expired tokens      (checks-withdrawal.js)
- *   G4a-G4b   delegation: an exchanged token (RFC 8693) for an agent acting for a visitor, under the       (checks-delegation.js)
- *             visitor's grant record; a chain of actors, decided on the current actor, logged whole
+ *   G4a-G4c   delegation: an exchanged token (RFC 8693) for an agent acting for a visitor, under the       (checks-delegation.js)
+ *             visitor's grant record; a chain of actors, decided on the current actor, logged whole; a ban
+ *             of any party in the chain stops it (G4c)
  *   G5        hosts: two worlds with separate authorization servers; a host writes into an included world only
  *             with a token that world issued by exchange, from a subject token of an issuer it trusts
  *   G6        per-resource grants: a write grant names one node

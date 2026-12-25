@@ -1,11 +1,12 @@
 'use strict';
 
 /*
- * The errand agent of the crossing demo, in its own process. It has a name and a secret of its own at each world. To
- * act for a visitor it also needs a note that visitor signed. World B exchanges the two for a token that names both
- * (RFC 8693), and decides on each request from its own grant records.
+ * The errand agent of the crossing demo, in its own process. It has another ID and secret at each world, so its ID does not
+ * join what two worlds know. Its name does, and so does asking the agent itself (/about): README.md says so. To act for a
+ * visitor it also needs a note that visitor signed. World B exchanges the two for a token that names both (RFC 8693), and
+ * decides on each request from its own grant records.
  *
- *   GET  /about                 the agent's name
+ *   GET  /about?world={base}    the agent's ID at that world
  *   POST /errand                { note, visitor }: enter world A as itself, take A's portal to world B, exchange the
  *                               note there, enter as an agent and watch B's event stream
  *   POST /errand/{id}/order     leave an order on B's order board (allowed)
@@ -18,34 +19,16 @@
 const crypto = require('crypto');
 const http = require('http');
 const { settings, crossOrigin, send, readJson, guard, serve } = require('./common');
+const { agentSteps } = require('./agent-steps');
 
-const TOKEN = 'urn:ietf:params:oauth:token-type:access_token';
 const at = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
 
 async function main() {
   const config = settings();
-  const { baseOf, enterWorld } = await import('../../web/wow-handshake.mjs');
   const { watch } = await import('./visitor.mjs');
+  const { ownToken, tokenFor, ask, enter, cross } = await agentSteps(config);
   const errands = new Map();
   const starting = new Set();
-  const wallet = (name) => ({ pilot: 'agent', claims: { display_name: name, avatar: { uri: 'https://agent.example/avatar.glb', label: 'Errand agent' }, preferences: { language: 'en' }, no_adverts: false } });
-
-  async function askToken(base, fields, basic) {
-    const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
-    if (basic) headers.Authorization = 'Basic ' + Buffer.from(encodeURIComponent(config.id) + ':' + encodeURIComponent(config.secrets[base])).toString('base64');
-    const r = await fetch(new URL('oauth/token', base), { method: 'POST', headers, body: new URLSearchParams({ ...fields, resource: base }) });
-    const json = await r.json();
-    if (!r.ok) throw Object.assign(new Error('the world gave no token: ' + (json.error_description || json.error)), { status: 403 });
-    return json.access_token;
-  }
-  const ownToken = (base) => askToken(base, { grant_type: 'client_credentials' }, true);
-
-  /** One World API request; the answer is the world's own status and reason. */
-  async function ask(errand, method, path, body) {
-    const r = await fetch(new URL(path, errand.base), { method, headers: { Accept: 'application/wow+json', Authorization: 'Bearer ' + errand.token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-    const json = await r.json().catch(() => null);
-    return { status: r.status, json, reason: r.ok ? null : (json && (json.error_description || json.error)) || null };
-  }
 
   async function begin(asked, caller) {
     if (!gate.room([...errands.values(), ...starting], config.limits.errands, caller)) throw Object.assign(new Error('the agent is busy; try again in a few minutes'), { status: 503 });
@@ -55,21 +38,14 @@ async function main() {
   }
 
   async function go({ note, visitor }, caller) {
-    const here = { base: config.start, token: await ownToken(config.start) };
-    const start = await enterWorld(here.base, { wallet: wallet('Errand agent'), token: here.token });
-    if (!start.answer.user) throw new Error('world A did not let the agent in: ' + start.answer.reason);
-    const portal = await ask(here, 'GET', 'wow/portal/1');
-    if (portal.status !== 200) throw new Error('world A showed no portal: ' + portal.reason);
-    await ask(here, 'DELETE', start.answer.user);
-    const base = baseOf(portal.json.destination);
-    if (!config.secrets[base]) throw Object.assign(new Error('the agent has no name at ' + base), { status: 403 });
-    const token = await askToken(base, { grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange', subject_token: String(note), subject_token_type: 'urn:ietf:params:oauth:token-type:jwt', actor_token: await ownToken(base), actor_token_type: TOKEN });
+    const base = await cross();
+    const token = await tokenFor(base, note);
     const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
     const errand = { id: crypto.randomBytes(12).toString('hex'), caller, until: Date.now() + config.limits.pass_s * 1000, base, token, stream: { open: false, events: 0 } };
-    const entry = await enterWorld(base, { wallet: wallet('Errand agent for ' + String(visitor || 'a visitor').slice(0, 40)), token });
-    if (!entry.answer.user) throw new Error('world B did not let the agent in: ' + entry.answer.reason);
+    const answer = await enter(base, token, 'Errand agent for ' + String(visitor || 'a visitor').slice(0, 40), 'world B');
     const { json: graph } = await ask(errand, 'GET', 'wow/spatial/1');
-    const { json: root } = await ask(errand, 'GET', 'wow/spatial/1/node/' + graph.rootNodeID);
+    const { json: root, reason } = await ask(errand, 'GET', 'wow/spatial/1/node/' + (graph || {}).rootNodeID);
+    if (reason) throw new Error('world B did not show the agent its things: ' + reason);
     errand.things = Object.fromEntries(root.children.map((n) => [n.label, n]));
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('world B\'s stream did not open')), 5000);
@@ -79,7 +55,7 @@ async function main() {
       });
     });
     errands.set(errand.id, errand);
-    return { id: errand.id, came_from: here.base, world: base, acts_for: claims.sub, agent: claims.act.sub, scope: claims.scope, outcome: entry.answer.outcome, user: entry.answer.user, stream: errand.stream };
+    return { id: errand.id, came_from: config.start, world: base, acts_for: claims.sub, agent: claims.act.sub, scope: claims.scope, outcome: answer.outcome, sees: root.children.map((n) => n.label), user: answer.user, stream: errand.stream };
   }
 
   async function attempt(errand, what) {
@@ -94,7 +70,11 @@ async function main() {
   async function route(req, res) {
     if (!crossOrigin(req, res, config.pages)) return send(res, 403, { error: 'this page may not send the agent' });
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
-    if (req.method === 'GET' && req.url === '/about') return send(res, 200, { id: config.id });
+    const { pathname, searchParams } = new URL(req.url, 'http://agent');
+    if (req.method === 'GET' && pathname === '/about') {
+      const id = config.ids[searchParams.get('world')];
+      return id ? send(res, 200, { id }) : send(res, 404, { error: 'the agent has no name at that world' });
+    }
     if (req.method === 'POST' && !gate.work(req)) return send(res, 429, { error: 'too many errands from your address; wait a few seconds and try again' });
     if (req.method === 'POST' && req.url === '/errand') return send(res, 201, await begin(await readJson(req), gate.callerOf(req)));
     const m = /^\/errand\/([0-9a-f]{24})(?:\/(order|price))?$/.exec(req.url);

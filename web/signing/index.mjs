@@ -66,6 +66,25 @@ export {
   splitDidUrl,
 } from "./did.mjs";
 
+// The methods of the Lab's own crossing (ES384 and Ed25519) and the rule for choosing one.
+export {
+  METHODS,
+  UNSTATED_METHODS,
+  VISITOR_METHODS,
+  chooseMethod,
+  didOf,
+  jwtHeader,
+  jwtName,
+  makeKey,
+  methodOfDid,
+  publicKeyOf,
+  refuseMethod,
+  signForm,
+  signWith,
+  verifyForm,
+  verifyWith,
+} from "./methods.mjs";
+
 // Codecs (exported for tests and adjacent tooling).
 export {
   BASE58BTC_MAX_CHARS,

@@ -129,4 +129,10 @@ No redistribution-prohibited avatar or raw third-party animation source file is 
 The airport interface images in `web/assets/hud/` (round profile images) were generated for this project from its own prompts. They picture the lab's fictional travelers and storefronts.
 
 
+## Place data
+
+- `tools/places/known-ids.json` and `tools/places/hosts/*.json`: names, IDs and positions of 20 places from [Overture Maps](https://overturemaps.org/), places theme, release 2026-12-16.0, under [CDLA-Permissive-2.0](https://cdla.dev/permissive-2-0/) (`licenses/CDLA-Permissive-2.0.txt`). Some names were changed to a common English name.
+- The heights in `tools/places/hosts/*.json` come from Copernicus DEM GLO-30: © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under Copernicus by the European Union and ESA; all rights reserved.
+- `web/places/land.svg`: made from [Natural Earth](https://www.naturalearthdata.com/) 1:110m land, public domain.
+
 Full CC0, CC BY 4.0, SIL OFL 1.1, MIT, and SCEA license texts are included in `licenses/`.

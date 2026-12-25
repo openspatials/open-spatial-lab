@@ -10,6 +10,8 @@
  *   G4b  a chain: helper H acts for G, which acts for V. The token carries the whole `act` chain (H, then G); B logs
  *        the whole chain, and decides on the current actor (H) and its grant record: once H's record is withdrawn,
  *        H's next write is refused (403), though V and G still hold theirs
+ *   G4c  a ban reaches the whole chain: when B bans V, G or H (auth_server.barred), H's next write for G for V is refused
+ *        (403), H's stream closes within 5 s and no exchange gives a new token, though every grant record still holds
  *   G5   worlds A and B run separate authorization servers. Host A cannot write into B as itself; it can with a token
  *        B's authorization server issued by exchange (the viewer's token from A's issuer, which B trusts, as the
  *        subject; A, named by its base URL, as the actor). A subject token from an issuer B does not trust, and the
@@ -129,6 +131,47 @@ async function delegationChecks(ports) {
   }, {}, [
     { name: 'B decides on the subject instead of the current actor', because: /after H's grant record was withdrawn H's write answered 200/, impl: authEdit('grants.holdsFor(actor.sub, principal, need.scope, need.resource)', 'grants.holds(verified.claims.sub, need.scope, need.resource)') },
     { name: 'B logs only the last actor', because: /"actors":\["helper-h"\].*not the whole chain/, impl: authEdit('actors : verified.actors.map((a) => a.sub),', 'actors : verified.actors.slice(0, 1).map((a) => a.sub),') },
+  ]);
+
+  // ---- G4c ----------------------------------------------------------------------------------------------
+  await run('G4c', 'a ban reaches the whole chain: when B bans the visitor V, the agent G or the helper H, H\'s next write for G for V answers 403, H\'s stream closes within 5 s and no exchange gives a new token, though every grant record still holds; with the ban lifted H writes again', async (impl) => {
+    const failures = [];
+    const banned = new Set();
+    const grants = [
+      ...lab.grantsFor('operator', ['read', 'write']),
+      ...lab.grantsFor('visitor-v', ['read', 'write', 'observe']),
+      ...lab.grantsFor('agent-g', ['read']),
+      ...lab.grantsFor('helper-h', ['read']),
+      ...['write', 'observe'].flatMap((scope) => [{ subject: 'agent-g', scope, resource: 'world', acting_for: 'visitor-v' }, { subject: 'helper-h', scope, resource: 'world', acting_for: 'agent-g' }]),
+    ];
+    const B = await lab.authWorld('b', ports.next(), { base: '/w/b', grants, barred: (name) => banned.has(name), edits: impl.edits });
+    try {
+      const root = await rootOf(B);
+      const [tV, tG, tH] = [await B.token('visitor-v'), await B.token('agent-g'), await B.token('helper-h')];
+      const tGV = (await B.exchange(tV, tG)).json.access_token;
+      const tHGV = (await B.exchange(tGV, tH)).json.access_token;
+      const write = async () => (await addUnder(B, root, tHGV, 'as helper for G for V')).status;
+      if (await write() !== 200) failures.push('H cannot write before any ban');
+      for (const name of ['visitor-v', 'agent-g', 'helper-h']) {
+        const stream = await B.stream('events', tHGV);
+        await lab.settle(stream, 'hello');
+        banned.add(name);
+        const at = Date.now();
+        const status = await write();
+        if (status !== 403) failures.push(`with ${name} banned, H's write answered ${status}`);
+        const ex = await B.exchange(tGV, tH);
+        if (ex.status !== 400) failures.push(`with ${name} banned, the exchange answered ${ex.status}`);
+        while (!stream.closedAt && Date.now() - at < 5000) await lab.sleep(50);
+        if (!stream.closedAt) failures.push(`with ${name} banned, H's stream stayed open`);
+        banned.delete(name);
+      }
+      if (await write() !== 200) failures.push('H cannot write after the bans were lifted');
+    } finally { await B.close(); }
+    return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : 'V, G or H banned: each time H\'s write 403, the exchange 400, the stream closed; lifted: H writes again' };
+  }, {}, [
+    { name: 'B asks only about the current actor', because: /^with visitor-v banned, H's write answered 200.*with agent-g banned, H's write answered 200/, impl: authEdit('return [ verified.claims.sub, ...verified.actors.map((a) => a.sub) ].some(barred);', 'return verified.actors.slice(0, 1).map((a) => a.sub).some(barred);') },
+    { name: 'B asks only about the person', because: /^with agent-g banned, H's write answered 200/, impl: authEdit('return [ verified.claims.sub, ...verified.actors.map((a) => a.sub) ].some(barred);', 'return barred(verified.claims.sub);') },
+    { name: 'B gives a banned party a new token', because: /^with visitor-v banned, the exchange answered 200/, impl: authEdit('        if (barred(actor) || anyBarred(subjectV)) return refused;\n', '') },
   ]);
 
   // ---- G5 -----------------------------------------------------------------------------------------------

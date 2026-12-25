@@ -1,0 +1,309 @@
+{
+  "host": {
+    "name": "South host"
+  },
+  "room": "#e0a868",
+  "places": [
+    {
+      "key": "eiffel-tower",
+      "kit": "landmark",
+      "asks": [],
+      "name": "Eiffel Tower",
+      "locality": "Paris",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 48.85799,
+            "lon": 2.29397,
+            "h": 80
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "78bfbfa7-48a1-47e4-9fe9-18ba8dcdc254",
+            "seen": "2026-12-16.0",
+            "name": "La Dame de Fer"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q243",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "louvre",
+      "kit": "museum",
+      "asks": [],
+      "name": "Louvre",
+      "locality": "Paris",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 48.86081393,
+            "lon": 2.33762596,
+            "h": 118.8
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "0137b6d8-1049-4cf8-b3e0-215bbc30465f",
+            "seen": "2026-12-16.0",
+            "name": "Musée du Louvre"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q19675",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "colosseum",
+      "kit": "landmark",
+      "asks": [],
+      "name": "Colosseum",
+      "locality": "Rome",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 41.890169444444,
+            "lon": 12.492269444444,
+            "h": 66.7
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "ffc60cc2-9582-444f-b8dc-61b602d2949b",
+            "seen": "2026-12-16.0",
+            "name": "Κολοσσαίο"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q10285",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "trevi-fountain",
+      "kit": "landmark",
+      "asks": [],
+      "name": "Trevi Fountain",
+      "locality": "Rome",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 41.900875,
+            "lon": 12.483166666667,
+            "h": 77
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "0dfddcb8-ccbb-4dbc-81e6-2e0dded25fae",
+            "seen": "2026-12-16.0",
+            "name": "מזרקת טרווי"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q185382",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "museo-del-prado",
+      "kit": "museum",
+      "asks": [],
+      "name": "Museo del Prado",
+      "locality": "Madrid",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 40.41378995,
+            "lon": -3.69215214,
+            "h": 696.1
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "277c4560-fba1-4fa3-8fba-477f12658ec4",
+            "seen": "2026-12-16.0",
+            "name": "Museo Nacional del Prado"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q160112",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "park-guell",
+      "kit": "park",
+      "asks": [],
+      "name": "Park Güell",
+      "locality": "Barcelona",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 41.41449665,
+            "lon": 2.15269045,
+            "h": 205.3
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "ee40b3f3-5e95-496c-9bfe-3da0bf48568d",
+            "seen": "2026-12-16.0",
+            "name": "Park Güell"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q212867",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "acropolis-museum",
+      "kit": "museum",
+      "asks": [],
+      "name": "Acropolis Museum",
+      "locality": "Athens",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 37.968,
+            "lon": 23.729,
+            "h": 112.4
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "b873f631-81fb-4adc-b57f-960c9ad57e93",
+            "seen": "2026-12-16.0",
+            "name": "卫城博物馆"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q421084",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    }
+  ]
+}

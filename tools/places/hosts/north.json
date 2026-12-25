@@ -1,0 +1,345 @@
+{
+  "host": {
+    "name": "North host"
+  },
+  "room": "#7fb4e6",
+  "places": [
+    {
+      "key": "british-museum",
+      "kit": "museum",
+      "asks": [
+        {
+          "name": "display_name",
+          "required": false
+        }
+      ],
+      "name": "British Museum",
+      "locality": "London",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 51.5194133,
+            "lon": -0.1269566,
+            "h": 91.3
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "5ad6dc0a-96a0-4799-9f68-56c1c4bcc58e",
+            "seen": "2026-12-16.0",
+            "name": "The British Museum"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q6373",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "natural-history-museum",
+      "kit": "museum",
+      "asks": [
+        {
+          "name": "display_name",
+          "required": false
+        }
+      ],
+      "name": "Natural History Museum, London",
+      "locality": "London",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 51.49655694,
+            "lon": -0.1763771,
+            "h": 63.5
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "7e51de81-cd5b-4852-b530-c99d55c16984",
+            "seen": "2026-12-16.0",
+            "name": "Natural History Museum, London"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q309388",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "brandenburg-gate",
+      "kit": "landmark",
+      "asks": [
+        {
+          "name": "display_name",
+          "required": false
+        }
+      ],
+      "name": "Brandenburg Gate",
+      "locality": "Berlin",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 52.51628669,
+            "lon": 13.37776814,
+            "h": 78.5
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "a071ff52-5af8-4317-84f1-29dc88f877d2",
+            "seen": "2026-12-16.0",
+            "name": "Brandenburger Tor"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q82425",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "van-gogh-museum",
+      "kit": "museum",
+      "asks": [
+        {
+          "name": "display_name",
+          "required": false
+        }
+      ],
+      "name": "Van Gogh Museum",
+      "locality": "Amsterdam",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 52.358374087727,
+            "lon": 4.8810611944625,
+            "h": 56
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "595fa4d2-c5dc-4214-b193-96854d5eddf0",
+            "seen": "2026-12-16.0",
+            "name": "Van Gogh Museum"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q224124",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "tivoli-gardens",
+      "kit": "park",
+      "asks": [
+        {
+          "name": "display_name",
+          "required": false
+        }
+      ],
+      "name": "Tivoli Gardens",
+      "locality": "Copenhagen",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 55.67369672,
+            "lon": 12.56816726,
+            "h": 41.3
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "1fcb32a3-1028-4bff-8290-1b1c416f89cf",
+            "seen": "2026-12-16.0",
+            "name": "Tivoli"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q110289",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "croke-park",
+      "kit": "stadium",
+      "asks": [
+        {
+          "name": "display_name",
+          "required": false
+        }
+      ],
+      "name": "Croke Park",
+      "locality": "Dublin",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 53.36073756,
+            "lon": -6.25121803,
+            "h": 61.4
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "ff1ef254-03fa-4454-9bc8-46aa217e9490",
+            "seen": "2026-12-16.0",
+            "name": "Croke Park"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q478225",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      }
+    },
+    {
+      "key": "stanley-park",
+      "kit": "park",
+      "asks": [
+        {
+          "name": "display_name",
+          "required": false
+        }
+      ],
+      "name": "Stanley Park",
+      "locality": "Vancouver",
+      "anchor": {
+        "geoPose": {
+          "position": {
+            "lat": 49.30425716,
+            "lon": -123.14425031,
+            "h": 21.3
+          },
+          "angles": {
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0
+          }
+        },
+        "follows": "place",
+        "places": [
+          {
+            "scheme": "gers",
+            "kind": "place",
+            "role": "subject",
+            "id": "f23d66b1-c4ab-4eb1-b474-77c848de5128",
+            "seen": "2026-12-16.0",
+            "name": "Stanley Park"
+          },
+          {
+            "scheme": "wikidata",
+            "kind": "place",
+            "role": "subject",
+            "id": "Q1126258",
+            "seen": "2026-12-22"
+          }
+        ]
+      },
+      "licence": {
+        "data": "CDLA-Permissive-2.0",
+        "credit": "Overture Maps Foundation"
+      },
+      "listed": false
+    }
+  ]
+}

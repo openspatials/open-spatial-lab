@@ -453,7 +453,9 @@ the joining rules do not apply to it. W3 checks this sentence in the offered tex
    `preferred_height_m` and reports the others as not applied. The agent (`web/wow-handshake.mjs`,
    `PREFERENCE_MEMBERS`) and the world (`runtime/world-server/src/runtime-handshake.js`) name the same members
    (ID9).
-9. **The pilot statement, `User.pilot`.** A join carries `pilot` beside the manifest and the holder proof:
+9. **The pilot statement, `User.pilot`.** The Lab's holder proof holds the same word (`pilot`), so nobody on the way can
+   change it; a world refuses a join where the two differ, and takes a proof without it from an older visitor. A join
+   carries `pilot` beside the manifest and the holder proof:
    `human`, `agent` or `hybrid`, the visitor's statement of who is at the controls, not proof of it. The world
    copies it onto the User it makes. A join that states no pilot proceeds as far as its claims allow; the world
    sets `User.pilot` to `unstated`, its record names `pilot: "unstated"`, and the world never supplies `human`,
@@ -485,12 +487,33 @@ the joining rules do not apply to it. W3 checks this sentence in the offered tex
     the avatar file and refuses details that do not match it ("details do not match the file"), sizes the body to the
     drawn height, and draws the accepted items. A number too large for JSON cannot be signed, so the integrity check
     refuses a join that carries one (CV1, RB4, RB5, RB12, RB11).
-12. **A preference a world cannot fully meet: the `no_adverts` claim and `terms`** (the Lab's own shape). A world may
-    ask, as an optional claim, whether the visitor wants no adverts (`no_adverts`, true or false). When the world
-    cannot fully do so, its entry in `claims` carries `terms`, one sentence that says what it does instead, so the
-    visitor reads it before sending anything. A visitor who sends `true` to a world with terms gets the claim listed
-    as not satisfied with the reason "met in part: " and the terms, so the outcome is proceed-in-part by the rule
-    above. Without terms, or with `false`, the claim is satisfied (`tools/crossing-demo/check.js`, C2).
+12. **Terms and the agreement** (a Lab proposal; `web/wow-terms.mjs`, `runtime/world-server/src/runtime-agreements.js`).
+    A world may have terms (`handshake.terms`): the data agreements it accepts, what it `needs`, what it `wants`
+    with the things it leaves out and the places it closes when a visitor refuses that, and what it does `never`. The
+    practices a visitor can refuse are `adverts` and `recording`. Both sides compare the two lists with the same code.
+    A join to such a world carries `agreement` beside the manifest and the holder proof:
+    `{ record, visitor_signature }`, the signature made with the key of the manifest's subject over the record's JCS
+    bytes (RFC 8785), as an object in the shape the Lab's other signed forms have (item 13). The record is `{ type, label, state, world, visitor, terms, agreement, refuses, answer, closed,
+    left_out, unsaid, replaces, at }`; `terms` is the digest of the terms the world served, `replaces` the digest of the
+    record before it, `answer` is `enter` or `in-part`. The world works the record out again from its own terms, refuses
+    one that differs in any byte, and otherwise answers with `agreement: { record, visitor_signature,
+    world_signature }` over the same bytes. This adds to the outcome rule of item 4: without a usable agreement, or when
+    a refusal meets something the world needs, the outcome is deny with the reason; an agreement in part gives
+    proceed-in-part, also when every claim is satisfied. An agent that acts for a visitor joins under that visitor's
+    agreement and sends none. A join in the UM form is refused at a world with terms, because it carries no agreement
+    yet. How a world serves its terms and takes a change or an end is not part of this item; the crossing demo uses
+    `door/terms` and `door/agreement`. The record's `agreement` member is an address on the public MyTerms list (IEEE
+    7012-2025), used unchanged. MyTerms agreements cover the use of personal data. They do not cover whether an advert
+    is shown, or places, or entry in part, and the standard leaves the record's form and its change open; those parts
+    are the Lab's own, and this is no conformance claim (`tools/crossing-demo/check.js`, T1 to T8).
+13. **Signature methods: `osl_signing_methods`** (the Lab's own shape). A world with the setting `signing_methods`
+    states the methods it accepts, best first (`ES384`, `Ed25519`), and accepts no other, from a visitor, a
+    credential's issuer or a trusted token issuer. The visitor uses the first one that is also in its own list, and
+    sends nothing when there is none. It signs its own list into the holder proof (`signing_methods`), and the world
+    refuses a join signed with a weaker method than both have. A world without the setting states no list and accepts
+    Ed25519 only, as before. This covers the Lab's own forms. A Universal Manifest keeps the methods its own
+    specification registers, and a world with a list refuses one signed with a method outside it
+    (`web/signing/methods.mjs`, `tools/crossing-demo/check-signing.js`).
 
 V1 is the browser view of a join: in the `?wow=` player the visitor enters world A, crosses to world B, joins B
 with its avatar, display name and preferences, and B's page draws the accepted avatar at the preferred height.
@@ -533,8 +556,8 @@ No launch or deploy file sets it. With `"required"`:
 1. **The world's own authorization server** (`runtime/world-server/src/world-auth.js`, settings `auth_server`): a
    grant store (subject, scope, resource `world`, `users` or one node `wow/spatial/{g}/node/{n}`, optional expiry,
    withdrawal, and for delegation `acting_for` and `subject_issuer`), a token endpoint at `{base}oauth/token`
-   (client credentials and token exchange, `resource` must be the base URL), short-lived tokens signed with Ed25519
-   by the Lab's own signing code (`web/signing`; a JWT access token, `typ` `at+jwt`), protected resource metadata at
+   (client credentials and token exchange, `resource` must be the base URL), short-lived tokens signed with Ed25519,
+   or with the first of the world's `signing_methods`, by the Lab's own signing code (`web/signing`; a JWT access token, `typ` `at+jwt`), protected resource metadata at
    `{origin}/.well-known/oauth-protected-resource{path prefix}` (its `resource` is the base URL) and authorization
    server metadata.
 2. **Every route enforces its scope** (`runtime/world-server/src/world-auth-policy.js`): `read` for every GET and HEAD
@@ -560,7 +583,7 @@ No launch or deploy file sets it. With `"required"`:
    that node or on the world; a write grant on one node covers no other node. Observe and enter grants name the
    world only; only read names `users`.
 8. **Token exchange (RFC 8693)**: `subject_token` (this world's, or from an issuer in `auth_server.trusted_issuers`,
-   `{ issuer, public_key }`, whose audience is the base URL or the actor) and `actor_token` (this world's token for
+   `{ issuer, public_key, method? }`, whose audience is the base URL or the actor) and `actor_token` (this world's token for
    the actor, by client credentials). Issued only when a grant record with `acting_for` lets the actor act for the
    party acted for (the subject, or the subject token's current actor); the token keeps `sub` (and `sub_iss` for
    another issuer's subject) and carries `act`, the current actor outermost. A request with it is decided on the

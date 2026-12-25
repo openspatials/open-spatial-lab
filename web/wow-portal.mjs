@@ -25,6 +25,7 @@ export const PREVIEW_COLOR = "#28344f";
 export const REFUSAL = Object.freeze({
   NO_DESTINATION: "no destination: this portal leads nowhere",
   OFFLINE: "destination offline",
+  REFUSED: "destination refused",
   NO_ARRIVAL: "arrival node not found",
 });
 
@@ -74,9 +75,10 @@ async function readJsonOnce(url, opts) {
   try {
     const r = await fetchImpl(url, { headers: { Accept: ACCEPT }, cache: "no-store", signal: controller ? controller.signal : undefined });
     if (!r.ok) {
-      try { await r.text(); } catch { /* ignore */ }
+      const said = await r.json().catch(() => null);
       const error = new Error(`${url} answered ${r.status}`);
       error.status = r.status;
+      error.said = (said && (said.error_description || said.message || said.error)) || "no reason given";
       throw error;
     }
     return await r.json();
@@ -147,6 +149,7 @@ export async function crossPortal(portal, opts = {}) {
   try {
     await readJson(new URL("wow/world", destination.base).href, opts);
   } catch (error) {
+    if (error.status >= 400 && error.status < 500) return { crossed: false, destination: resource.destination, reason: `${REFUSAL.REFUSED}: ${destination.base} answered HTTP ${error.status}, ${error.said}` };
     return { crossed: false, destination: resource.destination, reason: `${REFUSAL.OFFLINE}: ${destination.base} did not answer (${error.status ? `HTTP ${error.status}` : "no connection"})` };
   }
   let arrival = null;

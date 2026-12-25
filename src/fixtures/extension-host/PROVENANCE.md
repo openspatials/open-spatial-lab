@@ -1,7 +1,8 @@
 # Extension host fixtures: provenance
 
 The three `.wasm` files and `stool-map.json` come from public RP1 repositories of Metaversal Corporation, all under
-the Apache License 2.0, whose text is the `LICENSE` file at the repository root. They are copied unchanged. `test-modules.mjs` is written for this repository and builds its modules from bytes. `net-server.mjs`
+the Apache License 2.0, whose text is the `LICENSE` file at the repository root. They are copied unchanged, except for the paths in
+`map.wasm` (below). `test-modules.mjs` is written for this repository and builds its modules from bytes. `net-server.mjs`
 (the test server of the network cases) is also written for this repository. Nothing under `src/fixtures/` goes into a
 site package.
 
@@ -30,7 +31,10 @@ Toolchain for every `.wasm` file: rustc 1.95.0 (59807616e 2026-04-14), cargo 1.9
 - Source: `tools/wasm/map` of Sneeze `986fc4cb3da8`, with its dependency moved from `sneeze` 0.1.2 to `sneeze` 0.2.0
   from crates.io and its `Open`/`Close` moved to the 0.2.0 `HOST` handle.
 - Size: 94,082 bytes.
-- SHA-256: `d36685f9f4757e9c7255a7ee138dca5a0d8fb3475df27a038f29fd935550a763`
+- SHA-256: `f0515921b083c444c93514b10f1020d60a99af049bb706553af921db797f0268`
+- Its error texts name source files by path. The paths of the computer that built it were replaced by neutral ones of the
+  same length (`/home/build/...`). Only those 30 bytes of the data section differ from the build, so a new build does not
+  give the same checksum. `quickstart.wasm` keeps its paths, because a signed fixture names its checksum.
 - Imports: `Sneeze.Call`.
 - Behavior the checks rely on: in `Open` it calls FABRIC NODE_MAP_DATA with the path `Scene`. RP1's engine host,
   given `stool-map.json`, logged `[MAP] Injected 1 nodes` and loaded `assets/Stool.glb`.

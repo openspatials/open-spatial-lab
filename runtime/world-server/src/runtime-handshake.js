@@ -36,11 +36,12 @@
  * the record carry `osl_preferences_applied`: every member received, true when this world applied it (the lab
  * applies preferred_height_m), false otherwise. No received member is left out of it.
  *
- * A preference this world cannot fully meet: a claim whose value is a yes or no wish (no_adverts) may carry `terms`, one
- * plain sentence in this world's configuration that says what it can do instead. The World resource states the terms
- * with the claim, so a visitor reads them before sending anything. A visitor who then asks for it (true) gets the
- * claim back not satisfied, "met in part: ..." and the terms, and the outcome rule above does the rest: the entry is
- * in part when the claim is optional.
+ * Terms (a Lab proposal): a world may have a terms file (cfg.handshake.terms, web/wow-terms.mjs). A join then also carries
+ * `agreement`, a record of what the visitor refuses and what the world closes in return, signed by the visitor's key. It is
+ * settled last (runtime-agreements.js). No usable agreement gives "deny" with the reason, an agreement in part gives
+ * "proceed-in-part", and the answer returns the record with this world's signature. An agent that acts for a visitor
+ * joins under that visitor's agreement and sends none. A join in the UM form carries no agreement yet, so a world with
+ * terms refuses it.
  *
  * The pilot statement (User.pilot): a join carries `pilot`, what the visitor states about who is at the controls
  * (human, agent or hybrid; PILOTS). This world copies it onto the User it makes and never supplies human, agent or
@@ -61,12 +62,35 @@
  * preferred_height_m when this world accepted one, otherwise this world's target height (cfg.handshake.target_height_m,
  * TARGET_HEIGHT_M by default).
  *
+ * WHO MAY JOIN. A world may add a rule of its own on the checked ID: cfg.handshake.admits(subject, by) gives null, or the
+ * reason of a deny. `by` is the bearer of the request (req.oslAuth: { subject, actors }), or undefined for a world without
+ * permissions. It runs after the holder proof, so a visitor who only names an ID never hears that ID's reason. verify()
+ * makes the same checks of a manifest and proof without a join, for a world that gives a pass only to a proved ID.
+ *
+ * Signature methods. A world with the setting `signing_methods` states it as `osl_signing_methods` and accepts nothing
+ * else, on this path and for a Universal Manifest join. A holder proof that carries `signing_methods` (the visitor's own
+ * list) is refused when a better method was open to both (web/signing/methods.mjs). A visitor that predates the list sends none; it enters only if this world accepts Ed25519.
+ *
+ * A join counts once, in both forms: this world remembers each proof it took for as long as that proof stays fresh, and
+ * takes none made before it started, because it no longer knows which of those it took. One gap stays: a visitor's clock
+ * may run up to FUTURE_SKEW_MS fast, so a proof dated after a restart may have been used before it.
+ *
+ * A Universal Manifest join (joinUmV07). This world, not the visitor, decides what kind of visit it is: only the manifest
+ * and what it proves count, never the kind, the policy or the pairing the visitor's session names. The proof names this
+ * world's full base URL, as in the lab's own form, because two worlds may share an origin. Without a holder proof nobody
+ * gets in, unless the setting `claims_without_proof` lists what this world takes from such a visitor; the World API asks
+ * every join for a proof, so a world that sets it departs from that text. This world keeps no pairings, so it takes no
+ * paired visit. A claim is satisfied under the same rules as in the lab's own form, and only a satisfied one reaches the User.
+ *
  * The manifest and holder-proof shapes are the lab's own proposal (web/wow-handshake.mjs).
  */
 
 const path = require('path');
 const crypto = require('crypto');
+const { isDeepStrictEqual } = require('util');
 const { pathToFileURL } = require('url');
+const { createAgreements } = require('./runtime-agreements');
+const { signingMethods } = require('./signing-methods');
 
 const WEB = path.join(__dirname, '..', '..', '..', 'web');
 const MAX_AGE_MS = 2 * 60 * 1000;
@@ -302,7 +326,6 @@ const SHAPES = {
     display_name : { ok : (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= NAME_CHARS, expected : 'a non-empty string' },
     preferences : { ok : preferencesOk, expected : 'an object with at least one of ' + Object.keys(PREFERENCE_MEMBERS).join(', ') + ', each of its shape' },
     age : { ok : (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0, expected : 'a number of years' },
-    no_adverts : { ok : isBool, expected : 'true or false' },
 };
 /** The body and the items (RB.12): each check names what it expected, or gives null. */
 const DETAIL_SHAPES = { body : bodyProblem, items : itemsProblem };
@@ -327,18 +350,23 @@ function createHandshake(cfg, deps)
         name : String(c.name),
         required : c.required === true,
         ...(Array.isArray(c.issuers) ? { issuers : c.issuers.map(String) } : {}),
-        ...(typeof c.terms === 'string' && c.terms ? { terms : c.terms } : {}),
     }));
     const issues = (spec.issues || []).map(String);
+    const methods = signingMethods(cfg);
     const targetHeight = isPositive(spec.target_height_m) ? spec.target_height_m : TARGET_HEIGHT_M;
+    const agreements = spec.terms ? createAgreements({ terms : spec.terms, base : spec.base, now, methods : methods.list }) : null;
     const records = [];
     const recordsById = new Map();
     const users = new Map();
     const seenNonces = new Map();
+    const holders = new Map(); // in a world with terms and no passes: whose agreement a User came in under
+    const startedAt = now();
+    const unproved = Array.isArray(spec.claims_without_proof) ? spec.claims_without_proof.map(String) : null;
     // The world's one User id allocator, shared with presence (runtime.nextWowUserId).
     const nextUserId = deps.nextUserId;
     if (typeof nextUserId !== 'function') throw new Error('createHandshake needs deps.nextUserId, the world\'s one User id allocator');
     const emitEvent = typeof deps.emitEvent === 'function' ? deps.emitEvent : () => {};
+    const admits = typeof spec.admits === 'function' ? spec.admits : () => null;
 
     /** The World resource members this world adds. */
     function worldFields()
@@ -347,6 +375,7 @@ function createHandshake(cfg, deps)
             identity : { base : spec.base, ...(spec.label ? { label : spec.label } : {}) },
             claims : asked.map((c) => Object.assign({}, c, c.issuers ? { issuers : c.issuers.slice() } : {})),
             issues : issues.slice(),
+            ...(methods.stated ? { osl_signing_methods : methods.list.slice() } : {}),
         };
     }
 
@@ -374,18 +403,10 @@ function createHandshake(cfg, deps)
         return { ok : true, reason : null, pilot : body.pilot };
     }
 
-    /** Whether `signer` signed `signed`: { ok, reason }. A key or a name that cannot be read is a reason, not a failure of this world. */
-    async function signedBy(signer, signed)
-    {
-        const { signing } = await load();
-        try { return await signing.verifyManifestProfileA(signed, { didOrKey : signer }); }
-        catch (e) { return { ok : false, reason : 'its key cannot be read: ' + String(e && e.message || e).slice(0, REASON_CHARS) }; }
-    }
-
     /** The integrity check and the holder proof. Returns { ok, reason, subject, pilot }. */
     async function verifyPresentation(body, at)
     {
-        const { shared } = await load();
+        const { signing, shared } = await load();
         const manifest = body && body.manifest;
         const proof = body && body.proof;
         if (!isObject(manifest) || !isObject(manifest.claims) || typeof manifest.subject !== 'string')
@@ -393,20 +414,25 @@ function createHandshake(cfg, deps)
         if (!manifest.subject.startsWith('did:key:'))
             return { ok : false, reason : 'the manifest subject is not a did:key' };
         // The integrity check: the manifest, as received, is what its subject signed.
-        const integrity = await signedBy(manifest.subject, manifest);
+        const integrity = await signing.verifyForm(manifest, manifest.subject, methods.list);
         if (!integrity.ok) return { ok : false, reason : 'integrity check failed: ' + integrity.reason };
         // The holder proof.
         if (!isObject(proof) || proof.type !== shared.HOLDER_PROOF_TYPE) return { ok : false, reason : 'holder proof missing' };
-        const held = await signedBy(manifest.subject, proof);
+        const held = await signing.verifyForm(proof, manifest.subject, methods.list);
         if (!held.ok) return { ok : false, reason : 'holder proof failed: not signed by the manifest subject (' + held.reason + ')' };
+        const downgraded = signing.refuseMethod(methods.list, proof.signature.algorithm, methods.stated ? proof.signing_methods : undefined);
+        if (downgraded) return { ok : false, reason : 'signature method refused: ' + downgraded };
         if (proof.manifest_digest !== await shared.manifestDigest(manifest)) return { ok : false, reason : 'holder proof failed: it was made for another manifest' };
         if (!sameBase(proof.audience, spec.base)) return { ok : false, reason : 'holder proof failed: it was made for ' + String(proof.audience).slice(0, REASON_CHARS) + ', not this world' };
         const created = Date.parse(proof.created);
         if (!Number.isFinite(created) || at - created > MAX_AGE_MS || created - at > FUTURE_SKEW_MS)
-            return { ok : false, reason : 'holder proof failed: it is not fresh' };
+            return { ok : false, reason : 'holder proof failed: it is not fresh; is the clock of this device right?' };
+        if (created < startedAt) return { ok : false, reason : 'holder proof failed: it was made before this world started; please try again' };
         // The pilot statement (User.pilot): stated by the visitor; none stated is "unstated", not a reason to refuse.
         const stated = statedPilot(body);
         if (!stated.ok) return stated;
+        // A proof from before this member says nothing about it.
+        if (proof.pilot !== undefined && proof.pilot !== body.pilot) return { ok : false, reason : 'holder proof failed: the pilot statement is not the one the visitor signed' };
         if (typeof proof.nonce !== 'string' || proof.nonce.length < 22 || proof.nonce.length > NONCE_CHARS) return { ok : false, reason : 'holder proof failed: no nonce' };
         if (seenNonces.has(proof.nonce)) return { ok : false, reason : 'holder proof failed: its nonce was already used (a replay)' };
         rememberNonce(proof.nonce, at);
@@ -416,14 +442,13 @@ function createHandshake(cfg, deps)
     /** One asked claim: { satisfied, trust, reason }. Reads only claims the world asked for. */
     async function claimStatus(claim, manifest)
     {
-        const { shared } = await load();
+        const { signing, shared } = await load();
         const entry = manifest.claims[claim.name];
         if (!isObject(entry) || entry.value === undefined) return { satisfied : false, reason : 'not sent' };
         const shape = SHAPES[claim.name];
         if (shape && !shape.ok(entry.value)) return { satisfied : false, reason : 'malformed: expected ' + shape.expected };
         const detail = DETAIL_SHAPES[claim.name] ? shapeProblem(claim.name, entry.value) : null;
         if (detail) return { satisfied : false, reason : detail };
-        if (claim.terms && entry.value === true) return { satisfied : false, reason : 'met in part: ' + claim.terms };
         let trust = shared.TRUST.SELF;
         let issuer = null;
         if (entry.credential !== undefined)
@@ -431,7 +456,7 @@ function createHandshake(cfg, deps)
             const c = entry.credential;
             if (!isObject(c) || c.type !== shared.CREDENTIAL_TYPE || typeof c.issuer !== 'string' || !c.issuer.startsWith('did:key:'))
                 return { satisfied : false, reason : 'its credential is malformed' };
-            const v = await signedBy(c.issuer, c);
+            const v = await signing.verifyForm(c, c.issuer, methods.list);
             if (!v.ok) return { satisfied : false, reason : 'its credential does not verify (' + v.reason + ')' };
             if (c.subject !== manifest.subject || c.claim !== claim.name || JSON.stringify(c.value) !== JSON.stringify(entry.value))
                 return { satisfied : false, reason : 'its credential was issued for another subject or value' };
@@ -466,51 +491,81 @@ function createHandshake(cfg, deps)
         return rec;
     }
 
-    /** Evaluate a standard UM v0.6 / v0.7 presentation (or refuse bare v0.4) via 6-stage evaluator. */
-    async function joinUmV07(body, at)
+    /** The version a manifest states, for the record; anything but a short text is left out. */
+    const versionOf = (manifest) => (isObject(manifest) && typeof manifest.manifestVersion === 'string' ? manifest.manifestVersion.slice(0, 20) : undefined);
+    /** What makes a Universal Manifest join count once: the proof's nonce, or the manifest's own id when it has no proof. */
+    const umOnce = (manifest) => 'um ' + (manifest.presentationProof ? manifest.presentationProof.challenge : crypto.createHash('sha256').update(manifest['@id']).digest('base64url'));
+
+    /** Why this world refuses a Universal Manifest join whose signature and dates the evaluator accepted, or null. */
+    function umProblem(body, manifest, proofStatus, base, at)
     {
-        const { shared, evaluator } = await load();
-        const sessionIn = isObject(body.um_session_v07) ? body.um_session_v07 : null;
-        const manifest = sessionIn ? sessionIn.manifest : body.manifest;
-        const worldOrigin = (() => {
-            try { return new URL(spec.base).origin; }
-            catch (e) { return 'https://local.world.example'; }
-        })();
+        const session = body.um_session_v07;
+        if (isObject(session) && session.manifest !== undefined && !isDeepStrictEqual(session.manifest, manifest)) return 'the join carries two different manifests';
+        if ([].concat(manifest['@type']).includes('um:TargetPresentation')) return 'this world has no pairing with this visitor, so it takes no paired visit';
+        const proof = manifest.presentationProof;
+        if (!proof)
+        {
+            // An encounter manifest is always made with a proof: without one, somebody took it off.
+            // A world with a rule about IDs (admits) needs the ID proved: anybody can write a name.
+            if (!unproved || typeof spec.admits === 'function' || /^urn:um:(ephemeral|pairwise):/.test(manifest.subject)) return 'holder proof missing: this world does not take this visit without one';
+        }
+        else
+        {
+            if (body.proof !== undefined && !isDeepStrictEqual(body.proof, proof)) return 'holder proof failed: the proof beside the manifest is not the one in it';
+            if (proof.audience !== base) return 'holder proof failed: it was made for ' + String(proof.audience).slice(0, 300) + ', not this world';
+            // The signed text joins nonce, address and time with nothing between them, so the nonce's length must be fixed.
+            if (!/^[A-Za-z0-9_-]{43}$/.test(proof.challenge)) return 'holder proof failed: its nonce is not 43 characters of base64url';
+            if (proofStatus === 'failed') return 'holder proof failed: it does not match this manifest and its key';
+        }
+        // The evaluator holds the proof to the same time as the manifest.
+        const what = proof ? 'holder proof failed: it' : 'the manifest';
+        const made = Date.parse(manifest.issuedAt);
+        if (at - made > MAX_AGE_MS || made - at > FUTURE_SKEW_MS) return what + ' is not fresh; is the clock of this device right?';
+        // The manifest gives whole seconds, so it may have been made up to a second after the time it names.
+        if (made + 1000 <= startedAt) return what + ' was made before this world started; please try again';
+        if (seenNonces.has(umOnce(manifest))) return what + ' was already used for a join (a replay)';
+        return null;
+    }
+
+    /** Evaluate a standard UM v0.6 / v0.7 presentation (or refuse bare v0.4) via 6-stage evaluator. */
+    async function joinUmV07(body, at, by)
+    {
+        const { signing, shared, evaluator } = await load();
+        const sessionIn = isObject(body.um_session_v07) ? body.um_session_v07 : {};
+        const manifest = isObject(body.manifest) ? body.manifest : sessionIn.manifest;
+        const refused = methods.stated ? signing.refuseMethod(methods.list, isObject(manifest) && isObject(manifest.signature) ? manifest.signature.algorithm : 'none') : null;
+        if (refused)
+        {
+            const reason = 'signature method refused: ' + refused;
+            const answer = { outcome : shared.OUTCOME.DENY, reason, satisfied : [], not_satisfied : asked.map((c) => ({ name : c.name, required : c.required, reason })) };
+            answer.record = 'osl/handshake/record/' + record(answer).id;
+            return { status : 403, answer };
+        }
+        const base = shared.baseOf(spec.base);
         const nowIso = new Date(at).toISOString().replace(/\.\d{3}Z$/, 'Z');
-        const sessionEnvelope = sessionIn
-            ? {
-                ...sessionIn,
-                worldContext : {
-                    ...(isObject(sessionIn.worldContext) ? sessionIn.worldContext : {}),
-                    worldOrigin,
-                    externalNetworkFetches : 0,
-                    relyingPolicy : {
-                        ...(isObject(sessionIn.worldContext && sessionIn.worldContext.relyingPolicy) ? sessionIn.worldContext.relyingPolicy : {}),
-                        acceptedVersions : ['0.7', '0.6'],
-                        clock : { now : nowIso, timeStatus : 'bounded', maxSkewSeconds : 60 },
-                    },
+        // Of the visitor's session, only its ids and the signed status it brings are read; the rest is this world's to say.
+        const sessionEnvelope = {
+            sessionId : sessionIn.sessionId,
+            exchangeId : sessionIn.exchangeId,
+            stapledStatus : sessionIn.stapledStatus,
+            statusListSnapshot : sessionIn.statusListSnapshot,
+            encounterRegime : isObject(manifest) && manifest.presentationProof ? 'ephemeral-first-contact' : 'public-carrier',
+            worldContext : {
+                worldId : spec.label || 'world-local',
+                worldOrigin : base, // the evaluator compares the proof's audience with this
+                engagementState : 'engaged',
+                externalNetworkFetches : 0,
+                relyingPolicy : {
+                    acceptedVersions : ['0.7', '0.6'],
+                    intendedPurpose : 'world-crossing-arrival',
+                    intendedScope : ['read', 'display'],
+                    requestedItems : [],
+                    requireActiveStatus : false,
+                    clock : { now : nowIso, timeStatus : 'bounded', maxSkewSeconds : 60 },
                 },
-            }
-            : {
-                encounterRegime : Array.isArray(manifest && manifest['@type']) && manifest['@type'].includes('um:TargetPresentation')
-                    ? 'pairwise-v2-target'
-                    : 'ephemeral-first-contact',
-                worldContext : {
-                    worldId : spec.label || 'world-local',
-                    worldOrigin,
-                    engagementState : 'engaged',
-                    externalNetworkFetches : 0,
-                    relyingPolicy : {
-                        acceptedVersions : ['0.7', '0.6'],
-                        intendedPurpose : 'world-crossing-arrival',
-                        intendedScope : ['read', 'display'],
-                        requestedItems : [],
-                        requireActiveStatus : false,
-                        clock : { now : nowIso, timeStatus : 'bounded', maxSkewSeconds : 60 },
-                    },
-                },
-                manifest,
-            };
+            },
+            manifest,
+        };
 
         const evaluated = evaluator.evaluateLabManifestSession(sessionEnvelope);
         const actor = isObject(manifest && manifest.actorState) ? manifest.actorState : null;
@@ -529,7 +584,7 @@ function createHandshake(cfg, deps)
                     evalTrace : evaluated.evalTrace,
                     receipt : evaluated.receipt,
                 };
-                const rec = record(answer, { um_version : manifest && manifest.manifestVersion });
+                const rec = record(answer, { um_version : versionOf(manifest) });
                 answer.record = 'osl/handshake/record/' + rec.id;
                 return { status : 403, answer };
             }
@@ -548,29 +603,35 @@ function createHandshake(cfg, deps)
                     evalTrace : evaluated.evalTrace,
                     receipt : evaluated.receipt,
                 };
-                const rec = record(answer, { um_version : manifest && manifest.manifestVersion });
+                const rec = record(answer, { um_version : versionOf(manifest) });
                 answer.record = 'osl/handshake/record/' + rec.id;
                 return { status : 403, answer };
             }
             pilot = stated.pilot;
         }
 
-        if (!evaluated.ok)
+        const { shortCircuitedAtStage, stages } = evaluated.evalTrace;
+        const problem = ['validate', 'normalize'].includes(shortCircuitedAtStage) ? null : umProblem(body, manifest, stages[2].checks.presentationProofStatus, base, at);
+        const refusal = !problem && evaluated.ok ? admits(manifest.subject, by) : null;
+        if (problem || refusal || !evaluated.ok)
         {
-            const reason = evaluated.reasonCodes[0] || 'um:reason:structure:malformed';
+            const reason = problem || refusal || evaluated.reasonCodes[0] || 'um:reason:structure:malformed';
             const answer = {
                 outcome : shared.OUTCOME.DENY,
                 reason,
                 reasonCodes : evaluated.reasonCodes,
                 satisfied : [],
                 not_satisfied : asked.map((c) => ({ name : c.name, required : c.required, reason })),
-                evalTrace : evaluated.evalTrace,
-                receipt : evaluated.receipt,
+                // A receipt that says "accepted" does not go with a deny.
+                ...(evaluated.ok ? {} : { evalTrace : evaluated.evalTrace, receipt : evaluated.receipt }),
             };
-            const rec = record(answer, { um_version : manifest && manifest.manifestVersion });
+            const rec = record(answer, { um_version : versionOf(manifest) });
             answer.record = 'osl/handshake/record/' + rec.id;
             return { status : 403, answer };
         }
+
+        // Nothing was awaited since umProblem looked, so of two equal joins that arrive together only one comes this far.
+        rememberNonce(umOnce(manifest), at);
 
         // Project ONLY Stage-5 projected (consented) facets into the world handshake claims.
         const projectedIds = new Set(evaluated.evalTrace.stages[4].checks.projectedFacetIds || []);
@@ -600,15 +661,14 @@ function createHandshake(cfg, deps)
         const notSatisfied = [];
         for (const claim of asked)
         {
-            if (extracted[claim.name] !== undefined)
-            {
-                satisfied.push({ name : claim.name, required : claim.required, trust : shared.TRUST.SELF });
-            }
-            else
-            {
-                notSatisfied.push({ name : claim.name, required : claim.required, reason : 'not sent' });
-            }
+            const value = extracted[claim.name];
+            let reason = value === undefined ? 'not sent' : shapeProblem(claim.name, value);
+            if (!reason && !manifest.presentationProof && !unproved.includes(claim.name)) reason = 'this world takes ' + claim.name + ' only with a holder proof';
+            if (!reason && claim.issuers) reason = 'this world requires an issuer for ' + claim.name + '; the claim is ' + shared.TRUST.SELF;
+            if (reason) notSatisfied.push({ name : claim.name, required : claim.required, reason });
+            else satisfied.push({ name : claim.name, required : claim.required, trust : shared.TRUST.SELF });
         }
+        for (const name of Object.keys(extracted)) if (!satisfied.some((c) => c.name === name)) delete extracted[name];
         const requiredMissing = notSatisfied.filter((c) => c.required);
         const optionalMissing = notSatisfied.filter((c) => !c.required);
         let outcome = shared.OUTCOME.PROCEED;
@@ -642,21 +702,35 @@ function createHandshake(cfg, deps)
             answer.user = 'wow/user/' + id;
             emitEvent({ type : 'user_joined', user : Object.assign({}, user), urls : [ 'wow/user/' + id ] });
         }
-        const rec = record(answer, { pilot, um_version : manifest.manifestVersion });
+        const rec = record(answer, { pilot, um_version : versionOf(manifest), ...(manifest.presentationProof ? {} : { holder_proof : false }) });
         answer.record = 'osl/handshake/record/' + rec.id;
         return { status : answer.outcome === shared.OUTCOME.DENY ? 403 : 201, answer };
     }
 
-    /** Handle one join. Returns { status, answer }. */
-    async function join(body)
+    /** The agreement a join is made under: the one it carries, or the one its visitor already has (an agent's join). */
+    async function agreedAt(signed, subject, visitor)
+    {
+        const holder = subject || visitor;
+        const mine = agreements.current(holder);
+        return !signed && mine ? { ok : true, reason : null, agreement : mine } : agreements.settle(signed, { holder, visitor });
+    }
+
+    /** Handle one join by the bearer `by` (WHO MAY JOIN above). Returns { status, answer }. */
+    async function join(body, by)
     {
         const at = now();
-        if (isObject(body) && (isObject(body.um_session_v07) || (isObject(body.manifest) && typeof body.manifest.manifestVersion === 'string')))
-        {
-            return joinUmV07(body, at);
-        }
+        const subject = by ? by.subject : undefined;
+        const um = isObject(body) && (isObject(body.um_session_v07) || (isObject(body.manifest) && typeof body.manifest.manifestVersion === 'string'));
         const { shared } = await load();
-        const presented = await verifyPresentation(body, at);
+        if (um && !agreements) return joinUmV07(body, at, by).catch((error) => {
+            const { reason } = unreadable(error);
+            const answer = { outcome : shared.OUTCOME.DENY, reason, satisfied : [], not_satisfied : asked.map((c) => ({ name : c.name, required : c.required, reason })) };
+            answer.record = 'osl/handshake/record/' + record(answer).id;
+            return { status : 403, answer };
+        });
+        const presented = um ? { ok : false, reason : 'this world has terms, and this form of join carries no agreement to them' } : await verifyPresentation(body, at).catch(unreadable);
+        const refusal = presented.ok ? admits(presented.subject, by) : null;
+        if (refusal) Object.assign(presented, { ok : false, reason : refusal });
         let answer;
         let refusedItems = null;
         if (!presented.ok)
@@ -702,10 +776,14 @@ function createHandshake(cfg, deps)
             let outcome = shared.OUTCOME.PROCEED;
             if (requiredMissing.length) outcome = shared.OUTCOME.DENY;
             else if (optionalMissing.length) outcome = shared.OUTCOME.PART;
+            const agreed = agreements && outcome !== shared.OUTCOME.DENY ? await agreedAt(body.agreement, subject, manifest.subject) : null;
+            if (agreed && !agreed.ok) outcome = shared.OUTCOME.DENY;
+            else if (agreed && agreed.agreement.record.answer === 'in-part') outcome = shared.OUTCOME.PART;
             answer = { outcome, satisfied, not_satisfied : notSatisfied };
+            if (agreed && agreed.ok && body.agreement) answer.agreement = agreed.agreement;
             if (itemsRefused && itemsRefused.length) answer.items_refused = itemsRefused.map((r) => ({ itemId : r.itemId, reason : r.reason }));
             refusedItems = itemsRefused && itemsRefused.length ? itemsRefused : null;
-            if (outcome === shared.OUTCOME.DENY) answer.reason = 'required claim not satisfied: ' + requiredMissing.map((c) => c.name).join(', ');
+            if (outcome === shared.OUTCOME.DENY) answer.reason = requiredMissing.length ? 'required claim not satisfied: ' + requiredMissing.map((c) => c.name).join(', ') : agreed.reason;
             // Every preferences member received, and whether this world applied it: none is left out.
             if (isObject(accepted.preferences))
             {
@@ -732,6 +810,7 @@ function createHandshake(cfg, deps)
                     user.osl_drawn_height_m = isPositive(preferred) ? preferred : targetHeight;
                 }
                 if (Array.isArray(accepted.items)) user.items = JSON.parse(JSON.stringify(accepted.items));
+                if (agreements && !by) holders.set(Number(id), manifest.subject);
                 present(id, user);
                 answer.user = 'wow/user/' + id;
                 emitEvent({ type : 'user_joined', user : Object.assign({}, user), urls : [ 'wow/user/' + id ] });
@@ -757,9 +836,16 @@ function createHandshake(cfg, deps)
         if (!user) return null;
         users.delete(key);
         userChars -= charsOf(user);
+        // Without passes nobody else says when a visit is over: the agreement goes with the visitor's last User.
+        const holder = holders.get(key);
+        holders.delete(key);
+        if (holder && ![ ...holders.values() ].includes(holder)) agreements.forget(holder);
         emitEvent({ type : 'user_left', userId : key, user : { id : key, name : user.name }, urls : [ 'wow/user/' + key ] });
         return Object.assign({}, user);
     }
+
+    /** A value of a kind nobody expected stopped the reading: a reason for the visitor, never an error of this world. */
+    const unreadable = (error) => ({ ok : false, reason : 'this join cannot be read: ' + String(error && error.message).slice(0, REASON_CHARS) });
 
     /** Drop the records of joins made before `before` (ms). The world keeps them all unless it is asked to forget. */
     function forget(before)
@@ -769,7 +855,9 @@ function createHandshake(cfg, deps)
 
     return {
         worldFields,
+        agreements,
         join,
+        verify : (body) => verifyPresentation(body, now()).catch(unreadable),
         depart,
         forget,
         user : (id) => (users.has(Number(id)) ? Object.assign({}, users.get(Number(id))) : null),

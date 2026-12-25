@@ -76,7 +76,7 @@ export function mountHandshakePanel(doc, run, { worldLabel } = {}) {
   const parts = [`<div style="font-weight:600">Entering ${esc(named || worldLabel || result.base)}</div><div style="color:#9fb0d0;font-size:12px">${esc(result.base)}${result.refused ? "" : " (its base URL, checked before sending)"}</div>`];
   parts.push(row("The world asked for", asked));
   if (result.refused) {
-    parts.push(row("Sent", `nothing. ${esc(result.refused)}`));
+    parts.push(result.status == null ? row("Sent", `nothing. ${esc(result.refused)}`) : row("Not let in", esc(result.refused)));
   } else {
     const held = Object.keys(labWallet("http://x/").claims);
     const notAsked = held.filter((n) => !result.asked.some((c) => c.name === n));
@@ -117,7 +117,7 @@ export async function presentHandshake({ hostUrl, pageUrl, fetch: f, document: d
       outcome: record ? record.outcome : (result.answer && result.answer.outcome) || null,
       refused: result.refused, sent: result.sent, applied,
     }));
-    logLine?.(result.refused ? `wow handshake: sent nothing (${result.refused})` : `wow handshake: ${result.answer && result.answer.outcome} (sent ${result.sent.join(", ")})`);
+    logLine?.(result.refused ? `wow handshake: ${result.status == null ? "sent nothing" : "not let in"} (${result.refused})` : `wow handshake: ${result.answer && result.answer.outcome} (sent ${result.sent.join(", ")})`);
     return win.__wowHandshake;
   } catch (e) {
     doc.body.setAttribute("data-wow-handshake", JSON.stringify({ error: (e && e.message) || String(e) }));

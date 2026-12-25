@@ -46,19 +46,20 @@ function grantsFor(subject, scopes, opts) {
 
 /**
  * The server module, real or with edits: { auth (world-auth.js), policy (world-auth-policy.js), server (server.js),
- * handshake (runtime-handshake.js) } are arrays of [from, to].
+ * handshake (runtime-handshake.js), agreements (runtime-agreements.js) } are arrays of [from, to].
  */
 function serverModule(edits) {
   edits = edits || {};
-  if (!edits.auth && !edits.policy && !edits.server && !edits.handshake) return require(path.join(ROOT, SRC, 'server.js'));
+  if (!edits.auth && !edits.policy && !edits.server && !edits.handshake && !edits.agreements) return require(path.join(ROOT, SRC, 'server.js'));
   const policy = edits.policy ? loadMutant(path.join(SRC, 'world-auth-policy.js'), edits.policy) : require(path.join(ROOT, SRC, 'world-auth-policy.js'));
   const auth = edits.auth || edits.policy ? loadMutant(path.join(SRC, 'world-auth.js'), edits.auth || [], { './world-auth-policy': policy }) : require(path.join(ROOT, SRC, 'world-auth.js'));
   const overrides = { './world-auth': auth, './world-auth-policy': policy };
-  if (edits.handshake) overrides['./runtime-handshake'] = loadMutant(path.join(SRC, 'runtime-handshake.js'), edits.handshake);
+  const agreements = edits.agreements ? { './runtime-agreements': loadMutant(path.join(SRC, 'runtime-agreements.js'), edits.agreements) } : {};
+  if (edits.handshake || edits.agreements) overrides['./runtime-handshake'] = loadMutant(path.join(SRC, 'runtime-handshake.js'), edits.handshake || [], agreements);
   return loadMutant(path.join(SRC, 'server.js'), edits.server || [], overrides);
 }
 
-/** Build one world (not listening). options: base, port (for its base URL), origin, grants, clients, issuer, seed, trusted (subject-token issuers), edits, auth, claims. */
+/** Build one world (not listening). options: base, port (for its base URL), origin, grants, clients, issuer, seed, trusted (subject-token issuers), barred, edits, auth, claims. */
 function buildWorld(role, port, options) {
   options = options || {};
   const prefix = options.base || '';
@@ -73,6 +74,7 @@ function buildWorld(role, port, options) {
       ...(options.seed ? { signing_seed: options.seed } : {}),
       clients: (options.clients || []).map((c) => Object.assign({}, c)),
       grants: (options.grants || []).map((g) => Object.assign({}, g)),
+      ...(options.barred ? { barred: options.barred } : {}),
       ...(options.trusted ? { trusted_issuers: options.trusted.map((t) => Object.assign({}, t)) } : {}),
     },
     handshake: { base, label: options.label || ('World ' + role), claims: (options.claims || i5.B_CLAIMS).map((c) => Object.assign({}, c)), issues: [] },

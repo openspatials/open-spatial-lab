@@ -14,8 +14,9 @@
  *   ID4  tampering: a copied manifest fails the holder proof, an altered one or one signed by another key
  *        than its subject the integrity check; the lab's signing vectors are reused, and an independent
  *        computation agrees with the lab's signing code
- *   ID7  no tracking: two worlds receive different pointers, signatures and proofs for the same visitor, and
- *        no pointer appears in any URL or Referer header a world received
+ *   ID7  no tracking: two worlds never receive the same pointer, signature or proof for one visitor; one world
+ *        receives the same pointer twice only when the visitor chose a lasting visit; and no pointer appears in any
+ *        URL or Referer header a world received
  *   ID9  preferences without a height: `language` alone satisfies the preferences claim; the provisional
  *        accessibility members are shape-checked; the world reports each member it received as applied or not
  *   ID10 the pilot statement: a join states one (human, agent or hybrid); the world copies it onto the User
@@ -318,8 +319,11 @@ async function handshakeChecks(ports) {
       // 2. A pilot statement of another value: deny with the reason, recorded, no User.
       const refused = [];
       for (const [label, pilot] of [['"robot"', 'robot'], ['"Human"', 'Human'], ['""', '']]) {
-        const body = await hs.presentation({ values: { display_name: 'Ada' }, key: await hs.visitKey(), audience: Q.base, pilot: 'agent' });
-        body.pilot = pilot;
+        // Signed with that value too, so that only the value can be the reason.
+        const key = await hs.visitKey();
+        const { signForm } = await import(require('url').pathToFileURL(path.join(ROOT, 'web', 'signing', 'index.mjs')).href);
+        const { proof: { signature, ...open }, manifest } = await hs.presentation({ values: { display_name: 'Ada' }, key, audience: Q.base, pilot: 'agent' });
+        const body = { manifest, proof: await signForm({ ...open, pilot }, key), pilot };
         const before = (Q.records() || []).length;
         const r = await postJoin(Q, body);
         const a = r.json || {};
@@ -331,8 +335,12 @@ async function handshakeChecks(ports) {
       // 2b. No pilot statement (a client that predates the rule): the join proceeds; the User and the record read "unstated".
       let unstatedUser = null;
       {
-        const body = await hs.presentation({ values: { display_name: 'Old Ada' }, key: await hs.visitKey(), audience: Q.base, pilot: 'agent' });
+        const { signForm } = await import(require('url').pathToFileURL(require('path').join(__dirname, '..', '..', 'web', 'signing', 'index.mjs')).href);
+        const oldKey = await hs.visitKey();
+        const body = await hs.presentation({ values: { display_name: 'Old Ada' }, key: oldKey, audience: Q.base, pilot: 'agent' });
         delete body.pilot;
+        const { signature, pilot: unsaid, ...older } = body.proof; // its proof did not hold the statement either
+        body.proof = await signForm(older, oldKey);
         const before = (Q.records() || []).length;
         const r = await postJoin(Q, body);
         const a = r.json || {};
@@ -475,7 +483,7 @@ async function handshakeChecks(ports) {
       const reproved = Object.assign({}, theirs.proof);
       delete reproved.signature;
       reproved.manifest_digest = await hs.manifestDigest(captured.manifest);
-      await expectDeny('a copy re-proved by another key', { manifest: captured.manifest, proof: await signing.attachSignatureProfileA(reproved, thief.privateKey, { created: null }) }, /not signed by the manifest subject/);
+      await expectDeny('a copy re-proved by another key', { manifest: captured.manifest, proof: await signing.attachSignatureProfileA(reproved, thief.privateKey, { created: null }), pilot: 'agent' }, /not signed by the manifest subject/);
       // 3. A join made for world A, presented to B.
       const key = await hs.visitKey();
       const forA = await hs.presentation({ values: { avatar: WALLET.claims.avatar, preferences: WALLET.claims.preferences }, key, audience: A.base, pilot: 'agent' });
@@ -505,30 +513,41 @@ async function handshakeChecks(ports) {
     { name: 'a world that lets a copied manifest replayed with its original audience and nonce pass', because: /a replay: 201/, impl: H([["        if (seenNonces.has(proof.nonce)) return { ok : false, reason : 'holder proof failed: its nonce was already used (a replay)' };\n", '']]) },
     { name: 'a world that skips the integrity check', because: /signed by another key than its subject: 201/, impl: H([["        if (!integrity.ok) return { ok : false, reason : 'integrity check failed: ' + integrity.reason };\n", '']]) },
     { name: 'a world that accepts a holder proof signed by another key', because: /re-proved by another key: 201/, impl: H([["        if (!held.ok) return { ok : false, reason : 'holder proof failed: not signed by the manifest subject (' + held.reason + ')' };\n", '']]) },
-    { name: 'a world that accepts a holder proof made for another world', because: /made for another world: 201/, impl: H([["        if (!sameBase(proof.audience, spec.base)) return { ok : false, reason : 'holder proof failed: it was made for ' + proof.audience + ', not this world' };\n", '']]) },
+    { name: 'a world that accepts a holder proof made for another world', because: /made for another world: 201/, impl: H([['if (!sameBase(proof.audience, spec.base)) return', 'if (false) return']]) },
   ]);
 
   // ---- ID7 --------------------------------------------------------------------------------------------
-  const oneKey = { agent: [['  const key = await visitKey();\n', '  const key = globalThis.__oslOneKey || (globalThis.__oslOneKey = await visitKey());\n']] };
+  const oneKey = { agent: [['  const key = begun || await keyForVisit(', '  const key = globalThis.__oslOneKey = globalThis.__oslOneKey || await keyForVisit(']] };
+  const oneLastingKey = { agent: [['await keys.get(baseOf(world), method)', 'await keys.get("every world", method)'], ['await keys.keep(baseOf(world), key);', 'await keys.keep("every world", key);']] };
+  const alwaysLasting = { agent: [['  if (visit === "one-time") return visitKey(method);\n', '  if (visit === "one-time" && !keys) return visitKey(method);\n'], ['if (visit !== "lasting" || !keys)', 'if (!keys)'], ['if (visit === "lasting" && keys) await keys.keep(', 'if (keys) await keys.keep(']] };
+  const neverLasting = { agent: [['  if (visit === "one-time") return visitKey(method);\n', '  return visitKey(method);\n']] };
   const pointerInReferer = { agent: [['    headers: { "Content-Type": "application/json", Accept: "application/wow+json, application/json" },\n', '    headers: { "Content-Type": "application/json", Accept: "application/wow+json, application/json", Referer: base + "?visitor=" + encodeURIComponent(key.did) },\n']] };
   const pointerInUrl = { agent: [['  const r = await f(new URL("wow/user", base).href, {\n', '  const r = await f(new URL("wow/user?visitor=" + encodeURIComponent(key.did), base).href, {\n']] };
-  await run('ID7', 'no tracking (UC04-R14): the same visitor entering A and then B gives them different pointers (did:key subjects), signatures and proof values, a new pointer on each visit, and no pointer in any URL or Referer header either world received', async (impl) => {
+  await run('ID7', 'no tracking (UC04-R14): the same visitor entering A and then B gives them different pointers (did:key subjects), signatures and proof values; a one-time visit has a new pointer, a lasting visit the one of the last lasting visit to that world; and no pointer in any URL or Referer header either world received', async (impl) => {
     const failures = [];
     delete globalThis.__oslOneKey;
     const hs = await lab.agent(impl.agent);
+    const { memoryKeys } = await import(require('url').pathToFileURL(path.join(ROOT, 'web', 'visit-keys.mjs')).href);
     const A = await lab.handshakeWorld('a', ports.next(), { claims: lab.B_CLAIMS });
     const B = await lab.handshakeWorld('b', ports.next(), { base: '/w/b' });
     try {
-      await hs.enterWorld(A.base, { wallet: WALLET });
-      await hs.enterWorld(B.base, { wallet: WALLET });
-      await hs.enterWorld(B.base, { wallet: WALLET });
+      const keys = memoryKeys();
+      // At each world: two one-time visits, though the visitor has a key store, then two lasting ones.
+      for (const world of [A, B]) {
+        for (const visit of ['one-time', 'one-time', 'lasting', 'lasting']) await hs.enterWorld(world.base, { wallet: WALLET, visit, keys });
+      }
       const ja = lab.joinsReceived(A).map((j) => j.json);
       const jb = lab.joinsReceived(B).map((j) => j.json);
-      if (ja.length !== 1 || jb.length !== 2 || ja.concat(jb).some((j) => !j)) return { ok: false, detail: `A received ${ja.length} joins and B ${jb.length}` };
+      if (ja.length !== 4 || jb.length !== 4 || ja.concat(jb).some((j) => !j)) return { ok: false, detail: `A received ${ja.length} joins and B ${jb.length}` };
       const pointers = ja.concat(jb).map((j) => j.manifest.subject);
-      if (new Set(pointers).size !== 3) failures.push('pointers repeat: ' + pointers.map((p) => p.slice(0, 20)).join(', '));
+      const [inA, inB] = [pointers.slice(0, 4), pointers.slice(4)];
+      if (inA.some((p) => inB.includes(p))) failures.push('pointers repeat: A and B received the same one');
+      for (const [name, [one, two, lasting, again]] of [['A', inA], ['B', inB]]) {
+        if (new Set([one, two, lasting]).size !== 3) failures.push(`pointers repeat: a one-time visit to ${name} has the pointer of another visit`);
+        if (lasting !== again) failures.push(`two lasting visits to ${name} have different pointers`);
+      }
       const values = (j) => [j.manifest.signature.value, j.proof.signature.value, j.proof.nonce];
-      const va = new Set(values(ja[0]));
+      const va = new Set(ja.flatMap(values));
       if (jb.some((j) => values(j).some((x) => va.has(x)))) failures.push('a signature, proof or nonce value reaches both worlds');
       const leaks = [];
       for (const [name, world] of [['A', A], ['B', B]]) {
@@ -541,13 +560,16 @@ async function handshakeChecks(ports) {
       }
       if (leaks.length) failures.push('a pointer in a URL or Referer: ' + leaks.slice(0, 2).join('; '));
       const requests = A.log.length + B.log.length;
-      return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : `3 joins, 3 different pointers; no signature, proof or nonce value shared; ${requests} requests logged, none with a pointer in its URL or Referer` };
+      return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : `8 joins, 4 at each world: at each, 2 one-time visits with a pointer of their own and 2 lasting visits with one pointer; no pointer at both worlds; no signature, proof or nonce value shared; ${requests} requests logged, none with a pointer in its URL or Referer` };
     } finally {
       await A.close();
       await B.close();
     }
   }, {}, [
-    { name: 'an agent that sends the same pointer (continuity id) to A and B', because: /pointers repeat/, impl: oneKey },
+    { name: 'an agent that sends the same pointer (continuity id) to A and B', because: /A and B received the same one/, impl: oneKey },
+    { name: 'an agent that keeps one lasting key for all worlds', because: /A and B received the same one/, impl: oneLastingKey },
+    { name: 'an agent that makes a one-time visit lasting', because: /a one-time visit to A has the pointer of another visit/, impl: alwaysLasting },
+    { name: 'an agent whose lasting visits do not last', because: /two lasting visits to A have different pointers/, impl: neverLasting },
     { name: 'an agent that puts the pointer in the join URL', because: /a pointer in a URL or Referer: A POST \/wow\/user\?visitor=/, impl: pointerInUrl },
     { name: 'an agent that sends the pointer in the join\'s Referer header', because: /a pointer in a URL or Referer: A POST \/wow\/user;/, impl: pointerInReferer },
   ]);

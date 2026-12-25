@@ -1,0 +1,167 @@
+{
+  "release": "2026-12-16.0",
+  "source": "s3://overturemaps-us-west-2/release/2026-12-16.0/theme=places/type=place/",
+  "licence": "CDLA-Permissive-2.0",
+  "places": {
+    "5ad6dc0a-96a0-4799-9f68-56c1c4bcc58e": {
+      "name": "British Museum",
+      "overtureName": "The British Museum",
+      "lat": 51.5194133,
+      "lon": -0.1269566,
+      "city": "London",
+      "h": 91.3
+    },
+    "7e51de81-cd5b-4852-b530-c99d55c16984": {
+      "name": "Natural History Museum, London",
+      "overtureName": "Natural History Museum, London",
+      "lat": 51.49655694,
+      "lon": -0.1763771,
+      "city": "London",
+      "h": 63.5
+    },
+    "a071ff52-5af8-4317-84f1-29dc88f877d2": {
+      "name": "Brandenburg Gate",
+      "overtureName": "Brandenburger Tor",
+      "lat": 52.51628669,
+      "lon": 13.37776814,
+      "city": "Berlin",
+      "h": 78.5
+    },
+    "595fa4d2-c5dc-4214-b193-96854d5eddf0": {
+      "name": "Van Gogh Museum",
+      "overtureName": "Van Gogh Museum",
+      "lat": 52.358374087727,
+      "lon": 4.8810611944625,
+      "city": "Amsterdam",
+      "h": 56
+    },
+    "1fcb32a3-1028-4bff-8290-1b1c416f89cf": {
+      "name": "Tivoli Gardens",
+      "overtureName": "Tivoli",
+      "lat": 55.67369672,
+      "lon": 12.56816726,
+      "city": "Copenhagen",
+      "h": 41.3
+    },
+    "ff1ef254-03fa-4454-9bc8-46aa217e9490": {
+      "name": "Croke Park",
+      "overtureName": "Croke Park",
+      "lat": 53.36073756,
+      "lon": -6.25121803,
+      "city": "Dublin",
+      "h": 61.4
+    },
+    "78bfbfa7-48a1-47e4-9fe9-18ba8dcdc254": {
+      "name": "Eiffel Tower",
+      "overtureName": "La Dame de Fer",
+      "lat": 48.85799,
+      "lon": 2.29397,
+      "city": "Paris",
+      "h": 80
+    },
+    "0137b6d8-1049-4cf8-b3e0-215bbc30465f": {
+      "name": "Louvre",
+      "overtureName": "Musée du Louvre",
+      "lat": 48.86081393,
+      "lon": 2.33762596,
+      "city": "Paris",
+      "h": 118.8
+    },
+    "ffc60cc2-9582-444f-b8dc-61b602d2949b": {
+      "name": "Colosseum",
+      "overtureName": "Κολοσσαίο",
+      "lat": 41.890169444444,
+      "lon": 12.492269444444,
+      "city": "Rome",
+      "h": 66.7
+    },
+    "0dfddcb8-ccbb-4dbc-81e6-2e0dded25fae": {
+      "name": "Trevi Fountain",
+      "overtureName": "מזרקת טרווי",
+      "lat": 41.900875,
+      "lon": 12.483166666667,
+      "city": "Rome",
+      "h": 77
+    },
+    "277c4560-fba1-4fa3-8fba-477f12658ec4": {
+      "name": "Museo del Prado",
+      "overtureName": "Museo Nacional del Prado",
+      "lat": 40.41378995,
+      "lon": -3.69215214,
+      "city": "Madrid",
+      "h": 696.1
+    },
+    "ee40b3f3-5e95-496c-9bfe-3da0bf48568d": {
+      "name": "Park Güell",
+      "overtureName": "Park Güell",
+      "lat": 41.41449665,
+      "lon": 2.15269045,
+      "city": "Barcelona",
+      "h": 205.3
+    },
+    "b873f631-81fb-4adc-b57f-960c9ad57e93": {
+      "name": "Acropolis Museum",
+      "overtureName": "卫城博物馆",
+      "lat": 37.968,
+      "lon": 23.729,
+      "city": "Athens",
+      "h": 112.4
+    },
+    "5d5da283-f42e-494b-8b6d-2d5a4c420a71": {
+      "name": "Sydney Opera House",
+      "overtureName": "सिडनी ओपेरा हाउस",
+      "lat": -33.858667,
+      "lon": 151.214028,
+      "city": "Sydney",
+      "h": 32.5
+    },
+    "dd8120ff-d32d-465f-ae03-1c3476a64ff9": {
+      "name": "Ueno Zoo",
+      "overtureName": "上野動物園",
+      "lat": 35.71687856,
+      "lon": 139.77015097,
+      "city": "Tokyo",
+      "h": 45.7
+    },
+    "ce3398cf-fa03-4c79-a524-ea38391712b6": {
+      "name": "Gardens by the Bay",
+      "overtureName": "濱海灣花園",
+      "lat": 1.282175603996362,
+      "lon": 103.86373024963896,
+      "city": "Singapore",
+      "h": 12
+    },
+    "93e8cf9b-1ec8-48ec-ae76-87692f8252a6": {
+      "name": "Central Park",
+      "overtureName": "Central Park",
+      "lat": 40.782609,
+      "lon": -73.96554785,
+      "city": "New York",
+      "h": 8.4
+    },
+    "2f099609-47e9-4c3e-bfeb-072ccd609a03": {
+      "name": "Space Needle",
+      "overtureName": "Space Needle",
+      "lat": 47.62050346772,
+      "lon": -122.34930484786,
+      "city": "Seattle",
+      "h": 14.4
+    },
+    "bf06b83c-9d72-469d-a948-e1df01437bda": {
+      "name": "Griffith Observatory",
+      "overtureName": "Griffith Observatory",
+      "lat": 34.11838642576691,
+      "lon": -118.30036819647808,
+      "city": "Los Angeles",
+      "h": 317.7
+    },
+    "f23d66b1-c4ab-4eb1-b474-77c848de5128": {
+      "name": "Stanley Park",
+      "overtureName": "Stanley Park",
+      "lat": 49.30425716,
+      "lon": -123.14425031,
+      "city": "Vancouver",
+      "h": 21.3
+    }
+  }
+}

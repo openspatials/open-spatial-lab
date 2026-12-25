@@ -122,9 +122,9 @@ export function base58btcEncode(bytes) {
 
 /**
  * The longest base58btc text that is read, in characters. The longest real value is a public key with its two-byte
- * multicodec mark: 34 bytes for Ed25519 (47 characters), 35 for P-256 (48). The rest is room.
+ * multicodec mark: 34 bytes for Ed25519 (47 characters), 35 for P-256 (48), 51 for P-384 (70). The rest is room.
  */
-export const BASE58BTC_MAX_CHARS = 64;
+export const BASE58BTC_MAX_CHARS = 80;
 
 /** base58btc string -> bytes (throws on text over BASE58BTC_MAX_CHARS and on characters outside the Bitcoin alphabet). */
 export function base58btcDecode(str) {

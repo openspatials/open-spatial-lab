@@ -252,9 +252,13 @@ export function plainNavigationUrl(destination, io = {}) {
 
 /** A sentence for a person, from a refusal. `name` is what the portal or its destination is called. */
 export function refusalSentence(refusal, name) {
+  const refused = refusal.reason.startsWith(REFUSAL.REFUSED) && /answered (HTTP .*)$/.exec(refusal.reason);
+  if (refused) return `${name || "The destination"} did not let you in (${refused[1]}). You are still here.`;
   if (refusal.kind === "no_destination") return `No destination: this portal leads nowhere. You are still here.`;
   if (refusal.kind === "asleep") return `${refusal.reason.charAt(0).toUpperCase()}${refusal.reason.slice(1)}.`;
   if (refusal.kind === "no_arrival") return `${name || "The destination"} has no such place to arrive at (${refusal.reason}). You are still here.`;
+  const exit = /\(exit refused\): (.*)$/.exec(refusal.reason);
+  if (exit) return `This world did not let you leave (${exit[1]}). You are still here.`;
   const how = /no connection/.test(refusal.reason) ? "no connection" : (/\(([^)]*)\)/.exec(refusal.reason) || [])[1] || "no answer";
   return `Destination offline: ${name || "the destination"} did not answer (${how}). You are still here.`;
 }

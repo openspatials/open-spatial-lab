@@ -37,9 +37,11 @@ function harness(time, modes = {}) {
   const answer = (kind, value) => {
     if (modes[kind] === "pending") { const gate = { ...deferred(), kind, value }; gates.push(gate); return gate.promise; }
     if (modes[kind] === "reject") return Promise.reject(new Error(`${kind} refused`));
+    if (modes[kind] instanceof Error) return Promise.reject(modes[kind]);
     return Promise.resolve(value);
   };
   const controller = createPortalTraversalHandoffController({
+    onCrossingRefused: value => trace.push(["refused", value.reason]),
     handoffPhases: { IDLE: "idle", ARRIVED: "arrived", DEPARTED: "departed", PORTAL_ACTIVE: "active" }, provenance: { LIVE: "live" }, nowMs: time.now, nowIso: () => new Date(time.now()).toISOString(),
     readHostSnapshot: () => host,
     applyTraversalPatch: patch => { Object.assign(host, patch); trace.push(["patch", structuredClone(patch)]); },
@@ -90,6 +92,14 @@ await check("immediate", "Two crossings retain visual adjacency and ordered pres
     assert(visual < departure && departure < register, "departure precedes destination registration after visual commit");
   }
   assert.equal(arrivalPosts(h).length, 2); await h.drain();
+}));
+
+await check("exit-refused-reason", "A refused exit gives the world's own reason, or its status when it gave none", () => withClock(async time => {
+  for (const [body, said] of [[{ error: "exit_intent_rejected", message: "no portal configured on a" }, "no portal configured on a"], [{ ok: false }, "POST /a/portal/exit-intent -> 400"]]) {
+    const h = harness(time, { exit: Object.assign(new Error("POST /a/portal/exit-intent -> 400"), { body }) }); h.begin(); await flush();
+    assert.deepEqual(h.trace.filter(event => event[0] === "refused"), [["refused", `the crossing failed (exit refused): ${said}`]]);
+    await h.drain();
+  }
 }));
 
 for (const mode of ["arrival", "debug"]) await check(`${mode}-deadline`, "Optional observation expires and another crossing proceeds without its answer", () => withClock(async time => {

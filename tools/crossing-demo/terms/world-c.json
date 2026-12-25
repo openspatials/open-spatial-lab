@@ -1,0 +1,10 @@
+{
+  "type": "osl-world-terms",
+  "label": "Lab proposal; not a standard",
+  "agreements": ["https://customercommons.org/myterm/SD-BY/0.9/"],
+  "needs": [
+    { "practice": "adverts", "why": "Adverts pay for all of World C." }
+  ],
+  "wants": [],
+  "never": ["recording"]
+}

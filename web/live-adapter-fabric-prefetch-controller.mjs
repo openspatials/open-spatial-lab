@@ -1305,7 +1305,9 @@ export class FabricPrefetchController {
 
   startCompletion(context = {}) {
     if (this._clientMode !== "player" || !this._world) return;
-    const anchorPortalId = this._world.portal ? this._portalKey(this._world.portal) : null;
+    // A placed ring is no anchor of the world's fabric: its world answers 400 to a region around it.
+    const anchor = [this._world.portal, ...(this._world.portals || [])].find((portal) => portal && portal.placed !== true);
+    const anchorPortalId = anchor ? this._portalKey(anchor) : null;
     if (!anchorPortalId) return;
     this._completionGeneration += 1;
     const generation = this._completionGeneration;

@@ -3,13 +3,13 @@
 /*
  * The crossing demo, checked from the first step to the last.
  *
- *   node tools/crossing-demo/check.js [--port 17940] [--browser [folder for pictures]]
+ *   node tools/crossing-demo/check.js [--port 17940] [--only C | T | B | C7,C8] [--browser [folder for pictures]]
  *
- * Each walk starts the real demo (start.js: four processes) and takes the same steps as the page, through the same
+ * Each walk starts the real demo (start.js: five processes) and takes the same steps as the page, through the same
  * code (visitor.mjs). C1 to C6 judge what the worlds themselves answered and recorded:
  *
  *   C1  two worlds: separate processes, origins, authorization servers and signing keys
- *   C2  the person enters A, crosses by A's portal, and B gets only what was allowed; "no adverts" is met in part
+ *   C2  the person enters A, crosses by A's portal, and B gets only what was allowed
  *   C3  the agent crosses, names the person it acts for, does the allowed action and is refused the other
  *   C4  a note opens nothing by itself, and a forged note or one for another visitor gets no token
  *   C5  the person withdraws: the agent's next action is refused and its stream closes within 5 seconds
@@ -17,6 +17,8 @@
  *   C7  nothing that worlds A and B receive or keep joins one visitor's two visits, except the name the visitor gave both
  *   C8  a stranger cannot fill the demo: requests, passes, streams and orders are capped, and what has ended is let go
  *   C9  another person can start world B on its own, with one secret shared with the agent
+ *   C10 to C17  a visitor who comes back, bans, and a cleared key (check-returning.js)
+ *   T1 to T8  what a visitor refuses and what a world answers (check-terms.js)
  *   B1  (--browser) a newcomer walks the page by its buttons, on a wide and a narrow screen
  *   B2  (--browser) the page says who runs each world
  *
@@ -26,16 +28,19 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { ROOT, run, finish, line, editedSource, webModule, staleEdit } = require('../arch-i1/lib');
-const { start, AGENT } = require('./start');
+const { ROOT, run: runCheck, finish, line, editedSource, webModule, staleEdit } = require('../arch-i1/lib');
+const { start } = require('./start');
 const { spawn } = require('child_process');
 
 const args = process.argv.slice(2);
 const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] || '' : null);
 const PORT = Number(option('--port') || 17940);
+const ONLY = option('--only') && option('--only').split(',');
+/** Run one check, unless --only names others: by a letter (C, T, B) or by name. */
+const run = (id, ...rest) => (!ONLY || ONLY.includes(id) || ONLY.includes(id[0]) ? runCheck(id, ...rest) : null);
 const MAY = ['read', 'observe', 'enter', 'order'];
 const SRC = 'runtime/world-server/src/';
-const FILES = { auth: SRC + 'world-auth.js', policy: SRC + 'world-auth-policy.js', server: SRC + 'server.js', handshake: SRC + 'runtime-handshake.js', door: 'tools/crossing-demo/world.js', limits: 'tools/crossing-demo/limits.js' };
+const FILES = { auth: SRC + 'world-auth.js', policy: SRC + 'world-auth-policy.js', server: SRC + 'server.js', handshake: SRC + 'runtime-handshake.js', agreements: SRC + 'runtime-agreements.js', door: 'tools/crossing-demo/world.js', limits: 'tools/crossing-demo/limits.js', book: SRC + 'known-visitors.js' };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -59,7 +64,8 @@ async function walk(faults) {
   const signing = await import(pathToFileURL(path.join(ROOT, 'web', 'signing', 'index.mjs')).href);
   const enter = faults.agent && { enterWith: (await webModule('wow-handshake.mjs', faults.agent)).enterWorld };
   const demo = await open(faults);
-  const e = { errors: [], wallet: ADA.claims };
+  const agentId = demo.agentIds[demo.b];
+  const e = { errors: [], wallet: ADA.claims, agentId };
   const step = async (name, fn) => { try { await fn(); } catch (error) { e.errors.push(name + ': ' + error.message); } };
   let a, b, agent, note;
   const refusedErrand = (n) => new Agent(demo.agent).send(n, 'nobody').then(() => 'accepted', (error) => error.message);
@@ -80,26 +86,23 @@ async function walk(faults) {
     await step('the person crosses to B', async () => {
       b = await Visit.begin(e.portal.destination, demo.page);
       e.subject = b.subject;
-      e.asksB = (await b.world()).claims;
       e.enterB = await b.enter(ADA, [], enter);
       e.receivedB = await b.received();
-      e.adverts = await b.adverts();
       const file = await fetch(e.receivedB.received.find((c) => c.name === 'avatar').value.uri);
       e.avatarFile = { status: file.status, type: file.headers.get('content-type'), bytes: (await file.arrayBuffer()).byteLength };
       e.leftA = await a.leave();
     });
     await step('others keep things back', async () => {
       const shy = await Visit.begin(demo.b, demo.page);
-      await shy.enter({ ...ADA, claims: { ...ADA.claims, no_adverts: false } }, ['display_name'], enter);
+      await shy.enter({ ...ADA, refuses: [] }, ['display_name'], enter);
       e.shy = await shy.received();
-      e.shyAdverts = await shy.adverts();
       const closed = await Visit.begin(demo.b, demo.page);
       e.closed = (await closed.enter(ADA, ['avatar'], enter)).answer;
       e.openAsk = await Visit.begin(demo.b, demo.page);
-      e.fine = (await e.openAsk.enter({ ...ADA, claims: { ...ADA.claims, no_adverts: false } }, [], enter)).answer;
+      e.fine = (await e.openAsk.enter({ ...ADA, refuses: [] }, [], enter)).answer;
     });
     await step('the agent crosses', async () => {
-      note = await b.allowAgent(AGENT, MAY);
+      note = await b.allowAgent(agentId, MAY);
       e.noteAsPass = await json(demo.b + 'wow/world', note);
       agent = new Agent(demo.agent);
       e.usersBefore = (await b.world()).users.active_user_count;
@@ -112,19 +115,20 @@ async function walk(faults) {
     });
     await step('bad notes', async () => {
       const [head, body] = note.split('.');
-      const { privateKey } = await signing.generateKeyPair();
-      e.forged = await refusedErrand(`${head}.${body}.${signing.bytesToBase64Url(await signing.signBytes(new TextEncoder().encode(`${head}.${body}`), privateKey))}`);
+      const thief = await signing.makeKey(e.enterB.method);
+      e.forged = await refusedErrand(`${head}.${body}.${signing.bytesToBase64Url(await signing.signWith(thief, new TextEncoder().encode(`${head}.${body}`)))}`);
       const other = await Visit.begin(demo.b, demo.page);
-      const real = other.subject;
-      other.subject = b.subject;
-      e.borrowed = await refusedErrand(await other.allowAgent(AGENT, MAY));
-      other.subject = real;
+      await other.enter(ADA);
+      await other.allowAgent(agentId, MAY);
+      const { jti: ticket } = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+      e.borrowed = await refusedErrand(await other.note(agentId, ticket));
       e.otherLog = (await other.log()).entries;
       e.otherWithdrew = await other.withdrawAgent();
       e.orderAfterOther = await agent.try('order');
       const theirs = await json(demo.b + 'door/agent', agent.run && note, { method: 'DELETE' });
       e.noteAtDoor = theirs.status;
-      e.greedy = await json(demo.b + 'door/agent', other.token, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'a'.repeat(64), agent: AGENT, may: ['write'] }) });
+      e.greedy = await json(demo.b + 'door/agent', other.token, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent: agentId, may: ['write'] }) });
+      await other.leave();
     });
     await step('the person withdraws', async () => {
       e.streamBefore = (await agent.state()).stream;
@@ -132,7 +136,9 @@ async function walk(faults) {
       e.orderAfter = await agent.try('order');
       while (Date.now() - e.withdrawn.at < 5500 && (await agent.state()).stream.open) await sleep(50);
       e.streamAfter = (await agent.state()).stream;
+      await b.allowAgent(agentId, MAY);
       e.noteAfter = await refusedErrand(note);
+      await b.withdrawAgent();
       e.usersAfter = (await b.world()).users.active_user_count;
       e.logAfter = (await b.log()).entries;
       e.ordersAfter = (await b.things()).find((n) => n.label === 'Order board').children.length;
@@ -141,10 +147,17 @@ async function walk(faults) {
   return e;
 }
 
+/**
+ * How every public key starts when it is written as SPKI in base64: the same 12 bytes for each Ed25519 key (RFC 8410), the
+ * same 24 for each P-384 key (RFC 5480). When the key's own part starts with "/" or "+", 1 time in 32, this start would
+ * count as a word of its own.
+ */
+const KEY_START = /MCowBQYDK2VwAyEA|MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE/g;
+
 /** Every word and number in a value, with what is inside tokens and JSON text, and without times. */
 function wordsIn(value, out = new Set()) {
   if (value && typeof value === 'object') { for (const [k, v] of Object.entries(value)) if (k !== 'content-length') wordsIn(v, out); return out; }
-  const text = String(value).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, ' ');
+  const text = String(value).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, ' ').replace(KEY_START, ' ');
   let inner = null;
   try { inner = JSON.parse(text); } catch (e) { inner = null; }
   if (inner && typeof inner === 'object') return wordsIn(inner, out);
@@ -158,47 +171,54 @@ function wordsIn(value, out = new Set()) {
 
 /**
  * What worlds A and B both saw, when `atA` visits A and `atB` visits B. World A asks for the avatar too, here only, so
- * that both worlds receive one. Each visitor also sends the agent, which passes through A.
+ * that both worlds receive one. Each visitor also sends the agent, which passes through A. The worlds let nothing go before
+ * they are asked: a clean-up between two runs would leave a word in one that is missing in the other.
  */
-async function bothSaw(faults, atA, atB) {
+async function bothSaw(faults, atA, atB, visit = 'one-time') {
   const { Visit, Agent, ownAddress } = await import('./visitor.mjs');
-  const demo = await open(faults, (config) => { config.a.asks.push({ name: 'avatar', required: false }); return config; });
+  const { memoryKeys } = await import(pathToFileURL(path.join(ROOT, 'web', 'visit-keys.mjs')).href);
+  const demo = await open(faults, (config) => { config.a.asks.push({ name: 'avatar', required: false }); for (const world of [config.a, config.b]) world.limits = { ...world.limits, sweep_s: 3600 }; return (faults.settings || ((same) => same))(config); });
   try {
     const codes = new Map();
     /** The code a visitor runs: their own copy, so a fault that keeps something keeps it per visitor. */
     const code = async (visitor) => {
       if (!codes.has(visitor)) {
         let kept = null;
+        const altered = faults.agent && await webModule('wow-handshake.mjs', faults.agent);
         codes.set(visitor, {
-          ...(faults.agent ? { enterWith: (await webModule('wow-handshake.mjs', faults.agent)).enterWorld } : {}),
-          ...(faults.oneAddress ? { address: async (home, name) => (kept = kept || await ownAddress(home, name)) } : {}),
+          begin: { visit, keys: memoryKeys(), ...(altered ? { keyWith: altered.keyForVisit } : {}) },
+          enter: { ...(altered ? { enterWith: altered.enterWorld } : {}), ...(faults.oneAddress ? { address: async (home, name) => (kept = kept || await ownAddress(home, name)) } : {}) },
         });
       }
       return codes.get(visitor);
     };
-    const a = await Visit.begin(demo.a, demo.page);
-    await a.enter(atA, [], await code(atA));
+    const [codeA, codeB] = [await code(atA), await code(atB)];
+    const a = await Visit.begin(demo.a, demo.page, codeA.begin);
+    await a.enter(atA, [], codeA.enter);
     const [portal] = await a.portals();
-    const b = await Visit.begin(portal.destination, demo.page);
-    await b.enter(atB, [], await code(atB));
+    const b = await Visit.begin(portal.destination, demo.page, codeB.begin);
+    await b.enter(atB, [], codeB.enter);
     await a.leave();
     const agent = new Agent(demo.agent);
-    await agent.send(await b.allowAgent(AGENT, MAY), 'user 1');
+    await agent.send(await b.allowAgent(await agent.idAt(demo.b), MAY), 'user 1');
     await agent.try('order');
     await b.withdrawAgent();
     const [inA, inB] = await Promise.all(demo.processes.slice(0, 2).map(report));
-    const wordsB = wordsIn(inB);
-    return { shared: [...wordsIn(inA)].filter((w) => wordsB.has(w)), requests: [inA.received.length, inB.received.length] };
+    const [wordsA, wordsB] = [wordsIn(inA), wordsIn(inB)];
+    return { shared: [...wordsA].filter((w) => wordsB.has(w)), agents: [demo.a, demo.b].map((world) => demo.agentIds[world]), seen: [wordsA, wordsB], requests: [inA.received.length, inB.received.length] };
   } finally { await demo.close(); }
 }
 
+/** What a world writes by its own clock: two worlds that ran long enough share it, whoever was there. */
+const OWN_CLOCK = /^(demo-republish-ambient-drift|republish_ambient_drift|tick_\d+)$/;
+
 /** One visitor in both worlds, against two visitors in one world each: what only the first case shares can join visits. */
-async function joinable(faults) {
+async function joinable({ visit, ...faults }) {
   const { ADA } = await import('./visitor.mjs');
   const bob = { ...ADA, claims: { ...ADA.claims, display_name: 'Bob', avatar: 'bob' } };
-  const both = await bothSaw(faults, ADA, ADA);
-  const apart = new Set((await bothSaw(faults, ADA, bob)).shared);
-  const links = both.shared.filter((w) => !apart.has(w));
+  const both = await bothSaw(faults, ADA, ADA, visit);
+  const apart = new Set((await bothSaw(faults, ADA, bob, visit)).shared);
+  const links = both.shared.filter((w) => !apart.has(w) && !OWN_CLOCK.test(w));
   return { ok: same(links, ['Ada']), detail: links.length === 0 ? 'the test does not even see the name given to both' : `worlds A and B received ${both.requests.join(' and ')} requests; only in common because it is one visitor: ${links.join(', ')}` };
 }
 
@@ -214,7 +234,8 @@ async function crowd(faults) {
   const expect = (ok, text) => { if (!ok) wrong.push(text); };
   const from = (address, url, init = {}) => json(url, init.token, { ...init, headers: { 'X-Forwarded-For': address, ...(init.headers || {}) } });
   const atB = `http://127.0.0.1:${PORT + 2}/`; // past any proxy, which would write the address itself
-  const passFrom = (address) => from(address, atB + 'door/pass', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  const { presentation, visitKey } = await webModule('wow-handshake.mjs');
+  const passFrom = async (address) => from(address, atB + 'door/pass', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ visit: 'one-time', ...await presentation({ values: {}, key: await visitKey(), audience: demo.b, pilot: 'human' }) }) });
   const world = demo.processes[1];
   try {
     const empty = (await report(world)).kept;
@@ -222,7 +243,7 @@ async function crowd(faults) {
     const ada = await Visit.begin(demo.b, demo.page);
     await ada.enter(ADA);
     const agent = new Agent(demo.agent);
-    await agent.send(await ada.allowAgent(AGENT, MAY), 'user 1');
+    await agent.send(await ada.allowAgent(demo.agentIds[demo.b], MAY), 'user 1');
     const orders = [];
     for (let i = 0; i < 3; i++) orders.push(await agent.try('order'));
     const onBoard = async () => (await ada.things()).find((n) => n.label === 'Order board').children.length;
@@ -237,8 +258,7 @@ async function crowd(faults) {
     const elsewhere = await from('192.0.2.7', atB + 'fabric/presence/register', { token: ada.token, method: 'POST', body: '{}' });
     expect(elsewhere.status === 404, 'the world offers a route the demo does not use: ' + elsewhere.status);
 
-    const passes = [];
-    for (let i = 0; i < 5; i++) passes.push((await passFrom('192.0.2.1')).status);
+    const passes = (await Promise.all([1, 2, 3, 4, 5].map(() => passFrom('192.0.2.1')))).map((r) => r.status).sort();
     expect(same(passes, [201, 201, 201, 201, 503]), 'passes for one address: ' + passes);
     expect((await passFrom('192.0.2.2')).status === 201, 'one address used up the passes of another');
 
@@ -253,8 +273,8 @@ async function crowd(faults) {
     await sleep(Math.max(0, started + 13500 - Date.now()));
     expect((await passFrom('192.0.2.1')).status === 201, 'an ended pass still counts');
     const { kept } = await report(world);
-    const left = { permissions: kept.grants.length - empty.grants.length, keys: kept.trust.length, joins: kept.joins.length };
-    expect(same(left, { permissions: 3, keys: 0, joins: 0 }), 'still kept after everything ended (3 permissions belong to the newest pass): ' + JSON.stringify(left));
+    const left = { permissions: kept.grants.length - empty.grants.length, visitors: kept.door.visitors.length, joins: kept.joins.length, agreements: kept.agreements };
+    expect(same(left, { permissions: 3, visitors: 1, joins: 0, agreements: 0 }), 'still kept after everything ended (one visitor and 3 permissions belong to the newest pass): ' + JSON.stringify(left));
     const seen = await json(demo.b + 'wow/world', (await passFrom('192.0.2.8')).json.token);
     expect(seen.json.users.active_user_count === empty.present, 'people who left are still counted: ' + seen.json.users.active_user_count);
     return { ok: !wrong.length, detail: wrong.join('; ') || `orders ${orders.map((o) => o.status).join(' ')}, then ${later.status} once old ones ended; passes ${passes.join(' ')}; streams ${streams.join(' ')}; flood: ${refused} of 120 refused, another address served; after the passes ended: ${JSON.stringify(left)}` };
@@ -287,14 +307,14 @@ async function apart({ given }) {
     const b = await Visit.begin((await a.portals())[0].destination, demo.page);
     const { answer } = await b.enter(ADA);
     const agent = new Agent(demo.agent);
-    const sent = await agent.send(await b.allowAgent(AGENT, MAY), 'user 1').then(() => null, (error) => error.message);
+    const sent = await b.allowAgent(demo.agentIds[demo.b], MAY).then((note) => agent.send(note, 'user 1')).then(() => null, (error) => error.message);
     if (sent) return { ok: false, detail: 'the agent did not get in: ' + sent };
     const [order, price] = [await agent.try('order'), await agent.try('price')];
     await b.withdrawAgent();
     const after = await agent.try('order');
     const says = (await json(demo.page + 'config.json')).json.b_run_by;
     const statuses = [order.status, price.status, after.status];
-    return { ok: demo.processes.length === 3 && answer.outcome === 'proceed-in-part' && same(statuses, [200, 403, 403]) && says === 'Bea', detail: `world B started on its own, the other ${demo.processes.length} parts apart from it; Ada: ${answer.outcome}; the agent: order ${order.status}, price ${price.status}, after she withdrew ${after.status}; the page names ${says}` };
+    return { ok: demo.processes.length === 4 && answer.outcome === 'proceed-in-part' && same(statuses, [200, 403, 403]) && says === 'Bea', detail: `world B started on its own, the other ${demo.processes.length} parts apart from it; Ada: ${answer.outcome}; the agent: order ${order.status}, price ${price.status}, after she withdrew ${after.status}; the page names ${says}` };
   } finally { await demo.close(); }
 }
 
@@ -311,25 +331,23 @@ const actsOf = (log, method) => (log || []).filter((d) => d.method === method &&
 const judges = {
   C1: (e) => verdict(e, [
     [e.errors.length === 0, 'a step failed'],
-    [new Set(e.pids).size === 4, 'the four parts do not run in four processes'],
+    [new Set(e.pids).size === 5, 'the five parts do not run in five processes'],
     [e.issuers && e.issuers[0].issuer !== e.issuers[1].issuer && e.issuers[0].token_endpoint !== e.issuers[1].token_endpoint, 'the worlds share an authorization server'],
     [e.noPass.status === 401, 'B answers without a pass'],
     [e.passOfAAtB.status === 401 && /signature does not verify/.test(e.passOfAAtB.json.error_description), 'A\'s pass at B was not refused for its signature: ' + JSON.stringify(e.passOfAAtB)],
-  ], `4 processes, issuers ${e.issuers && e.issuers.map((i) => i.issuer).join(' and ')}; A's pass at B: 401, the signature does not verify`),
+  ], `5 processes, issuers ${e.issuers && e.issuers.map((i) => i.issuer).join(' and ')}; A's pass at B: 401, the signature does not verify`),
   C2: (e) => verdict(e, [
     [e.errors.length === 0, 'a step failed'],
     [e.avatarFile && e.avatarFile.status === 200 && e.avatarFile.type === 'model/gltf-binary', 'the address B got does not lead to the avatar: ' + JSON.stringify(e.avatarFile)],
     [e.enterA && e.enterA.answer.outcome === 'proceed' && same(names(e.receivedA), ['display_name']), 'A received more than the name: ' + names(e.receivedA)],
     [e.leftA && e.leftA.deleted === true, 'the person did not leave A'],
     [same(names(e.receivedB), allowedFor(e.receivedB)) && e.receivedB.received.every((c) => c.name === 'avatar' || same(c.value, e.wallet[c.name])), 'B received ' + names(e.receivedB) + ', not what it asked for and was allowed'],
-    [e.receivedA && e.receivedB && e.receivedA.pointer !== e.receivedB.pointer, 'A and B received the same pointer'],
-    [(e.asksB || []).some((c) => c.name === 'no_adverts' && /sponsor sign stays/.test(c.terms)), 'B did not state its terms before the join'],
-    [e.receivedB && e.receivedB.outcome === 'proceed-in-part' && same(e.receivedB.not_satisfied.map((c) => c.name), ['no_adverts']) && /^met in part: one sponsor sign/.test(e.receivedB.not_satisfied[0].reason), 'B did not answer "no adverts" as entry in part: ' + (e.receivedB && e.receivedB.outcome)],
-    [e.adverts && e.adverts.adverts.length === 1 && e.adverts.left_out === 2, 'B did not do what its terms say'],
-    [e.fine && e.fine.outcome === 'proceed' && e.shyAdverts.adverts.length === 3, 'a visitor who does not mind adverts was not let in fully'],
-    [same(names(e.shy), ['avatar', 'no_adverts', 'preferences']) && e.shy.not_satisfied[0].reason === 'not sent', 'a name kept back reached B: ' + names(e.shy)],
+    [e.enterA && e.enterB && e.enterA.pointer !== e.enterB.pointer, 'A and B received the same pointer'],
+    [e.receivedB && e.receivedB.outcome === 'proceed-in-part' && !e.receivedB.not_satisfied.length, 'B did not answer a refusal as entry in part: ' + (e.receivedB && e.receivedB.outcome)],
+    [e.fine && e.fine.outcome === 'proceed', 'a visitor who refuses nothing was not let in fully'],
+    [same(names(e.shy), ['avatar', 'preferences']) && e.shy.not_satisfied[0].reason === 'not sent', 'a name kept back reached B: ' + names(e.shy)],
     [e.closed && e.closed.outcome === 'deny' && !e.closed.user, 'B let in a visitor who kept back a needed claim'],
-  ], `A received ${names(e.receivedA)}; B received ${names(e.receivedB)} and answered ${e.receivedB && e.receivedB.outcome} (${e.receivedB && (e.receivedB.not_satisfied[0] || {}).reason}); age and home_address never left; name kept back: ${e.shy && e.shy.outcome}; avatar kept back: ${e.closed && e.closed.outcome}`),
+  ], `A received ${names(e.receivedA)}; B received ${names(e.receivedB)} and answered ${e.receivedB && e.receivedB.outcome}; age and home_address never left; name kept back: ${e.shy && e.shy.outcome}; avatar kept back: ${e.closed && e.closed.outcome}`),
   C3: (e) => {
     const [ordered] = actsOf(e.log, 'POST').filter((d) => d.decision === 'allowed');
     const [priced] = actsOf(e.log, 'PUT');
@@ -337,19 +355,20 @@ const judges = {
     const sign = (e.things || []).find((n) => n.label === 'Price sign');
     return verdict(e, [
       [e.errors.length === 0, 'a step failed'],
-      [e.run && e.run.acts_for === e.subject && e.run.agent === AGENT, 'the agent\'s token does not name both: ' + JSON.stringify(e.run)],
-      [e.run && e.run.came_from !== e.run.world && e.run.outcome === 'proceed', 'the agent did not cross'],
+      [e.run && e.run.acts_for === e.subject && e.run.agent === e.agentId, 'the agent\'s token does not name both: ' + JSON.stringify(e.run)],
+      [e.run && e.run.came_from !== e.run.world && e.run.outcome === 'proceed-in-part', 'the agent did not cross'],
+      [e.run && !e.run.sees.includes('Advert board') && e.run.sees.includes('Story stage'), 'the agent does not see what its visitor agreed to: ' + (e.run && e.run.sees)],
       [e.order && e.order.status === 200 && board.children.length === 1, 'the allowed order was not placed'],
       [e.price && e.price.status === 403 && sign.properties.price === 12, 'the price change was not refused: ' + JSON.stringify(e.price)],
-      [ordered && same([ordered.subject, ordered.actors], [e.subject, [AGENT]]), 'B did not log the order with both names'],
-      [priced && priced.decision === 'refused' && same(priced.actors, [AGENT]), 'B did not log the refusal'],
-    ], `${AGENT} acts for ${e.subject}; order ${e.order && e.order.status}, price ${e.price && e.price.status} (still ${sign && sign.properties.price}); B logged both with both names`);
+      [ordered && same([ordered.subject, ordered.actors], [e.subject, [e.agentId]]), 'B did not log the order with both names'],
+      [priced && priced.decision === 'refused' && same(priced.actors, [e.agentId]), 'B did not log the refusal'],
+    ], `${e.agentId} acts for ${e.subject}; order ${e.order && e.order.status}, price ${e.price && e.price.status} (still ${sign && sign.properties.price}); B logged both with both names`);
   },
   C4: (e) => verdict(e, [
     [e.errors.length === 0, 'a step failed'],
     [e.noteAsPass && e.noteAsPass.status === 401 && e.noteAtDoor === 401, 'the note works as a pass'],
     [/signature does not verify/.test(e.forged), 'a forged note: ' + e.forged],
-    [/no grant record/.test(e.borrowed), 'a note signed by another visitor in this one\'s name: ' + e.borrowed],
+    [/not one this world trusts/.test(e.borrowed), 'a note signed by another visitor in this one\'s name: ' + e.borrowed],
     [e.greedy && e.greedy.status === 400, 'the door gave an agent more than it offers: ' + JSON.stringify(e.greedy)],
   ], `note as a pass ${e.noteAsPass && e.noteAsPass.status}; forged: ${e.forged}; in another's name: ${e.borrowed}`),
   C5: (e) => {
@@ -379,9 +398,6 @@ const FAULTS = {
   C2: [
     { name: 'the visitor\'s code sends everything it holds', faults: { agent: [['  for (const name of plan.send) values[name] = wallet.claims[name];\n  const credentials', '  Object.assign(values, wallet.claims);\n  const credentials']] }, because: /A received more than the name/ },
     { name: 'the visitor\'s code ignores what was kept back', faults: { agent: [['    if (withhold.includes(claim.name)) withheld.push(claim.name);\n    else if', '    if']] }, because: /a name kept back reached B/ },
-    { name: 'B calls "no adverts" fully met', faults: { handshake: [["        if (claim.terms && entry.value === true) return { satisfied : false, reason : 'met in part: ' + claim.terms };\n", '']] }, because: /did not answer "no adverts" as entry in part/ },
-    { name: 'B hides its terms until after the join', faults: { handshake: [['            claims : asked.map((c) => Object.assign({}, c, c.issuers', '            claims : asked.map(({ terms, ...c }) => Object.assign({}, c, c.issuers']] }, because: /did not state its terms/ },
-    { name: 'B shows every advert anyway', faults: { door: [['a.stays || !fewer', 'true']] }, because: /did not do what its terms say/ },
   ],
   C3: [
     { name: 'a permission for one thing opens the whole world', faults: { policy: [["    return granted === 'world' && isNode(needed);", "    return (granted === 'world' || isNode(granted)) && isNode(needed);"]] }, because: /price change was not refused/ },
@@ -389,22 +405,22 @@ const FAULTS = {
   ],
   C4: [
     { name: 'B does not check who signed a note', faults: { auth: [["        if (!signed) return { ok : false, reason : 'the subject token\\'s signature does not verify with its issuer\\'s key' };\n", '']] }, because: /a forged note: accepted/ },
-    { name: 'B does not check whose key a permission belongs to', faults: { auth: [[" && (r.subject_issuer || null) === (principal.iss || null)", '']] }, because: /in this one's name: accepted/ },
+    { name: 'B does not check whose ticket a note carries', faults: { door: [['visitor && visitor.mark === book.markOf(claims.sub) ?', 'visitor ?']] }, because: /in this one's name: accepted/ },
   ],
   C5: [
     { name: 'B trusts the token and does not look at its own records', faults: { auth: [['        return verified.scopes.includes(need.scope) && grants.holdsFor(actor.sub, principal, need.scope, need.resource);', '        return verified.scopes.includes(need.scope);']] }, because: /next action was not refused/ },
     { name: 'B leaves the stream open', faults: { server: [['stopWatch = auth.watchStream(granted.verified, (why) => { unsubscribe(); closeStream(1008, why); });', 'stopWatch = () => {};']] }, because: /stream did not close/ },
-    { name: 'B keeps accepting the old note', faults: { door: [['    for (const issuer of visitor.issuers) auth.trust.withdraw(issuer);\n', '']] }, because: /old note still gets a token/ },
+    { name: 'B keeps accepting the old note', faults: { door: [["me.ticket = crypto.randomBytes(18).toString('base64url');", 'me.ticket = me.subject;']] }, because: /old note still gets a token: accepted/ },
   ],
   C6: [
-    { name: 'the door shows every visitor the whole log', faults: { door: [['d.subject === me.subject && (!d.subject_issuer || me.issuers.includes(d.subject_issuer))', 'true']] }, because: /reads this one's log/ },
+    { name: 'the door shows every visitor the whole log', faults: { door: [['(d) => d.subject === me.subject', '() => true']] }, because: /reads this one's log/ },
     { name: 'a withdrawal ends every visitor\'s agents', faults: { door: [['send(res, 200, { withdrawn: withdraw(me), at: Date.now() })', 'send(res, 200, { withdrawn: [...visitors.values()].map(withdraw).length, at: Date.now() })']] }, because: /ended this one's agent/ },
   ],
 };
 
 const TITLES = {
   C1: 'two worlds, each with its own process, origin, authorization server and signing key',
-  C2: 'a person crosses from A to B; each world gets only what it asked for and was allowed; "no adverts" is answered as entry in part',
+  C2: 'a person crosses from A to B; each world gets only what it asked for and was allowed',
   C3: 'an agent crosses and names the person it acts for; the allowed action works, the other is refused, and B logs both',
   C4: 'a note opens nothing by itself; a forged or borrowed note gets no token',
   C5: 'the person withdraws; the agent\'s next action is refused, its stream closes within 5 s, and it leaves',
@@ -420,27 +436,34 @@ const CROWDS = [
   { name: 'B keeps ended permission records', impl: { auth: [['        grants.forget(before);\n', '']] }, because: /still kept after everything ended[^;]*"permissions":(?!3,)/ },
   { name: 'B offers the Lab\'s other routes', impl: { door: [['if (OFFERED.test(route) || SIGN_IN.test(req.url))', 'if (true)']] }, because: /offers a route the demo does not use/ },
   { name: 'B gives one address any number of passes', impl: { limits: [['held.filter((one) => one.caller === caller).length < each', 'true']] }, because: /passes for one address/ },
+  { name: 'B counts the passes before it waits for the proof', impl: { door: [['    const proved = await handshake.verify(body);\n', '    const early = gate.room([...visitors.values()], limits.passes, caller);\n    await new Promise((resolve) => setTimeout(resolve, 300));\n    const proved = await handshake.verify(body);\n'], ['if (!gate.room([...visitors.values()], limits.passes, caller))', 'if (!early)']] }, because: /passes for one address/ },
   { name: 'B believes the address a caller claims', impl: { limits: [[".split(',').pop()", ".split(',').shift()"]] }, because: /a flood from one address/ },
   { name: 'B opens any number of streams', impl: { limits: [['held >= settings.streams.each', 'false']] }, because: /streams for one address/ },
 ];
 
 const JOINS = [
   { name: 'the visitor\'s side gives both worlds one avatar address', impl: { oneAddress: true }, because: /one visitor: .*[A-Za-z0-9_-]{50}/ },
-  { name: 'the visitor\'s code uses one key in every world', impl: { agent: [['  const pair = await generateKeyPair();\n  return { privateKey: pair.privateKey, did: publicKeyToDidKey(pair.rawPublicKey) };', '  const pair = visitKey.pair = visitKey.pair || await generateKeyPair();\n  return { privateKey: pair.privateKey, did: publicKeyToDidKey(pair.rawPublicKey) };']] }, because: /one visitor: .*z6Mk/ },
+  { name: 'the visitor\'s code uses one key in every world', impl: { agent: [['  return makeKey(method, { lasting });', '  return (visitKey.key = visitKey.key || makeKey(method, { lasting }));']] }, because: /one visitor: .*z82/ },
 ];
 
 async function main() {
   line('The crossing demo: a person, then an agent, between two worlds');
-  const real = walk({});
-  for (const [id, judge] of Object.entries(judges)) {
-    await run(id, TITLES[id], async (impl) => judge(await (impl.faults ? walk(impl.faults) : real)), {}, FAULTS[id].map(({ name, faults, because }) => ({ name, because, impl: { faults } })));
-  }
-  await run('C7', TITLES.C7, joinable, {}, JOINS);
-  await run('C8', TITLES.C8, crowd, {}, CROWDS);
-  await run('C9', TITLES.C9, apart, {}, [{ name: 'the two people hold different secrets', impl: { given: 'another-secret-than-agreed-0123456789' }, because: /the agent did not get in: the world gave no token: invalid_client/ }]);
+  await everyC();
+  await require('./check-terms').termsChecks({ open, run, json, report, sleep });
   if (args.includes('--browser')) await require('./check-browser').browserCheck({ open, openApart, run, folder: option('--browser') || null });
   finish('crossing-demo.json', 'the crossing demo');
   process.exit(process.exitCode || 0);
+}
+
+async function everyC() {
+  let real = null;
+  for (const [id, judge] of Object.entries(judges)) {
+    await run(id, TITLES[id], async (impl) => judge(await (impl.faults ? walk(impl.faults) : (real = real || walk({})))), {}, FAULTS[id].map(({ name, faults, because }) => ({ name, because, impl: { faults } })));
+  }
+  await run('C7', TITLES.C7, joinable, {}, JOINS);
+  await run('C8', TITLES.C8, crowd, {}, CROWDS);
+  await run('C9', TITLES.C9, apart, {}, [{ name: 'the two people hold different secrets', impl: { given: 'another-secret-than-agreed-0123456789' }, because: /the agent did not get in: this world does not know that agent/ }]);
+  await require('./check-returning').returningChecks({ open, run, json, report, joinable, bothSaw, MAY });
 }
 
 main().catch((error) => { console.error(error); process.exit(1); });

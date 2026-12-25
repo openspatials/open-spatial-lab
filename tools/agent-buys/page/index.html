@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buy something without saying who you are</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/tools/agent-buys/page/page.css">
+<script type="importmap">{"imports":{"#um-lab-evaluator":"/runtime/um-core/public/lab-evaluator.mjs","#um-status":"/runtime/um-core/public/umstatus.mjs","#universal-manifest":"/runtime/um-core/public/universal-manifest.mjs"}}</script>
+<script type="module" src="/tools/agent-buys/page/page.mjs"></script>
+</head>
+<body>
+<header>
+  <h1>Buy something without saying who you are</h1>
+  <p>You are Ada. Your agent buys you a lantern. The shop does not learn who sent it, so it cannot keep track of what you buy.</p>
+</header>
+<main>
+  <section class="scene" id="scene" data-at="home" aria-label="You, your agent and the shop">
+    <div class="world a"><b>Your world</b><i class="door"></i></div>
+    <div class="world b"><b>Another world</b><i class="door"></i>
+      <svg class="stall" viewBox="0 0 120 110" aria-hidden="true">
+        <path class="roof" d="M10 36 20 12h80l10 24z"/><path class="trim" d="M10 36h100c0 14-20 14-20 0 0 14-20 14-20 0 0 14-20 14-20 0 0 14-20 14-20 0 0 14-20 14-20 0z"/>
+        <path class="post" d="M20 46v58M100 46v58"/><rect class="counter" x="14" y="78" width="92" height="26" rx="5"/>
+        <g class="wares"><use href="#lantern" x="26" y="48" width="20" height="30"/><use href="#lantern" x="50" y="48" width="20" height="30"/><use href="#lantern" x="74" y="48" width="20" height="30"/></g>
+      </svg>
+      <span class="name stall-name">Shop</span>
+    </div>
+    <div class="ada"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22"/><path d="M24 11.5a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM10.5 38c1.5-7 7-10 13.5-10s12 3 13.5 10"/></svg><span class="name">You</span></div>
+    <div class="agent"><span class="says" id="says"></span><svg viewBox="0 0 48 48" aria-hidden="true"><path class="mast" d="M24 10V4"/><circle class="mast-top" cx="24" cy="4" r="2.5"/><rect x="6" y="10" width="36" height="32" rx="12"/><circle class="eye" cx="17.5" cy="25" r="3"/><circle class="eye" cx="30.5" cy="25" r="3"/></svg><svg class="carried" viewBox="0 0 20 30" aria-hidden="true"><use href="#lantern"/></svg><span class="name">Your agent</span></div>
+    <svg class="symbols" width="0" height="0" aria-hidden="true"><symbol id="lantern" viewBox="0 0 20 30"><path class="hook" d="M6 7a4 4 0 0 1 8 0"/><rect class="cap" x="4" y="7" width="12" height="3" rx="1.5"/><rect class="glass" x="3" y="10" width="14" height="14" rx="4"/><path class="flame" d="M10 12.5c2 2.5 3 4 3 5.700a3 3 0 0 1-6 0c0-1.700 1-3.200 3-5.700z"/><rect class="cap" x="5" y="24" width="10" height="3" rx="1.5"/></symbol></svg>
+  </section>
+
+  <section class="card" id="errand" aria-label="Your order"><p class="big">Getting ready…</p></section>
+  <p class="quiet-words" id="status" role="status"></p>
+  <p id="problem" role="alert" hidden></p>
+
+  <section class="views" aria-label="What the shop learns">
+    <article id="saw"><h2>The shop will learn</h2><ul></ul></article>
+    <article id="unseen"><h2>The shop will not learn</h2><ul></ul><p hidden>We searched all it wrote down about this order.</p></article>
+  </section>
+  <details id="record" hidden><summary>See all the shop wrote down about this order</summary><pre></pre></details>
+  <details id="cheat"><summary>Try to cheat</summary>
+    <p>Each one sends an agent that does not listen to you. The shop or the bank has to refuse it.</p>
+    <ul id="tricks"></ul>
+  </details>
+</main>
+<footer>
+  <p>Your bank knows it was you. It does not tell the shop.</p>
+  <details><summary>What this does not hide</summary>
+    <ul>
+      <li>If your bank and the shop compared records, they could name you.</li>
+      <li>The shop sees when the agent came and how long you gave it. If your world and the shop’s world compared times, they could guess who sent it.</li>
+      <li>The shop knows the agent’s name. If you were its only customer, that would name you.</li>
+      <li>Your agent knows your limit. If it tries to pay more, the shop learns that your limit is below its price.</li>
+      <li>Your bank, your agent and your own world see your network address. The shop does not.</li>
+    </ul>
+  </details>
+  <p>Ada, the coins and the lantern are made up. One team runs every part. Nothing here is a finished standard.</p>
+</footer>
+</body>
+</html>

@@ -249,6 +249,10 @@ await check("long-name", "A join with a name longer than any real one is refused
     assert.match(JSON.stringify(refused.body.not_satisfied), /too long/, `the answer to a long ${what} does not say why`);
     assert.ok(JSON.stringify(refused.body).length < 20000, `the answer to a long ${what} has ${JSON.stringify(refused.body).length} characters`);
   }
+  // A good name with a long text after it: the answer does not send it back.
+  const ending = await lab.post("/wow/user", { ...signed, manifest: { ...signed.manifest, subject: `${key.did}#${"z".repeat(100000)}` } });
+  assert.equal(ending.status, 403, `a name with a long ending is answered ${ending.status}`);
+  assert.ok(JSON.stringify(ending.body).length < 20000, `the answer to a long ending has ${JSON.stringify(ending.body).length} characters`);
   // A short name that no key can be read from is refused in the same way, and a good visitor still gets in.
   const unread = await lab.post("/wow/user", { manifest: { subject: "did:key:zzz", claims: {}, signature }, proof: {} });
   assert.equal(unread.status, 403, `a name that is not a key is answered ${unread.status}`);
@@ -262,8 +266,8 @@ await check("long-name", "A join with a name longer than any real one is refused
     assert.ok((await signing.verifyManifestProfileA(letter, options)).ok, `a good signature by ${what} is refused`);
   for (const member of [{ publicKeyMultibase: long.slice("did:key:".length) }, { publicKeyBase58: "z".repeat(100000) }])
     await assert.rejects(signing.verifyManifestProfileA(letter, { ...by(member), didOrKey: `${web}#key-1` }), /too long/, `a long ${Object.keys(member)[0]} is read`);
-  // The limit stays near the longest real value, 48 characters.
-  assert.throws(() => signing.base58btcDecode("z".repeat(65)), /too long/, "a text of 65 characters is read");
+  // The limit stays near the longest real value, 70 characters.
+  assert.throws(() => signing.base58btcDecode("z".repeat(81)), /too long/, "a text of 81 characters is read");
 }));
 
 await check("gone-line", "Lines whose machine goes away without a goodbye are let go, and the visitor on one leaves the world", () => inLab({ front: true }, async (lab) => {
@@ -339,10 +343,11 @@ await finish({ checkFile: "src/hostile-visitor-check.mjs", parallelPortEnv: "OSL
   fault("pass-to-see-people", "whoever joins sees everybody", /without the presence grant/, edit(`${S}world-auth.js`, "maySeePeople : () => presenceOf(verified) };", "maySeePeople : () => true };")),
   fault("sign-in-name", "a name that cannot be read is not caught", /the server stopped after one sign-in/, edit(`${S}world-auth.js`, "catch (e) { return null; }\n        }\n        else if", "catch (e) { throw e; }\n        }\n        else if")),
   fault("joins-kept", "every record is kept", /6000 records are kept/, edit(`${S}runtime-handshake.js`, "if (records.length > RECORDS_KEPT) recordsById.delete(records.shift().id);", "")),
-  fault("joins-kept", "a record keeps whatever was sent", /a record of \d+ characters/, edit(`${S}runtime-handshake.js`, "member.slice(0, 2 * REASON_CHARS)", "member")),
+  fault("joins-kept", "a record keeps whatever was sent", /a record of \d+ characters/, edit(`${S}runtime-handshake.js`, "member.slice(0, 2 * REASON_CHARS)", "member"), edit(`${S}runtime-handshake.js`, "manifest.manifestVersion.slice(0, 20)", "manifest.manifestVersion")),
   fault("long-name", "a name of any length is read", /a long name costs the world \d+ ms/, edit("web/signing/codecs.mjs", "if (s.length > BASE58BTC_MAX_CHARS)", "if (false)")),
-  fault("long-name", "the limit is far above any real name", /a text of 65 characters is read/, edit("web/signing/codecs.mjs", "BASE58BTC_MAX_CHARS = 64;", "BASE58BTC_MAX_CHARS = 50000;")),
-  fault("long-name", "a name that cannot be read is not caught", /a long name is answered 500/, edit(`${S}runtime-handshake.js`, "catch (e) { return { ok : false, reason : 'its key cannot be read: '", "catch (e) { throw e; return { ok : false, reason : 'its key cannot be read: '")),
+  fault("long-name", "the limit is far above any real name", /a text of 81 characters is read/, edit("web/signing/codecs.mjs", "BASE58BTC_MAX_CHARS = 80;", "BASE58BTC_MAX_CHARS = 50000;")),
+  fault("long-name", "a reason goes out at any length", /the answer to a long ending has \d+ characters/, edit("web/signing/methods.mjs", "String(error.message).slice(0, 300)", "error.message")),
+  fault("long-name", "a name that cannot be read is not caught", /a long (name|issuer) is answered 500/, edit("web/signing/methods.mjs", "catch (error) { return { ok: false, reason: `unreadable signature: ${String(error.message).slice(0, 300)}` }; }", "catch (error) { throw error; }")),
   fault("gone-line", "nobody hears that the other half of a line has ended", /ends of 60 lines are kept/, edit(`${S}server.js`, "        socket.on('end', () => socket.destroy());\n", "")),
   fault("front-goes-on", "nobody hears the errors of a stream's socket", /the server stopped after streams/, edit(FRONT, "  clientSocket.on('error', () => clientSocket.destroy());\n", "")),
 ] });

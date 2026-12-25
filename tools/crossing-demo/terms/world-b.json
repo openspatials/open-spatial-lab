@@ -1,0 +1,14 @@
+{
+  "type": "osl-world-terms",
+  "label": "Lab proposal; not a standard",
+  "agreements": [
+    "https://customercommons.org/myterm/SD-BY/0.9/",
+    "https://customercommons.org/myterm/SD-BY-A/0.9/"
+  ],
+  "needs": [],
+  "wants": [
+    { "practice": "adverts", "why": "Adverts pay for the Night market.", "shows": ["Advert board"], "closes": ["Night market"] },
+    { "practice": "recording", "why": "Talks on the Story stage are recorded.", "shows": [], "closes": ["Story stage"] }
+  ],
+  "never": []
+}

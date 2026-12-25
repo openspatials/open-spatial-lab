@@ -901,6 +901,7 @@ export function createPortalTraversalHandoffController(options) {
         posting.then(() => { if (isCurrentOperation(operation) && !handoffInFlight && !transition) registerAgain(); }, () => {});
       } else {
         error.how = / -> \d+$/.test(error.message) ? "exit refused" : "no connection";
+        if (error.body) error.message = error.body.message || error.body.error || error.message;
       }
       throw error;
     }
