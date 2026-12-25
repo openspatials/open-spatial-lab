@@ -77,7 +77,7 @@
 // Rule 76: the Web of Worlds importer reads its format inside its own folder: import/wow/ imports only import/wow/, core/ and
 // the Scene's checks (scene/check.mjs, as the other importers and assets/ do).
 // Rule 77: the Three.js renderer's adapter lives in render/three/; x3d/own-x3d-render-adapter.mjs is only a forward to it, kept
-// for the two files the published renderer kit pins by content.
+// for the registry and the environment check.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -255,9 +255,11 @@ const MODULE_STATE = /^(export\s+)?(let|var)\s|^(export\s+)?const\s+[\w$]+\s*=\s
 // The engine files application code loads beside a package import (rule 72). The anchors are package.json's "imports".
 const BESIDE_ANCHORS = { "#scene-manager": MANAGER, "#scene-description": "scene-description.mjs" };
 const BESIDE_ALLOWED = {
-    "web/avatar-equipment-layer.js": ["process/items/head-seat.mjs"],
+    "web/avatar-equipment-layer.js": ["process/body/rig-metrics.mjs", "process/items/seat-item.mjs"],
+    "web/avatar/actionforge-avatar.mjs": ["animation/drivers/humanoid/motion-record.mjs", "process/rig/roles.mjs"],
     "web/avatar/runtime/avatar-motion.mjs": ["animation/drivers/humanoid/avatar-motion.mjs"],
-    "web/avatar/runtime/equipment.mjs": ["process/items/placement.mjs"],
+    "web/avatar/runtime/clip-library.mjs": ["process/clips/pack-clips.mjs"],
+    "web/avatar/runtime/equipment.mjs": ["process/items/overlays.mjs", "process/items/placement.mjs"],
     "web/avatar/runtime/fitting/holds.mjs": ["process/items/holds.mjs"],
     "web/avatar/runtime/fitting/map-clips.mjs": ["process/clips/map-clips.mjs"],
     "web/avatar/runtime/fitting/rig.mjs": ["process/rig/rig.mjs"],
@@ -265,7 +267,7 @@ const BESIDE_ALLOWED = {
     "web/avatar/runtime/fitting/solvers.mjs": ["animation/drivers/humanoid/solvers.mjs"],
     "web/avatar/runtime/fitting/vendor/avatar-ik.mjs": ["animation/drivers/humanoid/vendor/avatar-ik.mjs"],
     "web/avatar/runtime/locomotion.mjs": ["navigation/humanoid/locomotion.mjs"],
-    "web/live-adapter-presence-transport.mjs": ["net/pose-quantizer.mjs", "net/presence-client.mjs", "net/presence-contract.mjs"],
+    "web/live-adapter-presence-transport.mjs": ["net/interpolation-buffer.mjs", "net/pose-quantizer.mjs", "net/presence-client.mjs", "net/presence-contract.mjs"],
     "web/neutral-portal-preview.mjs": ["core/math.mjs"],
     "web/own-x3d-document.mjs": ["import/gltf/to-scene.mjs", "import/wow/to-scene.mjs", "import/x3d/to-scene.mjs"],
     "web/peer-avatar-presentation.mjs": ["core/math.mjs", "process/body/visitor-wire.mjs"],

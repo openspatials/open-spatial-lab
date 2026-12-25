@@ -187,7 +187,7 @@ async function checkDeleteUser() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ player_id: "wowapi-smoke-delete-user-probe", avatar_id: "avatar-smoke-probe", display_name: "Smoke Probe" }),
     });
-    const playerId = registered.body?.player?.player_id;
+    const playerId = registered.body?.player?.player_id, presence_secret = registered.body?.presence_secret;
     record("crud-user:3-register-presence-player", registered.status === 201 && !!playerId, { status: registered.status });
     if (registered.status !== 201 || !playerId)
         return;
@@ -198,7 +198,9 @@ async function checkDeleteUser() {
         if (!Number.isInteger(wowUserId))
             return;
 
-        const deleted = await probe(`${BASE_A}/wow/user/${wowUserId}`, { method: "DELETE" });
+        const byAStranger = await probe(`${BASE_A}/wow/user/${wowUserId}`, { method: "DELETE" });
+        record("crud-user:5a-delete-by-a-stranger-403", byAStranger.status === 403 && byAStranger.body?.error === "presence_not_yours", { status: byAStranger.status });
+        const deleted = await probe(`${BASE_A}/wow/user/${wowUserId}`, { method: "DELETE", headers: { "X-OSL-Presence-Secret": presence_secret } });
         record("crud-user:5-delete-registered-user-200", deleted.status === 200 && deleted.body?.deleted === true, { status: deleted.status });
 
         const goneRes = await probe(`${BASE_A}/wow/user/${playerId}`);
@@ -213,7 +215,7 @@ async function checkDeleteUser() {
         await probe(`${BASE_A}/fabric/presence/depart`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ player_id: playerId, reason: "wowapi-smoke-cleanup" }),
+            body: JSON.stringify({ player_id: playerId, presence_secret, reason: "wowapi-smoke-cleanup" }),
         }).catch(() => { });
     }
 }

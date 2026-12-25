@@ -218,8 +218,8 @@ async function converterCheck() {
     if (failures.length) return { ok: false, detail: failures.join('; ') };
     return { ok: true, detail: `the contract's box -> the catalog's box; ${items}/${fx.catalog.items.length} catalog items read back exactly; Sophie's ${Object.keys(b.rest_pose).length} bones: rest pose within ${worstP.toExponential(1)} m and ${worstQ.toExponential(1)}, ${lengthRoles.length} bone lengths within ${worstL.toFixed(5)} m, hands, feet, volumes, roles and source digest equal` };
   }, {}, [
-    { name: 'a converter that adds a bone\'s translation without its parent\'s rotation', impl: { edits: translationAlone } },
-    { name: 'a converter that swaps an item\'s grip and forward axes', impl: { edits: axesSwapped } },
+    { name: 'a converter that adds a bone\'s translation without its parent\'s rotation', because: /the rest pose differs/, impl: { edits: translationAlone } },
+    { name: 'a converter that swaps an item\'s grip and forward axes', because: /"grip_axis":\[0,0,1\],"forward_axis":\[0,1,0\]/, impl: { edits: axesSwapped } },
   ]);
 }
 
@@ -252,7 +252,7 @@ async function digestCheck() {
     if (failures.length) return { ok: false, detail: failures.join('; ') };
     return { ok: true, detail: `Sophie's details on sophie.glb (${good.model.digest.slice(0, 19)}...): fitted, hammer and helmet; on adam.glb's digest: "${bad.model.reason}", no body, ${bad.refused.length} item refused; a hammer with the torch's digest: refused "${refusedHammer.reason}", the helmet stays` };
   }, {}, [
-    { name: 'a receiver that skips the digest compare', impl: { edits: skipDigest } },
+    { name: 'a receiver that skips the digest compare', because: /not refused with "details do not match the file"/, impl: { edits: skipDigest } },
   ]);
 }
 
@@ -301,7 +301,7 @@ async function sizeCheck(ports) {
     }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : notes.join('; ') };
   }, {}, [
-    { name: 'a receiver that draws at the source height', impl: { edits: sourceHeight } },
+    { name: 'a receiver that draws at the source height', because: /measured height 1\.68, not 1\.85/, impl: { edits: sourceHeight } },
   ]);
 }
 
@@ -391,7 +391,7 @@ async function shapesCheck(ports) {
     }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : notes.join('; ') };
   }, {}, [
-    { name: 'a world that accepts a non-finite number', impl: acceptsNonFinite },
+    { name: 'a world that accepts a non-finite number', because: /NaN in a bone: the world's body check says null/, impl: acceptsNonFinite },
   ]);
 }
 
@@ -563,7 +563,7 @@ async function sameFitCheck(ports) {
         await L.close();
       }
     }, {}, [
-      { name: 'a User that drops items', impl: userWithoutItems },
+      { name: 'a User that drops items', because: /B's User \S+ carries no items, not hammer, helmet as sent/, impl: userWithoutItems },
     ]);
   } finally {
     if (browser) await browser.close();

@@ -32,19 +32,32 @@ const x3d = (name, file, options = {}) => ({ name, format: "x3d", importer: x3dI
 const glb = (file) => ({ name: file.replace(/\.glb$/, ""), format: "gltf", importer: gltfImporter, source: { uri: `/assets/worlds/${file}`, bytes: new Uint8Array(read(`web/assets/worlds/${file}`)) }, mode: "report" });
 const gltfText = (file, extra = {}) => ({ name: file.replace(/\.gltf$/, ""), format: "gltf", importer: gltfImporter, source: { uri: file, text: readFileSync(join(FIXTURES, file), "utf8") }, mode: "report", ...extra });
 const wow = (name, path, uri) => ({ name, format: "wow", importer: wowImporter, source: { uri, text: read(path).toString("utf8") }, mode: "strict" });
-const linkedResolve = (calls) => async (uri) => { calls.push(uri); if (uri !== "linked.bin") throw new Error(`unexpected linked file ${uri}`); return new Uint8Array(readFileSync(join(FIXTURES, "linked.bin"))); };
+const linkedResolve = (calls, file) => async (uri) => { calls.push(uri); if (uri !== file) throw new Error(`unexpected linked file ${uri}`); return new Uint8Array(readFileSync(join(FIXTURES, file))); };
 const FIXTURE_LIST = [
     x3d("anchor-portal-world", "anchor-portal-world.x3d.json"),
     x3d("soft-body", "soft-body.x3d.json", { compatibility: SOFT_BODY_COMPATIBILITY, preparePhysics: prepareWorld }),
     glb("Duck.glb"), glb("BoomBox.glb"), glb("Lantern.glb"), glb("ToyCar.glb"),
     gltfText("reserved.gltf"),
-    gltfText("linked.gltf", { linked: true }),
+    gltfText("linked.gltf", { linked: "linked.bin" }),
     gltfText("webp-texture.gltf"),
     gltfText("external-parts.gltf"),
+    gltfText("no-indices.gltf"),
+    gltfText("splats.gltf"),
+    gltfText("minimal_point.gltf", { linked: "minimal_point.bin" }),
     wow("denver-skyport", "web/worlds/denver-skyport.json", "/worlds/denver-skyport.json"),
     wow("extension-world", "src/fixtures/importer-kit/extension-world.json", "extension-world.json"),
     wow("place-world", "src/fixtures/importer-kit/place-world.json", "place-world.json"),
 ];
+// The splat fixture with one thing changed, for the files the ratified text forbids.
+const splatSource = (change) => { const json = JSON.parse(readFileSync(join(FIXTURES, "splats.gltf"), "utf8")), [first, second] = json.meshes[0].primitives; change(json, first, second); return { text: JSON.stringify(json) }; };
+const SPLAT = "KHR_gaussian_splatting";
+/** Writes one float into the numbers of an accessor. */
+const poke = (json, accessor, at, value) => {
+    const bytes = Buffer.from(json.buffers[0].uri.split(",")[1], "base64");
+    bytes.writeFloatLE(value, json.bufferViews[json.accessors[accessor].bufferView].byteOffset + 4 * at);
+    json.buffers[0].uri = `data:application/octet-stream;base64,${bytes.toString("base64")}`;
+};
+const splatRejection = (name, change, expect) => ({ name: `gltf-splat-${name}`, importer: gltfImporter, source: splatSource(change), mode: "report", expect });
 // Malformed and unsupported sources: each must be rejected with the reason named.
 const REJECTIONS = [
     { name: "x3d-not-x3d", importer: x3dImporter, source: { text: "{}" }, mode: "strict", expect: /X3D/ },
@@ -63,6 +76,15 @@ const REJECTIONS = [
     { name: "wow-strict-missing-child", importer: wowImporter, source: { text: JSON.stringify({ root: 0, nodes: [{ id: 0, children: [7] }] }) }, mode: "strict", expect: /names a missing node 7/ },
     { name: "gltf-strict-stops-at-extension", importer: gltfImporter, source: { bytes: new Uint8Array(read("web/assets/worlds/ToyCar.glb")) }, mode: "strict", expect: /extensions\/KHR_materials_clearcoat/ },
     { name: "gltf-required-extension-not-read", importer: gltfImporter, source: { text: readFileSync(join(FIXTURES, "webp-texture.gltf"), "utf8").replaceAll("EXT_texture_webp", "EXT_texture_avif") }, mode: "report", expect: /refused: extensionsRequired\/EXT_texture_avif: .*does not read/, refused: true },
+    splatRejection("opacity-type", (json, _first, second) => { json.accessors[second.attributes[`${SPLAT}:OPACITY`]].normalized = false; }, /OPACITY: SCALAR of unsigned short; the extension allows/),
+    splatRejection("rotation-shape", (_json, first) => { first.attributes[`${SPLAT}:ROTATION`] = first.attributes[`${SPLAT}:SCALE`]; }, /ROTATION: VEC3 of float; the extension allows VEC4/),
+    splatRejection("no-scale", (_json, first) => { delete first.attributes[`${SPLAT}:SCALE`]; }, /SCALE: missing; the extension requires it/),
+    splatRejection("no-color-space", (_json, first) => { delete first.extensions[SPLAT].colorSpace; }, /colorSpace: missing; the extension requires it/),
+    splatRejection("half-a-color-band", (_json, first) => { delete first.attributes[`${SPLAT}:SH_DEGREE_1_COEF_1`]; }, /SH_DEGREE_1_COEF_1: missing; color band 1 must be complete/),
+    splatRejection("not-points", (_json, first) => { first.mode = 4; }, /mode: 4; splats must be points/),
+    splatRejection("opacity-above-one", (json, first) => poke(json, first.attributes[`${SPLAT}:OPACITY`], 1, 1.5), /OPACITY\[1\]: 1\.5 is outside 0 to 1/),
+    splatRejection("negative-scale", (json, first) => poke(json, first.attributes[`${SPLAT}:SCALE`], 4, -0.25), /SCALE\[1\]: -0\.25 is negative/),
+    { name: "gltf-splat-compression-required", importer: gltfImporter, source: splatSource((json) => { json.extensionsRequired = [SPLAT, `${SPLAT}_compression_spz_2`]; json.extensionsUsed = json.extensionsRequired; }), mode: "report", expect: /refused: extensionsRequired\/KHR_gaussian_splatting_compression_spz_2: .*does not read/, refused: true },
 ];
 
 /**
@@ -77,7 +99,7 @@ function canonical(value) {
 
 async function runImport(fixture, extra = {}) {
     const calls = [];
-    const resolve = fixture.linked ? linkedResolve(calls) : undefined;
+    const resolve = fixture.linked ? linkedResolve(calls, fixture.linked) : undefined;
     const result = await fixture.importer.import(fixture.source, { resolve, mode: fixture.mode, options: { name: "world", ...fixture.options }, ...extra });
     return { ...result, resolveCalls: calls };
 }
@@ -206,7 +228,7 @@ const CHECKS = {
     "no-fetch": async (fixture) => {
         const real = globalThis.fetch, calls = [];
         globalThis.fetch = (...args) => { calls.push(String(args[0])); return Promise.reject(new Error("the kit refuses fetch")); };
-        try { const { resolveCalls } = await runImport(fixture); if (fixture.linked && resolveCalls.join() !== "linked.bin") throw new Error(`${fixture.name}: linked file not taken through resolve (${resolveCalls})`); }
+        try { const { resolveCalls } = await runImport(fixture); if (fixture.linked && resolveCalls.join() !== fixture.linked) throw new Error(`${fixture.name}: linked file not taken through resolve (${resolveCalls})`); }
         catch (error) { if (!calls.length) throw error; }
         finally { globalThis.fetch = real; }
         if (calls.length) throw new Error(`${fixture.name}: the importer called fetch(${calls[0]})`);
@@ -288,6 +310,46 @@ const GLOBAL_CHECKS = {
         if (mine.some((host) => made.entities.some((e) => e.parent === host.id))) throw new Error("denver-skyport: a claimed include has children");
         if (hosts.length === mine.length || made.entities.filter((e) => e.extras?.included).length !== hosts.length - mine.length) throw new Error("denver-skyport: the other includes were not resolved");
     },
+    // glTF lets a mesh leave its index list out (glTF 2.0, section 3.7.2.1): the importer says null, and the Scene takes
+    // the layer with its vertices in order.
+    "no-index-list": async (makeScene = createScene) => {
+        const { layer } = await runImport(FIXTURE_LIST.find((f) => f.name === "no-indices")), scene = makeScene();
+        scene.addLayer(layer, { name: "world" });
+        const made = scene.asset("world", "geometries", "meshes/0/primitives/0");
+        if (made.indices !== null || made.attributes.POSITION.length !== 18) throw new Error(`no-indices: ${made.attributes.POSITION.length / 3} vertices and indices ${made.indices}, expected 6 and null`);
+    },
+    // KHR_gaussian_splatting: the numbers the Scene gets, that the Scene takes them, and that what is not read is said.
+    "splats": async (importer = gltfImporter) => {
+        const run = (change, mode = "report") => importer.import(splatSource(change ?? (() => {})), { mode, options: { name: "world" } });
+        const near = (a, b, what) => { if (a.length !== b.length || a.some((v, i) => Math.abs(v - b[i]) > 1e-6)) throw new Error(`splats: ${what} is ${[...a]}, expected ${b}`); };
+        const { layer, report } = await run(null, "strict"), scene = createScene();
+        scene.addLayer(layer, { name: "world" });
+        if (scene.get({ layer: "world", id: "nodes/0" }).components.splatField.splats.join() !== "meshes/0/primitives/0,meshes/0/primitives/1") throw new Error("splats: the node does not place both fields");
+        const [floats, small] = [0, 1].map((i) => scene.asset("world", "splats", `meshes/0/primitives/${i}`));
+        if (floats.count !== 4 || small.count !== 2 || floats.colorSpace !== "srgb_rec709_display" || small.colorSpace !== "lin_rec709_display") throw new Error("splats: count or color space");
+        near(floats.attributes.SH_1, Array.from({ length: 36 }, (_, at) => 0.01 * (12 * (Math.floor(at / 3) % 3) + 3 * Math.floor(at / 9) + (at % 3))), "color band 1");
+        near(small.attributes.ROTATION, [0, 0, 0, 1, 0, 0, Math.SQRT1_2, Math.SQRT1_2], "the rotation stored in bytes");
+        near(small.attributes.SCALE, [0.2, 26 / 255, 26 / 255, 0.2, 26 / 255, 26 / 255], "the size stored in bytes");
+        near(small.attributes.OPACITY, [1, 32768 / 65535], "the opacity stored in shorts");
+        if (!report.skipped.some((s) => s.path === "meshes/0/primitives/1/attributes/COLOR_0")) throw new Error("splats: the unused COLOR_0 is not reported");
+        const says = (made, path, reason) => { if (!made.report.kept.some((k) => k.path.endsWith(path) && reason.test(k.reason))) throw new Error(`splats: the report does not say ${reason} at ${path}`); };
+        says(await run((_json, first) => { first.extensions[SPLAT].projection = "orthographic"; }), "/projection", /is not read/);
+        const kernel = await run((_json, first) => { first.extensions[SPLAT].kernel = "disc"; });
+        says(kernel, `/extensions/${SPLAT}`, /kernel "disc" is not read/);
+        if (kernel.layer.assets.geometries["meshes/0/primitives/0"]?.mode !== 0) throw new Error("splats: a field of an unknown kernel is not kept as points");
+        const packed = await run((json, first) => {
+            json.extensionsUsed.push(`${SPLAT}_compression_spz_2`);
+            first.extensions[SPLAT].extensions = { [`${SPLAT}_compression_spz_2`]: { bufferView: 0 } };
+            for (const index of Object.values(first.attributes)) delete json.accessors[index].bufferView;
+        });
+        says(packed, `/extensions/${SPLAT}`, /compressed with KHR_gaussian_splatting_compression_spz_2, which this importer does not decode/);
+        const placed = packed.layer.entities[0].components;
+        if (placed.mesh || placed.splatField.splats.join() !== "meshes/0/primitives/1") throw new Error("splats: a compressed field left something to draw");
+        const long = await run((json, first) => poke(json, first.attributes[`${SPLAT}:ROTATION`], 3, 2));
+        near(long.layer.assets.splats["meshes/0/primitives/0"].attributes.ROTATION.slice(0, 4), [0, 0, 0, 1], "a rotation of length 2");
+        if (!long.report.diagnostics.some((d) => /1 of 4 rotations were not of length 1/.test(d.reason))) throw new Error("splats: the changed rotation is not reported");
+        createScene().addLayer(packed.layer, { name: "world" });
+    },
     "rejections": async (list = REJECTIONS) => {
         for (const item of list) {
             const outcome = await item.importer.import(item.source, { mode: item.mode, options: { name: "world", ...item.options } }).then((value) => ({ value }), (error) => ({ error }));
@@ -317,6 +379,21 @@ const planted = (mutate) => Object.assign(mutate, { planted: true });
 const anchor = FIXTURE_LIST[0], duck = FIXTURE_LIST[2], extensionWorld = FIXTURE_LIST.find((f) => f.name === "extension-world");
 const wrap = (fixture, importFn) => ({ ...fixture, importer: { ...fixture.importer, import: importFn } });
 let counter = 0;
+/** The address of an engine file with one passage replaced; the file on disk stays as it is. `swap` renames an import. */
+function changedModule(file, find, replace, swap = {}) {
+    const url = new URL(`../runtime/scene-core/public/${file}`, import.meta.url), text = readFileSync(url, "utf8");
+    if (text.split(find).length !== 2) throw new Error(`planted fault: ${JSON.stringify(find)} is not in ${file} exactly once`);
+    const absolute = text.replace(find, () => replace).replace(/(\bfrom\s*)"(\.[^"]+)"/g, (_all, from, path) => `${from}"${swap[path] ?? new URL(path, url)}"`);
+    return `data:text/javascript;base64,${Buffer.from(absolute).toString("base64")}`;
+}
+const sceneWith = async (find, replace) => (await import(changedModule("scene/scene.mjs", find, replace))).createScene;
+/** The glTF importer with one passage of its splat reader replaced. */
+const splatReaderWith = async (find, replace) => {
+    const reader = changedModule("import/gltf/splats.mjs", find, replace);
+    return (await import(changedModule("import/gltf/to-scene.mjs", "export const GLTF_FORMAT", "export const GLTF_FORMAT", { "./splats.mjs": reader }))).gltfImporter;
+};
+const splatRejections = (importer) => GLOBAL_CHECKS.rejections(REJECTIONS.filter((r) => r.name.startsWith("gltf-splat-")).map((r) => ({ ...r, importer })));
+const sceneRefusingNull = await sceneWith("if (geometry.indices !== undefined && geometry.indices !== null) {", "if (geometry.indices !== undefined) {");
 const FAULTS = [
     { check: "equals-saved", name: "a changed entity name", run: () => CHECKS["equals-saved"](duck, planted((r) => ({ ...r, layer: { ...r.layer, entities: r.layer.entities.map((e, i) => (i ? e : { ...e, name: "planted" })) } }))) },
     { check: "same-bytes", name: "an importer that stamps a run counter", run: () => CHECKS["same-bytes"](wrap(duck, async (s, o) => { const r = await gltfImporter.import(s, o); return { ...r, layer: { ...r.layer, extras: { run: ++counter } } }; })) },
@@ -336,6 +413,14 @@ const FAULTS = [
         entities: r.layer.entities.map((e) => { const { include, ...components } = e.components; return { ...e, components }; }) } })) },
     { check: "claimed-includes", name: "an included-source step that fetches a claimed include", run: () => GLOBAL_CHECKS["claimed-includes"]((layer, options) => resolveIncludes(layer, { ...options,
         resolve: async (uri, o) => { const answer = await options.resolve(uri, o); return answer?.claimed ? { bytes: new Uint8Array(read("web/assets/worlds/Duck.glb")), mediaType: "model/gltf-binary" } : answer; } })) },
+    { check: "no-index-list", name: "a Scene that refuses a mesh with no index list", run: () => GLOBAL_CHECKS["no-index-list"](sceneRefusingNull) },
+    { check: "rejections", name: "a splat reader that takes any number form", run: async () => splatRejections(await splatReaderWith("if (accessor.type !== type || ", "if (false && ")) },
+    { check: "rejections", name: "a splat reader that takes a file with no color space", run: async () => splatRejections(await splatReaderWith('["kernel", "colorSpace"]', '["kernel"]')) },
+    { check: "rejections", name: "a splat reader that takes an opacity above 1", run: async () => splatRejections(await splatReaderWith("if (OPACITY[i] < 0 || OPACITY[i] > 1)", "if (OPACITY[i] < 0)")) },
+    { check: "rejections", name: "a splat reader that takes a negative size", run: async () => splatRejections(await splatReaderWith("if (SCALE[i] < 0)", "if (false)")) },
+    { check: "splats", name: "a splat reader that mixes up the colors of a band", run: async () => GLOBAL_CHECKS.splats(await splatReaderWith("3 * (names.length * i + k) + c", "3 * (count * k + i) + c")) },
+    { check: "splats", name: "a splat reader that leaves rotations as stored", run: async () => GLOBAL_CHECKS.splats(await splatReaderWith("near ? ROTATION[o + k] : ROTATION[o + k] / length", "ROTATION[o + k]")) },
+    { check: "splats", name: "a splat reader that says nothing of compressed splats", run: async () => GLOBAL_CHECKS.splats(await splatReaderWith("if (packed.length && (empty || !primitive.attributes))", "if (false)")) },
     { check: "rejections", name: "an importer that swallows a refusal", run: () => GLOBAL_CHECKS.rejections([{ ...REJECTIONS[3], importer: { import: async (s, o) => gltfImporter.import(s, o).catch(() => ({ layer: null, report: null })) } }]) },
 ];
 const faults = [];

@@ -29,22 +29,12 @@ import { withBase } from "../base-path.mjs";
 import "../gltf-webp-support.mjs"; // WebP textures on a host whose policy leaves data: out of img-src
 
 
-// ActionForge's CC0 71-joint skeleton (Quaternius), used by the avatar collection: exact joint names, mapped to the humanoid
-// (VRM) bone names the lab's equipment uses.
-const ACTIONFORGE_FINGERS = { thumb: ["Metacarpal", "Proximal", "Distal"], index: ["Proximal", "Intermediate", "Distal"],
-  middle: ["Proximal", "Intermediate", "Distal"], ring: ["Proximal", "Intermediate", "Distal"], pinky: ["Proximal", "Intermediate", "Distal"] };
-export const ACTIONFORGE_TO_VRM = Object.freeze({
-  pelvis: "hips", spine_01: "spine", spine_02: "chest", spine_03: "upperChest", neck_01: "neck", Head: "head",
-  clavicle_l: "leftShoulder", upperarm_l: "leftUpperArm", lowerarm_l: "leftLowerArm", hand_l: "leftHand",
-  clavicle_r: "rightShoulder", upperarm_r: "rightUpperArm", lowerarm_r: "rightLowerArm", hand_r: "rightHand",
-  thigh_l: "leftUpperLeg", calf_l: "leftLowerLeg", foot_l: "leftFoot", ball_l: "leftToes",
-  thigh_r: "rightUpperLeg", calf_r: "rightLowerLeg", foot_r: "rightFoot", ball_r: "rightToes",
-  ...Object.fromEntries(Object.entries(ACTIONFORGE_FINGERS).flatMap(([finger, parts]) => ["l", "r"].flatMap((side) =>
-    parts.map((part, i) => [`${finger}_0${i + 1}_${side}`,
-      `${side === "l" ? "left" : "right"}${finger === "pinky" ? "Little" : finger[0].toUpperCase() + finger.slice(1)}${part}`])))),
-});
-
-const VRM_TO_ACTIONFORGE = Object.freeze(Object.fromEntries(Object.entries(ACTIONFORGE_TO_VRM).map(([a, v]) => [v, a])));
+// The engine's parts this file uses, found beside the Scene Manager: the role table of ActionForge's CC0 skeleton
+// (Quaternius) and the motion record. Attachment points are the humanoid's own bones, so root and the tips are left out.
+const engineFile = (path) => import(new URL(path, import.meta.resolve("#scene-manager")).href);
+const { ROLE_TABLES } = await engineFile("../process/rig/roles.mjs");
+export const { motionRecord, createMotionReader } = await engineFile("../animation/drivers/humanoid/motion-record.mjs");
+const VRM_TO_ACTIONFORGE = Object.freeze(Object.fromEntries(Object.entries(ROLE_TABLES.actionforge).filter(([role]) => !/^root$|Tip$/.test(role))));
 const LIBRARIES = new Map();
 const LAB_JOG_RATE = 0.8;
 const ACTIONFORGE_SLOTS = Object.freeze(["held", "worn", "face", "back", "chest"]);
@@ -174,22 +164,6 @@ export async function loadActionForgeAvatar(variant) {
   return { vrm, model: instance.holder, library, instance, tuning, items };
 }
 
-/** The motion fields one movement step publishes, from the runtime's Locomotion (see live-adapter.js). */
-export function motionRecord(locomotion, nowS) {
-  return {
-    runtime: "actionforge",
-    speed_mps: Number(locomotion.speed.toFixed(4)),
-    phase: locomotion.phase,
-    phase_started_s: Number((nowS - locomotion.phaseTime).toFixed(4)),
-    crouch_time_s: locomotion.crouchTime,
-    jump_style: locomotion.jumpStyle,
-    land_moving: locomotion.landMoving === true,
-    vy_mps: Number(locomotion.vy.toFixed(4)),
-    turn_rate: Number(locomotion.turnRate.toFixed(4)),
-    at_s: Number(nowS.toFixed(4)),
-  };
-}
-
 export class ActionForgeMotionDriver {
   constructor(instance, library, tuning, items = null) {
     this.instance = instance;
@@ -198,58 +172,13 @@ export class ActionForgeMotionDriver {
     this.motion = new AvatarMotion(instance, library, tuning);
     this.solvers = library.body ? new SolverStack(instance, library.body) : null;
     this.equipment = items ? new Equipment(instance, library, items, this.motion, this.solvers) : null;
-    this._clock = 0;
-    this._record = null;
-    this._recordAt = 0;
-  }
-
-  /** The motion state AvatarMotion needs, from the newest published record; times advance locally between records. */
-  _state(locomotion) {
-    const record = locomotion && locomotion.motion && locomotion.motion.runtime === "actionforge" ? locomotion.motion : null;
-    if (record && record !== this._record) {
-      this._record = record;
-      this._recordAt = this._clock;
-    }
-    const r = this._record;
-    const T = this.tuning;
-    if (!r) {
-      // A pose without the runtime's record (an older sender): the plain speed, and the air while off the ground.
-      const grounded = !locomotion || locomotion.grounded !== false;
-      return {
-        speed: Number(locomotion?.speed_mps) || 0,
-        phase: grounded ? "none" : "air",
-        phaseTime: 0,
-        turnRate: 0,
-        vy: 0,
-        timeToContact: grounded ? 0 : Math.sqrt((2 * Math.max(0, Number(locomotion?.jump_height_m) || 0)) / T.gravity),
-        landMoving: false,
-        crouchTime: T.crouchStanding,
-        jumpStyle: "standing",
-      };
-    }
-    const since = this._clock - this._recordAt;
-    const phaseTime = Math.max(0, r.at_s - r.phase_started_s) + since;
-    // In the air the height follows the same ballistic arc the sender uses, so the landing time is known ahead.
-    const height = Math.max(0, Number(locomotion.jump_height_m) || 0);
-    const vy = r.phase === "air" ? r.vy_mps - T.gravity * since : 0;
-    const timeToContact = r.phase === "air" ? (vy + Math.sqrt(Math.max(0, vy * vy + 2 * T.gravity * height))) / T.gravity : 0;
-    return {
-      speed: r.speed_mps,
-      phase: r.phase,
-      phaseTime,
-      turnRate: r.turn_rate,
-      vy,
-      timeToContact,
-      landMoving: r.land_moving,
-      crouchTime: r.crouch_time_s,
-      jumpStyle: r.jump_style,
-    };
+    this.reader = createMotionReader(tuning);
   }
 
   update(dt, avatarState) {
-    this._clock += dt;
+    this.reader.advance(dt);
     const locomotion = (avatarState && avatarState.locomotion) || null;
-    const state = this._state(locomotion);
+    const state = this.reader.state(locomotion);
     this.instance.holder.updateMatrixWorld(true);
     this.solvers?.restore();
     this.motion.update(dt, state);

@@ -445,15 +445,15 @@ async function main() {
             dsA.location && dsA.location.location_id === 'location-a' && dsB.location && dsB.location.location_id === 'location-b');
         diagnostics.crossing.iwps = { handoff_id: exitPacket.handoff_id, a_exit_handoff: aExitHandoff, b_arrival_handoff: bArrHandoff, target: 'location-b', native_teleportxr_teleport: false };
 
-        const playerId = 'runtime-crosser';
+        const playerId = 'runtime-crosser', presence_secret = 'the-secret-of-this-checks-own-people';
         const contId = (exitPacket.avatar_context && exitPacket.avatar_context.continuity_id) || 'continuity-runtime';
-        const regA = await postJson(baseA, '/fabric/presence/register', { player_id: playerId, avatar_id: 'avatar-local-001', continuity_id: contId, display_name: 'runtime crosser' });
+        const regA = await postJson(baseA, '/fabric/presence/register', { player_id: playerId, presence_secret, avatar_id: 'avatar-local-001', continuity_id: contId, display_name: 'runtime crosser' });
         ok('presence registers on source A', regA.status === 201 || (regA.json && regA.json.registered), 'status=' + regA.status);
         const presA1 = await getJson(baseA, '/fabric/presence');
         ok('A registry lists the crosser (present in source before hand-over)', JSON.stringify(presA1.json || {}).includes(playerId));
         // the crossing's two explicit presence actions: depart the old world, register the new.
-        const depA = await postJson(baseA, '/fabric/presence/depart', { player_id: playerId, reason: 'portal_departure' });
-        const regB = await postJson(baseB, '/fabric/presence/register', { player_id: playerId, avatar_id: 'avatar-local-001', continuity_id: contId, display_name: 'runtime crosser' });
+        const depA = await postJson(baseA, '/fabric/presence/depart', { player_id: playerId, presence_secret, reason: 'portal_departure' });
+        const regB = await postJson(baseB, '/fabric/presence/register', { player_id: playerId, presence_secret, avatar_id: 'avatar-local-001', continuity_id: contId, display_name: 'runtime crosser' });
         ok('presence departs A + registers B (explicit crossing session actions)',
             (depA.json && depA.json.ok !== false) && (regB.status === 201 || (regB.json && regB.json.registered)));
         const presA2 = await getJson(baseA, '/fabric/presence');

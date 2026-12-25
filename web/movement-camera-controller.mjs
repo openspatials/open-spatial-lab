@@ -685,7 +685,7 @@ export function createMovementCameraController({
   }
   const core = createApplicationCore({
     readRuntime: runtime, readLayers: avatarLayers, readScene: () => sceneRuntime.scene?.(),
-    stepInput: stepFrame, updateView: updateFrameView, drawPreviews: drawFramePreviews,
+    stepInput: (...frame) => { stepFrame(...frame); sceneRuntime.placePeers?.(); }, updateView: updateFrameView, drawPreviews: drawFramePreviews,
     publishFrame: (_runtime, layers) => sceneRuntime.publishEvaluatedPoses?.(layers),
     requestFrame, cancelFrame, now, onError: (error, timestamp) => frameFaults.failed(error, timestamp),
   });

@@ -119,6 +119,64 @@ function gridDistanceEligible(a, b, policy)
     return Math.max(dx, dz) <= radiusCells;
 }
 
+/**
+ * The visitors of one moment, sorted once into square cells, so that each visitor is compared only with those in the
+ * cells around it.
+ */
+function createVisitorIndex(visitors, cell)
+{
+    const cells = new Map();
+    const at = value => Math.floor(value / cell);
+    for (const v of visitors)
+    {
+        const key = at(v.position_m[0]) + ',' + at(v.position_m[2]);
+        const list = cells.get(key);
+        if (list) list.push(v); else cells.set(key, [ v ]);
+    }
+    return {
+        near(position, radius)
+        {
+            const found = [];
+            const x0 = at(position[0] - radius), x1 = at(position[0] + radius);
+            const z0 = at(position[2] - radius), z1 = at(position[2] + radius);
+            // A wide radius over few visitors: reading every cell in use is less work than every cell in reach.
+            if ((x1 - x0 + 1) * (z1 - z0 + 1) > cells.size) { for (const list of cells.values()) for (const v of list) found.push(v); return found; }
+            // Counted, not compared: past 2^53 a cell number plus one is the same number, and a compared loop never ends.
+            for (let i = 0; i <= x1 - x0; i += 1) for (let j = 0; j <= z1 - z0; j += 1)
+            {
+                const list = cells.get((x0 + i) + ',' + (z0 + j));
+                if (list) for (const v of list) found.push(v);
+            }
+            return found;
+        },
+    };
+}
+
+/**
+ * Shares one subscriber's updates among the visitors near it, nearest first. Every visitor first gets a steady rate
+ * (STEADY_PPS, or its ring's limit when that is lower) out of STEADY_SHARE of the budget; what is left raises the nearest
+ * ones to their ring's limit. A visitor needs no more than it sends (`sendsPerSecond`). Without this split the nearest
+ * six or eight took the whole budget and everybody else stood still.
+ */
+const STEADY_PPS = 6;
+const STEADY_SHARE = 2 / 3;
+
+function shareDownlink(entries, policy)
+{
+    let packets = policy.downlinkAggregateMaxPacketsPerSecond, bytes = policy.downlinkMaxBytesPerSecond;
+    const steadyPackets = packets * (1 - STEADY_SHARE), steadyBytes = bytes * (1 - STEADY_SHARE);
+    const grant = (entry, wanted, keepPackets, keepBytes) => {
+        const more = Math.max(0, Math.min(wanted - entry.granted, packets - keepPackets, (bytes - keepBytes) / Math.max(1, entry.estimatedBytes)));
+        entry.granted += more; packets -= more; bytes -= more * entry.estimatedBytes;
+    };
+    for (const entry of entries)
+    {
+        entry.wanted = Math.min(entry.rule ? entry.rule.maxPacketsPerSecond : 5, entry.sendsPerSecond);
+        grant(entry, Math.min(STEADY_PPS, entry.wanted), steadyPackets, steadyBytes);
+    }
+    for (const entry of entries) grant(entry, entry.wanted, 0, 0);
+}
+
 function evaluateSubscriberInterest({ observerPosition_m, visitors, previousTiers, policy })
 {
     const obsPos = isFiniteVec3(observerPosition_m) ? observerPosition_m : [ 0, 0, 0 ];
@@ -137,6 +195,8 @@ function evaluateSubscriberInterest({ observerPosition_m, visitors, previousTier
             tier,
             rule : pol.lodTiers.find(r => r.tier === tier) || null,
             estimatedBytes : v.estimatedBytes || 180,
+            sendsPerSecond : Number.isFinite(v.sendsPerSecond) ? v.sendsPerSecond : Infinity,
+            granted : 0,
         });
     }
     ranked.sort((x, y) => x.distance_m - y.distance_m);
@@ -147,6 +207,7 @@ function evaluateSubscriberInterest({ observerPosition_m, visitors, previousTier
     let aggregatePacketsPerSecond = 0;
     let aggregateBytesPerSecond = 0;
 
+    shareDownlink(ranked.filter(entry => entry.tier !== 'culled').slice(0, pol.maxVisibleVisitors), pol);
     for (const entry of ranked)
     {
         if (entry.tier === 'culled' || visibleCount >= pol.maxVisibleVisitors)
@@ -154,10 +215,7 @@ function evaluateSubscriberInterest({ observerPosition_m, visitors, previousTier
             culledIds.push(entry.visitorId);
             continue;
         }
-        const desiredRate = entry.rule ? entry.rule.maxPacketsPerSecond : 5;
-        const remPackets = Math.max(0, pol.downlinkAggregateMaxPacketsPerSecond - aggregatePacketsPerSecond);
-        const remBytes = Math.max(0, pol.downlinkMaxBytesPerSecond - aggregateBytesPerSecond);
-        const grantedRate = Math.min(desiredRate, remPackets, remBytes / Math.max(1, entry.estimatedBytes));
+        const grantedRate = entry.granted;
         if (grantedRate < 0.5)
         {
             culledIds.push(entry.visitorId);
@@ -171,6 +229,7 @@ function evaluateSubscriberInterest({ observerPosition_m, visitors, previousTier
             distance_m : entry.distance_m,
             assignedLodTier : entry.tier,
             maxPacketsPerSecond : grantedRate,
+            everyUpdate : grantedRate >= entry.sendsPerSecond - 1e-6,
             expressionSyncEnabled : Boolean(entry.rule && entry.rule.expressionSyncEnabled),
             jointSubsetMode : entry.rule ? entry.rule.jointSubsetMode : 'root-plus-head-hands',
         });
@@ -214,6 +273,7 @@ module.exports = {
     DEFAULT_SERVER_INTEREST_POLICY,
     normalizeInterestPolicy,
     assignLodTier,
+    createVisitorIndex,
     evaluateSubscriberInterest,
     createSubscriberRateWindow,
 };

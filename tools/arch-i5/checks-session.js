@@ -35,6 +35,8 @@
  */
 
 const fs = require('fs');
+/** Only who registered an entry of a world's list can change it; the people of these checks share one secret. */
+const PRESENCE_SECRET = 'the-secret-of-this-checks-own-people';
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { ROOT, run, line, httpReq, makeTempDir, staleEdit } = require('../arch-i1/lib');
@@ -159,7 +161,7 @@ async function followCheck(ports, arrivalAt) {
       const context = await browser.createBrowserContext();
       try {
         // The user to follow: a present user of world A, placed by a node, who keeps beating.
-        const leader = { player_id: 'se1-followed', display_name: 'followed', position: [3.2, 0, -2.4], rotation_y: 0.6, ttl_ms: 60000 };
+        const leader = { player_id: 'se1-followed', presence_secret: PRESENCE_SECRET, display_name: 'followed', position: [3.2, 0, -2.4], rotation_y: 0.6, ttl_ms: 60000 };
         const reg = await httpReq('POST', A, '/fabric/presence/register', leader);
         if (reg.status !== 200 && reg.status !== 201) return { ok: false, detail: 'the followed user could not register: ' + reg.status + ' ' + reg.body.slice(0, 160) };
         heartbeat = setInterval(() => { httpReq('POST', A, '/fabric/presence/heartbeat', leader).catch(() => {}); }, 2000);
@@ -231,8 +233,8 @@ async function followCheck(ports, arrivalAt) {
         await L.close();
       }
     }, {}, [
-      { name: 'a follow that places the visitor at the default spawn', impl: followAtSpawn },
-      { name: 'a follow that arrives at the user but does not keep to the user when the user moves', impl: followDoesNotKeep },
+      { name: 'a follow that places the visitor at the default spawn', because: /after opening #follow=user\.\d+ the visitor stands at/, impl: followAtSpawn },
+      { name: 'a follow that arrives at the user but does not keep to the user when the user moves', because: /but the visitor stays at/, impl: followDoesNotKeep },
     ]);
   } finally {
     if (browser) await browser.close();
@@ -259,9 +261,9 @@ async function departCheck(ports) {
       await B.close();
     }
   }, {}, [
-    { name: 'a depart that leaves the user present', impl: departLeavesUser },
-    { name: 'a depart that drops the record of the join', impl: departDropsRecord },
-    { name: 'a depart that sends no user_left', impl: departSendsNothing },
+    { name: 'a depart that leaves the user present', because: /after the depart the User still answers 200/, impl: departLeavesUser },
+    { name: 'a depart that drops the record of the join', because: /after the depart the record of the join answers 404/, impl: departDropsRecord },
+    { name: 'a depart that sends no user_left', because: /0 user_left event/, impl: departSendsNothing },
   ]);
 }
 
@@ -278,7 +280,7 @@ async function idsCheck(ports) {
     try {
       const users = [];
       const present = async (playerId, name) => {
-        const reg = await httpReq('POST', B.port, '/w/b/fabric/presence/register', { player_id: playerId, display_name: name, position: [1, 0, 1], ttl_ms: 60000 });
+        const reg = await httpReq('POST', B.port, '/w/b/fabric/presence/register', { player_id: playerId, presence_secret: PRESENCE_SECRET, display_name: name, position: [1, 0, 1], ttl_ms: 60000 });
         if (reg.status !== 200 && reg.status !== 201) { failures.push('presence register of ' + playerId + ' answered ' + reg.status + ' ' + reg.body.slice(0, 120)); return; }
         const u = (await httpReq('GET', B.port, '/w/b/wow/user/' + playerId, null, { Accept: lab.WOW })).json;
         if (!u || !Number.isInteger(u.id)) { failures.push('the presence user ' + playerId + ' reads ' + JSON.stringify(u).slice(0, 120)); return; }
@@ -305,11 +307,11 @@ async function idsCheck(ports) {
       }
       return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : 'ids given: ' + users.map((u) => u.kind + ' ' + u.id).join(', ') + '; all different, and each reads back its own user' };
     } finally {
-      for (const p of ['se3-present-1', 'se3-present-2']) await httpReq('POST', B.port, '/w/b/fabric/presence/depart', { player_id: p }).catch(() => {});
+      for (const p of ['se3-present-1', 'se3-present-2']) await httpReq('POST', B.port, '/w/b/fabric/presence/depart', { player_id: p, presence_secret: PRESENCE_SECRET }).catch(() => {});
       await B.close();
     }
   }, {}, [
-    { name: 'the old pair of separate counters (the handshake counts its own ids from 1001, as presence does)', impl: separateCounters },
+    { name: 'the old pair of separate counters (the handshake counts its own ids from 1001, as presence does)', because: /shared by two users/, impl: separateCounters },
   ]);
 }
 
@@ -343,7 +345,7 @@ async function countCheck(ports) {
       await B.close();
     }
   }, {}, [
-    { name: 'a count that ignores handshake users', impl: countIgnoresHandshake },
+    { name: 'a count that ignores handshake users', because: /active_user_count is 0, not 1/, impl: countIgnoresHandshake },
   ]);
 }
 
@@ -382,7 +384,7 @@ async function viewerFollowCheck(ports, arrivalAt) {
       let heartbeat = null;
       const page = await browser.newPage();
       try {
-        const leader = { player_id: 'se5-followed', display_name: 'followed', position: [3.2, 0, -2.4], rotation_y: 0.6, ttl_ms: 60000 };
+        const leader = { player_id: 'se5-followed', presence_secret: PRESENCE_SECRET, display_name: 'followed', position: [3.2, 0, -2.4], rotation_y: 0.6, ttl_ms: 60000 };
         const reg = await httpReq('POST', A.port, '/fabric/presence/register', leader);
         if (reg.status !== 200 && reg.status !== 201) return { ok: false, detail: 'the followed user could not register: ' + reg.status + ' ' + reg.body.slice(0, 160) };
         heartbeat = setInterval(() => { httpReq('POST', A.port, '/fabric/presence/heartbeat', leader).catch(() => {}); }, 2000);
@@ -463,9 +465,9 @@ async function viewerFollowCheck(ports, arrivalAt) {
         await A.close();
       }
     }, {}, [
-      { name: 'a viewer that ignores #follow', impl: viewerIgnoresFollow },
-      { name: 'a viewer that does not act on a fragment change', impl: viewerIgnoresFragmentChange },
-      { name: 'a viewer that arrives at the followed user once and does not keep to the user', impl: viewerDoesNotKeep },
+      { name: 'a viewer that ignores #follow', because: /after opening #follow=user\.\d+ the camera stands at/, impl: viewerIgnoresFollow },
+      { name: 'a viewer that does not act on a fragment change', because: /after the fragment change to #join=node/, impl: viewerIgnoresFragmentChange },
+      { name: 'a viewer that arrives at the followed user once and does not keep to the user', because: /with no fragment change, but the camera stands at/, impl: viewerDoesNotKeep },
     ]);
   } finally {
     if (browser) await browser.close();
@@ -528,7 +530,7 @@ async function playerArrivalCheck(ports, arrivalAt) {
         const [joinNode] = await A.add(1, await A.rootOf(1), [{ label: 'se6 arrival', localTransform: lab.placed(-3, 0, 1.5, 90) }]);
         const joinAt = await arrivalAt(A.base, joinNode);
         if (!joinAt) return { ok: false, detail: 'world A has no node ' + joinNode };
-        const leader = { player_id: 'se6-followed', display_name: 'followed', position: [3.2, 0, -2.4], rotation_y: 0.6, ttl_ms: 60000 };
+        const leader = { player_id: 'se6-followed', presence_secret: PRESENCE_SECRET, display_name: 'followed', position: [3.2, 0, -2.4], rotation_y: 0.6, ttl_ms: 60000 };
         const reg = await httpReq('POST', A.port, '/fabric/presence/register', leader);
         if (reg.status !== 200 && reg.status !== 201) return { ok: false, detail: 'the followed user could not register: ' + reg.status + ' ' + reg.body.slice(0, 160) };
         heartbeat = setInterval(() => { httpReq('POST', A.port, '/fabric/presence/heartbeat', leader).catch(() => {}); }, 2000);
@@ -599,7 +601,7 @@ async function playerArrivalCheck(ports, arrivalAt) {
         await A.close();
       }
     }, {}, [
-      { name: 'the old spawn-only placement at role=player', impl: spawnOnly },
+      { name: 'the old spawn-only placement at role=player', because: /the avatar stands at/, impl: spawnOnly },
     ]);
   } finally {
     if (browser) await browser.close();
@@ -619,7 +621,7 @@ async function presentPilotCheck(ports) {
       // 1. On the wire, in Node.
       const B = await lab.handshakeWorld('b', ports.next(), { base: '/w/b', edits: impl.server });
       try {
-        const reg = await httpReq('POST', B.port, '/w/b/fabric/presence/register', { player_id: 'id11-present', display_name: 'Present Pat', position: [1, 0, 1], ttl_ms: 60000 });
+        const reg = await httpReq('POST', B.port, '/w/b/fabric/presence/register', { player_id: 'id11-present', presence_secret: PRESENCE_SECRET, display_name: 'Present Pat', position: [1, 0, 1], ttl_ms: 60000 });
         if (reg.status !== 200 && reg.status !== 201) return { ok: false, detail: 'presence register answered ' + reg.status + ' ' + reg.body.slice(0, 120) };
         const byPlayer = await httpReq('GET', B.port, '/w/b/wow/user/id11-present', null, { Accept: lab.WOW });
         const id = byPlayer.json && byPlayer.json.id;
@@ -630,7 +632,7 @@ async function presentPilotCheck(ports) {
         }
         if (!failures.length) notes.push(`present user ${id} (player id id11-present) reads pilot "unstated" by both ids`);
       } finally {
-        await httpReq('POST', B.port, '/w/b/fabric/presence/depart', { player_id: 'id11-present' }).catch(() => {});
+        await httpReq('POST', B.port, '/w/b/fabric/presence/depart', { player_id: 'id11-present', presence_secret: PRESENCE_SECRET }).catch(() => {});
         await B.close();
       }
       // 2. In a browser: the main demo, two pages in world A; the second shows the first's avatar with its label.
@@ -699,9 +701,9 @@ async function presentPilotCheck(ports) {
         await L.close();
       }
     }, {}, [
-      { name: 'a world that reads a present user as human', impl: presenceReadAsHuman },
-      { name: 'an avatar label with no pilot', impl: labelWithoutPilot },
-      { name: 'a page whose User read gives null (readUser returns null)', impl: userReadFails },
+      { name: 'a world that reads a present user as human', because: /answered 200 with pilot "human", not "unstated"/, impl: presenceReadAsHuman },
+      { name: 'an avatar label with no pilot', because: /is labelled .*, not as "pilot not stated"/, impl: labelWithoutPilot },
+      { name: 'a page whose User read gives null (readUser returns null)', because: /the label.* (does not name the user|is not the name the world's User carries)|made no GET/, impl: userReadFails },
     ]);
   } finally {
     if (browser) await browser.close();

@@ -30,7 +30,7 @@ const TIMED_OUT = 124;
 const OUT_DIR = join(ROOT, "diagnostics", "test");
 const DEFAULT_BASE = 36400;
 const DEFAULT_TIMEOUT_S = 300;
-const LAB_DEFAULT_PORTS = [8143, 18151, 18152, 18153, 18154];
+const LAB_DEFAULT_PORTS = [8143, 18151, 18152, 18153, 18154, 18155];
 const PORT_ENV = /^(OSL_.*PORT.*|PROOF_PORT|WORLD_SERVER_ACCEPTANCE_.*|feature_.*)$/;
 
 function portBase(env = process.env) {

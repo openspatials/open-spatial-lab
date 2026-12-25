@@ -526,12 +526,27 @@ try {
   const row = panel.element.querySelector('[data-ue-extension^="fetcher#"]');
   const button = row && row.querySelector("[data-ue-withdraw]");
   assert(button, "the Extensions panel has no Withdraw button for the fetcher");
-  const before = fetchLines(fetcher).length;
-  button.click();
+  // The hardest moment for a withdrawal, forced: the click comes right after the page has told the extension that its
+  // timer fired. The extension makes its next call before it can know of the click. What counts is what leaves the page.
+  const realFetch = window.fetch, left = [];
+  window.fetch = (input, init) => { const url = String(input && input.url || input); if (url.startsWith(net) && !url.includes("/__")) left.push(url); return realFetch.call(window, input, init); };
+  const post = Worker.prototype.postMessage;
+  let before = null;
+  Worker.prototype.postMessage = function (message, ...rest) {
+    post.call(this, message, ...rest);
+    if (before !== null || !message || !message.op || !JSON.stringify(message.args || {}).includes('"timer"')) return;
+    before = fetchLines(fetcher).length;
+    left.length = 0;
+    button.click();
+  };
+  assert(await waitFor(() => before !== null, 4000), "the fetcher's timer did not fire, so nothing was withdrawn");
+  Worker.prototype.postMessage = post;
   await sleep(50);
   const resultsAt = fetchResults(fetcher).length;
   await sleep(1900);
   facts.E.after = fetchLines(fetcher).slice(before);
+  facts.E.left = left.slice();
+  window.fetch = realFetch;
   facts.E.resultsAfter = fetchResults(fetcher).length - resultsAt;
   facts.E.slow = (await netSeen()).filter((record) => record.path === "/slow");
   facts.E.storedAfter = localStorage.getItem(SHARING_STORAGE_PREFIX + world5aUrl);
@@ -582,7 +597,10 @@ await run("ext-consent-withdraw", async () => {
   assert(!(facts.E.seen && facts.E.seen.fetcher), "pass E showed the fetcher's dialog; its Always grant was not remembered");
   assert(facts.E.inFlight, "no request of the fetcher was in flight before Withdraw");
   assert(facts.E.panelRows.length === 3, "the Extensions panel lists " + facts.E.panelRows.length + " extensions");
-  assert(facts.E.after.length > 0 && facts.E.after.every((line) => line === "fetch -2"), "after Withdraw the fetches returned " + JSON.stringify(facts.E.after) + "; Withdraw took effect only on reload");
+  const refusedFrom = facts.E.after.indexOf("fetch -2");
+  assert(refusedFrom !== 0, "no call was waiting at the click, so the race was not forced: " + JSON.stringify(facts.E.after));
+  assert(refusedFrom >= 0 && facts.E.after.slice(refusedFrom).every((line) => line === "fetch -2"), "after Withdraw the fetches returned " + JSON.stringify(facts.E.after) + "; Withdraw took effect only on reload");
+  assert(facts.E.left.length === 0, facts.E.left.length + " new request(s) left the page after Withdraw: " + JSON.stringify(facts.E.left));
   assert(facts.E.slow.some((record) => record.aborted), "Withdraw did not abort the request in flight: " + JSON.stringify(facts.E.slow));
   assert(facts.E.resultsAfter === 0, facts.E.resultsAfter + " fetch results reached the fetcher after Withdraw");
   const afterMap = facts.E.storedAfter ? JSON.parse(facts.E.storedAfter) : {};
@@ -1156,6 +1174,9 @@ await finish({ checkFile: "src/wow-extension-mount-browser-check.mjs", faults: [
     edits: [{ file: MOUNT, find: "      integrity: effective.module.integrity,", replace: "      integrity: \"\"," }] },
   { statement: "ext-consent-withdraw", name: "withdraw only on reload", expect: /Withdraw took effect only on reload/,
     edits: [{ file: MOUNT, find: "    void applyGrant(record, [...record.host_grant]);\n", replace: "" }] },
+  { statement: "ext-consent-withdraw", name: "neither the page nor the host looks at the grant again before it sends", expect: /new request\(s\) left the page after Withdraw/,
+    edits: [{ file: MOUNT, find: "if (signal.aborted || !origin || unmounted || !record.grant.includes(capability)) {", replace: "if (signal.aborted || !origin || unmounted) {" },
+      { file: "runtime/extension-host/bindings/ue-core.mjs", find: "if (granted(event.attachment, fetchToken(event.url))) start(event);", replace: "start(event);" }] },
   { statement: "ext-pointer-events", name: "send pointer events without the grant", expect: /without ue\.input\.pointer the listener got pointer events/,
     edits: [{ file: MOUNT, find: "    if (!record.grant.includes(POINTER_TOKEN)) {", replace: "    if (false) {" }] },
   { statement: "engage-at-first-use", name: "the question shows at start", expect: /the question showed at start/,

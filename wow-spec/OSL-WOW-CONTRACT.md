@@ -485,6 +485,12 @@ the joining rules do not apply to it. W3 checks this sentence in the offered tex
     the avatar file and refuses details that do not match it ("details do not match the file"), sizes the body to the
     drawn height, and draws the accepted items. A number too large for JSON cannot be signed, so the integrity check
     refuses a join that carries one (CV1, RB4, RB5, RB12, RB11).
+12. **A preference a world cannot fully meet: the `no_adverts` claim and `terms`** (the Lab's own shape). A world may
+    ask, as an optional claim, whether the visitor wants no adverts (`no_adverts`, true or false). When the world
+    cannot fully do so, its entry in `claims` carries `terms`, one sentence that says what it does instead, so the
+    visitor reads it before sending anything. A visitor who sends `true` to a world with terms gets the claim listed
+    as not satisfied with the reason "met in part: " and the terms, so the outcome is proceed-in-part by the rule
+    above. Without terms, or with `false`, the claim is satisfied (`tools/crossing-demo/check.js`, C2).
 
 V1 is the browser view of a join: in the `?wow=` player the visitor enters world A, crosses to world B, joins B
 with its avatar, display name and preferences, and B's page draws the accepted avatar at the preferred height.
@@ -534,16 +540,21 @@ No launch or deploy file sets it. With `"required"`:
 2. **Every route enforces its scope** (`runtime/world-server/src/world-auth-policy.js`): `read` for every GET and HEAD
    (`GET /wow/user/{userId}` needs the read grant that names the User resources), `observe` for `/events` and
    `/runtime-state`, `enter` for `POST /wow/user`, `DELETE /wow/user/{userId}` (own user only) and the presence and
-   crossing routes, `write` for everything else. `GET /healthz`, preflights and the metadata stay open. A write needs
-   both the `write` grant and the local-only conditions.
+   crossing routes, `write` for everything else. `GET /healthz`, preflights and the metadata stay open. The `write`
+   grant decides on a write; the local-only conditions guard the worlds that require no token.
 3. **Errors in `WWW-Authenticate`**: 401 `Bearer` with no error code for no token; 401 `invalid_token` for a token
    that does not verify, is expired or names another audience (compared exactly, so `/w/b` and `/w/bb` refuse each
    other's tokens); 403 `insufficient_scope` with the scope needed. No `resource_metadata` in the 401. A token in a
    URL is refused (400 `invalid_request`).
 4. **People only under the presence grant**: `/fabric/presence`, `/debug/state`, `/fabric/region`, the World's
    list of people, the `/events` hello and user events (kept, with their revision, without ids) and `/runtime-state`.
+   In every world, with tokens or without, only who registered an entry of the list of people can change or end it: the
+   answer to a registration holds its `presence_secret`, which heartbeat, depart and the crossing intent send back, and a
+   `DELETE /wow/user/{userId}` sends in `X-OSL-Presence-Secret` (`runtime/world-server/src/runtime-presence-owners.js`).
 5. **Streams**: the token is the first message; a stream without the `observe` grant is closed (1008) before
    anything is sent; a withdrawn grant or an expired token closes it within 5 seconds.
+   On the Lab's `/presence` line the `observe` grant opens the line and no more: joining needs the `enter` grant, and
+   being told of anybody else needs the presence grant.
 6. **The join answer names the scopes granted** (`scope`), equal to the world's grant records for the visitor.
 7. **Grants on one node**: a node write (POST, PUT, DELETE of `/wow/spatial/{g}/node/{n}`) needs a write grant on
    that node or on the world; a write grant on one node covers no other node. Observe and enter grants name the

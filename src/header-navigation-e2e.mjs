@@ -25,14 +25,15 @@ const profilePath = path.join(evidenceRoot, "headed-worker-profile");
 const evidencePath = path.join(evidenceRoot, "headed-diagnostics.json");
 const PORT_BASE = Number(process.env.OSL_HEADER_NAV_PORT) || 18929;
 const ports = Object.freeze({ frontend: PORT_BASE, a: PORT_BASE + 1, b: PORT_BASE + 2, lobby: PORT_BASE + 3, airport: PORT_BASE + 4 });
-const protectedPorts = Object.freeze([8143, 4101, 4102, 4103, 18151, 18152, 18153, 18154]);
+const protectedPorts = Object.freeze([8143, 4101, 4102, 4103, 18151, 18152, 18153, 18154, 18155]);
 const profiles = Object.freeze([
   { name: "desktop-1698", width: 1698, height: 900, minHit: 40, minGap: 7 },
-  // The seven remaining Player actions retain the established narrow hit target.
+  // The eight remaining Player actions retain the established narrow hit target.
   { name: "narrow-390", width: 390, height: 844, minHit: 30, minGap: 3 },
 ]);
 const controls = Object.freeze([
   { key: "views", id: "btn-views-home", symbol: ".header-action-icon", name: "Open mission views", title: "Open mission views" },
+  { key: "destinations", id: "btn-semantic-destinations", symbol: ".header-action-icon", name: "What is here", title: "What is here" },
   { key: "camera", id: "btn-camera-toggle", symbol: ".header-action-icon", name: "Toggle first/third-person camera", title: "Toggle first/third-person camera (C)" },
   { key: "avatar", id: "btn-switch-avatar", symbol: ".avatar-switch-label", name: "Switch avatar", title: "Switch avatar" },
   { key: "refresh", id: "btn-refresh-settings", symbol: ".refresh-icon", name: "Open refresh settings", title: "Refresh settings" },
@@ -76,9 +77,8 @@ function assertGeometry(profile, snapshot, baseline = null) {
   assert.deepEqual(snapshot.controls.map(({ id }) => id), expectedOrder,
     `${profile.name} state analysis omitted a hidden or visible control`);
   const visible = snapshot.controls.filter(({ visible }) => visible);
-  assert.equal(visible.length, controls.length, `${profile.name} initial supported player state must show all seven controls`);
+  assert.equal(visible.length, controls.length, `${profile.name} initial supported player state must show all eight controls`);
   assert.deepEqual(snapshot.ownerHiddenControls.map(({ id }) => id), [
-    "btn-semantic-destinations",
     "btn-runtime-tweaks",
   ]);
   for (const hiddenControl of snapshot.ownerHiddenControls) {
@@ -244,7 +244,7 @@ async function installProbe(page) {
         document: { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth },
         actions: rect(actions),
         controls: entries,
-        ownerHiddenControls: ["btn-semantic-destinations", "btn-runtime-tweaks"].map((id) => {
+        ownerHiddenControls: ["btn-runtime-tweaks"].map((id) => {
           const element = document.getElementById(id);
           return {
             id,
@@ -386,7 +386,7 @@ async function accessibilityFacts(page) {
     for (const decorative of dom.decorative) assert.equal(decorative.ariaHidden, "true");
     facts[definition.key] = { ax, dom };
   }
-  for (const id of ["btn-semantic-destinations", "btn-runtime-tweaks"]) {
+  for (const id of ["btn-runtime-tweaks"]) {
     const handle = await page.$(`#${id}`);
     assert.ok(handle, `missing compatibility control ${id}`);
     assert.equal(await page.accessibility.snapshot({ root: handle, interestingOnly: false }), null,
@@ -552,7 +552,7 @@ async function runProfile(browser, profile, health) {
 
     record.behavior.finalClicks = await page.evaluate(() => window.__wo229Probe.clicks);
     assert.deepEqual(record.behavior.finalClicks, {
-      views: 1, camera: 0, avatar: 0, refresh: 0, notifications: 0, lobby: 1, rail: 0,
+      views: 1, destinations: 0, camera: 0, avatar: 0, refresh: 0, notifications: 0, lobby: 1, rail: 0,
     });
 
     proofActive = false;

@@ -57,7 +57,9 @@ function line(text) { process.stdout.write(text + '\n'); }
  * @param {string} title     what it claims
  * @param {function} fn      (impl) => { ok, detail } | Promise of the same
  * @param {object} impl      the real implementation
- * @param {Array<{name:string, impl:object, why?:string}>} mutants   implementations that must fail
+ * @param {Array<{name:string, impl:object, because?:RegExp}>} mutants   implementations that must fail. `because`
+ *        matches the detail the check gives when it catches this fault. A fault that turns the check red for another
+ *        reason is a harness error, and so is a copy that cannot be loaded or a port already in use.
  */
 async function run(id, title, fn, impl, mutants) {
   const entry = { id, title, ok: true, detail: null, warnings: [], mutants: [] };
@@ -90,9 +92,14 @@ async function run(id, title, fn, impl, mutants) {
     const warnings = await withWarnings(async () => {
       try { verdict = await withPlacementWrites(() => fn(mutant.impl)); } catch (error) { verdict = { ok: false, detail: 'threw: ' + (error && error.message || error) }; }
     });
+    if (!verdict.ok && staleEdits.length === staleBefore) {
+      const said = String(verdict.detail || '');
+      if (/Cannot find (module|package)|does not provide an export named|SyntaxError|EADDRINUSE/.test(said)) staleEdits.push('the check did not get as far as the fault: ' + said);
+      else if (mutant.because && !mutant.because.test(said)) staleEdits.push('red for another reason than ' + mutant.because + ': ' + said);
+    }
     const stale = staleEdits.slice(staleBefore);
     if (stale.length) {
-      // Its edit did not apply, so the check never met the fault: a harness error that fails the proof.
+      // The check never met the fault, or did not catch it for its own reason: a harness error that fails the proof.
       entry.mutants.push({ name: mutant.name, red: false, stale: true, detail: stale.join('; '), warnings });
       entry.ok = false;
       entry.harness_error = true;
@@ -108,7 +115,7 @@ async function run(id, title, fn, impl, mutants) {
   for (const warning of entry.warnings) line('          real run warns: ' + warning);
   for (const m of entry.mutants) {
     if (m.stale) {
-      line('          mutant STALE ' + m.name + '  <- HARNESS ERROR: its edit no longer matches the code, so it tests nothing');
+      line('          mutant STALE ' + m.name + '  <- HARNESS ERROR: it proves nothing as it stands');
       line('            ' + m.detail);
       continue;
     }
@@ -140,15 +147,21 @@ async function runPlain(id, title, fn) {
   return run(id, title, fn, null, []);
 }
 
-/** Load a module from source with exact string edits applied, so a mutant is a real edit of real code. */
-function loadMutant(relativeFile, edits, overrides) {
-  const file = path.join(ROOT, relativeFile);
-  let source = fs.readFileSync(file, 'utf8');
-  for (const [from, to] of edits) {
+/** A file's text with exact string edits; an edit that does not match exactly once is stale. */
+function editedSource(relativeFile, edits) {
+  let source = fs.readFileSync(path.join(ROOT, relativeFile), 'utf8');
+  for (const [from, to] of edits || []) {
     const count = source.split(from).length - 1;
     if (count !== 1) throw staleEdit(relativeFile, from, count);
     source = source.replace(from, () => to);
   }
+  return source;
+}
+
+/** Load a module from source with exact string edits applied, so a mutant is a real edit of real code. */
+function loadMutant(relativeFile, edits, overrides) {
+  const file = path.join(ROOT, relativeFile);
+  const source = editedSource(relativeFile, edits);
   const dir = path.dirname(file);
   // `overrides` swaps what a relative require returns, so a mutant of one module can be wired into the modules above it.
   const localRequire = (id) => (overrides && Object.prototype.hasOwnProperty.call(overrides, id) ? overrides[id] : id.startsWith('.') ? require(path.resolve(dir, id)) : require(id));
@@ -199,15 +212,29 @@ function makeTempDir(label) {
  */
 async function loadEsmMutant(relativeFile, edits, siblings) {
   const file = path.join(ROOT, relativeFile);
-  let source = fs.readFileSync(file, 'utf8');
-  for (const [from, to] of edits) {
-    const count = source.split(from).length - 1;
-    if (count !== 1) throw staleEdit(relativeFile, from, count);
-    source = source.replace(from, () => to);
-  }
+  const source = editedSource(relativeFile, edits);
   const dir = makeTempDir('esm');
   for (const sibling of siblings || []) fs.copyFileSync(path.join(path.dirname(file), sibling), path.join(dir, sibling));
   const out = path.join(dir, path.basename(file));
+  fs.writeFileSync(out, source);
+  return import(pathToFileURL(out).href);
+}
+
+/**
+ * A web module (web/<name>) with exact string edits, in a folder that holds everything the real one can import: its
+ * siblings under web/, runtime/, and package.json for the "#" imports. No edits: the real module.
+ */
+async function webModule(name, edits) {
+  const file = path.join(ROOT, 'web', name);
+  if (!edits || !edits.length) return import(pathToFileURL(file).href);
+  const source = editedSource(path.join('web', name), edits);
+  const dir = makeTempDir('web');
+  const web = path.join(dir, 'web');
+  fs.mkdirSync(web);
+  fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(dir, 'package.json'));
+  fs.symlinkSync(path.join(ROOT, 'runtime'), path.join(dir, 'runtime'), 'dir');
+  for (const entry of fs.readdirSync(path.join(ROOT, 'web'))) if (entry !== name) fs.symlinkSync(path.join(ROOT, 'web', entry), path.join(web, entry));
+  const out = path.join(web, name);
   fs.writeFileSync(out, source);
   return import(pathToFileURL(out).href);
 }
@@ -259,7 +286,7 @@ function finish(outputName, label) {
   const mutants = results.reduce((n, r) => n + r.mutants.length, 0) - stale;
   line('');
   line((results.length - failed.length) + '/' + results.length + ' checks pass; ' + mutants + ' mutants, all red where the check holds'
-    + (stale ? '; ' + stale + ' stale (harness error: their edits no longer apply)' : ''));
+    + (stale ? '; ' + stale + ' stale (harness error: they prove nothing as they stand)' : ''));
   line('1-minute load (information only, nothing is skipped for it): ' + loadAtStart.toFixed(2) + ' at the start, ' + os.loadavg()[0].toFixed(2) + ' at the end');
   if (stale) line('HARNESS ERROR: stale planted faults in ' + results.filter((r) => r.harness_error).map((r) => r.id).join(', '));
   if (failed.length) line('FAILED: ' + failed.map((r) => r.id).join(', '));
@@ -273,4 +300,4 @@ function finish(outputName, label) {
   process.exitCode = failed.length ? 1 : 0;
 }
 
-module.exports = { ROOT, results, staleEdits, staleEdit, line, run, runPlain, makeTempDir, loadMutant, loadEsmMutant, python, mulberry32, httpReq, finish };
+module.exports = { ROOT, results, staleEdits, staleEdit, line, run, runPlain, makeTempDir, editedSource, webModule, loadMutant, loadEsmMutant, python, mulberry32, httpReq, finish };

@@ -211,7 +211,7 @@ async function assertEnabledWowContracts() {
 
 async function assertToolbarTargets(page) {
   const controlIds = [
-    "btn-views-home", "btn-camera-toggle", "btn-switch-avatar",
+    "btn-views-home", "btn-semantic-destinations", "btn-camera-toggle", "btn-switch-avatar",
     "btn-refresh-settings", "btn-notifications", "btn-return-lobby", "btn-rail-toggle",
   ];
   for (const width of [1280, 1024, 768, 620, 390]) {
@@ -241,7 +241,7 @@ async function assertToolbarTargets(page) {
       };
       return {
         controls: ids.map((id) => document.getElementById(id)).filter(visible).map(box),
-        hidden: ["btn-semantic-destinations", "btn-runtime-tweaks"].map((id) => {
+        hidden: ["btn-runtime-tweaks"].map((id) => {
           const element = document.getElementById(id);
           return { id, display: getComputedStyle(element).display, ariaHidden: element.getAttribute("aria-hidden"), tabIndex: element.tabIndex };
         }),

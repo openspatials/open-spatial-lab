@@ -18,6 +18,7 @@
  *   - A node write (POST, PUT or DELETE of /wow/spatial/{g}/node/{n}) needs a write grant that names that node, or
  *     one that names the world. A write grant on one node covers no other node (not its children either: a POST
  *     under n is a write on n, a PUT or DELETE of a child is a write on the child).
+ *   - An object's action (POST /wow/contents/{n}/act, world-contents.js) is a write on its node, in graph 1.
  *   - Observe and enter grants cover a world: they name "world" only. Read names "world" or "users".
  *   (grantProblem says which pairs a grant may name; covers says which granted resource covers which needed one.)
  * Open, with no token: GET /healthz (liveness only), OPTIONS (preflights carry no credentials), the protected
@@ -36,6 +37,9 @@
  *   - a user event (user_joined, user_left) still arrives, with its revision, time and type, without the user and
  *     without the User URLs, so every observer sees every revision.
  */
+
+const { actedNode } = require('./world-contents');
+const { withoutEndSlashes } = require('./local-only');
 
 const SCOPES = Object.freeze([ 'read', 'observe', 'write', 'enter' ]);
 /** The resources a grant may name: the world, its User resources, or one node (the template). */
@@ -74,7 +78,7 @@ const READ_METHODS = new Set([ 'GET', 'HEAD' ]);
 function worldNeedOf(method, path)
 {
     const m = String(method || '').toUpperCase();
-    const p = String(path || '').replace(/\/+$/, '') || '/';
+    const p = withoutEndSlashes(path) || '/';
     if (m === 'OPTIONS') return null;
     if (READ_METHODS.has(m))
     {
@@ -96,11 +100,15 @@ const NODE_PATH = /^\/wow\/spatial\/([^/]+)\/node\/([^/]+)$/;
 function needOf(method, path)
 {
     const need = worldNeedOf(method, path);
-    const node = NODE_PATH.exec(String(path || '').replace(/\/+$/, ''));
+    const node = NODE_PATH.exec(withoutEndSlashes(path));
+    const acted = actedNode(path);
+    if (need && need.scope === 'write' && acted !== null) return { scope : 'write', resource : 'wow/spatial/1/node/' + acted };
     if (need && need.scope === 'write' && node) return { scope : 'write', resource : 'wow/spatial/' + decodeURIComponent(node[1]) + '/node/' + decodeURIComponent(node[2]) };
     return need;
 }
 
+/** What joining the people of a world on its /presence stream needs. */
+const ENTER_NEED = Object.freeze({ scope : 'enter', resource : 'world' });
 /** What an event stream needs. */
 const STREAM_NEED = Object.freeze({ scope : 'observe', resource : 'world' });
 /** The presence grant: a read grant that names the world's User resources. */
@@ -177,4 +185,4 @@ function worldWithoutPeople(world)
     return Object.assign({}, world, { webofworlds_extension : ext });
 }
 
-module.exports = { SCOPES, RESOURCES, isResource, grantProblem, covers, needOf, STREAM_NEED, PRESENCE_GRANT, withoutPeople, withoutPlacedPeople, anonymousEvent, worldWithoutPeople, ENTER_ROUTES };
+module.exports = { SCOPES, RESOURCES, isResource, grantProblem, covers, needOf, STREAM_NEED, ENTER_NEED, PRESENCE_GRANT, withoutPeople, withoutPlacedPeople, anonymousEvent, worldWithoutPeople, ENTER_ROUTES };

@@ -1,5 +1,6 @@
 'use strict';
 const { demoDefaultSceneObjects, authoredGraphSceneObjects } = require('./runtime-scene-initialization');
+const { objectInState } = require('./world-contents');
 const { densityFixtureSceneObjects } = require('./runtime-fabric-density');
 const { loadAnchors, loadExtents } = require('./spatial-anchor');
 function createRuntimeState(cfg, identity, authoredGraph)
@@ -29,7 +30,7 @@ function createRuntimeState(cfg, identity, authoredGraph)
         // attach-point version record (see the block comment above).
         scene_objects : (AUTHORED_SCENE_OBJECTS.length
             ? AUTHORED_SCENE_OBJECTS
-            : demoDefaultSceneObjects(identity.LOCATION_ID))
+            : (cfg.scene_objects || demoDefaultSceneObjects(identity.LOCATION_ID)).map(objectInState))
             .concat(densityFixtureSceneObjects(identity.LOCATION_ID, cfg.portals || []))
             .map(o => Object.assign({}, o, { position : o.position.slice() })),
         attach_point : {

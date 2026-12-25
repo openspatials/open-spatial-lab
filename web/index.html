@@ -121,10 +121,10 @@
       pointer-events: none; }
     /* .header-icon-button's explicit display overrides the UA [hidden] rule. Keep the
        role/location-controlled controls truly hidden when their controllers set hidden,
-       and keep the two removed compatibility controls hidden even when Runtime
-       Tweaks clears its hidden property during mount. Their DOM/controller seams remain. */
-    #btn-camera-toggle[hidden], #btn-switch-avatar[hidden], #btn-return-lobby[hidden] { display: none; }
-    #btn-semantic-destinations, #btn-runtime-tweaks { display: none; }
+       and keep the removed Runtime Tweaks control hidden even when its controller
+       clears its hidden property during mount. Its DOM/controller seam remains. */
+    #btn-camera-toggle[hidden], #btn-switch-avatar[hidden], #btn-return-lobby[hidden], #btn-semantic-destinations[hidden] { display: none; }
+    #btn-runtime-tweaks { display: none; }
     .header-icon-button:hover, .header-icon-button[aria-expanded="true"], .header-icon-button[aria-pressed="true"] {
       border-color: var(--warn); color: var(--ink); }
     .header-actions .views-toggle { border-color: transparent; border-radius: 0;
@@ -415,8 +415,9 @@
       padding: 2px 0; overflow-wrap: anywhere; }
     .notification-detail .steps li.done { color: var(--ok); }
 
-    .semantic-destinations-panel { position: fixed; z-index: 41; top: 56px; left: 12px;
-      width: min(390px, calc(100vw - 24px)); max-height: calc(100vh - 72px); overflow: auto;
+    .semantic-destinations-panel { position: fixed; z-index: 41; top: var(--osl-panel-top); left: 12px; border-radius: 12px;
+      width: min(390px, calc(100vw - 24px)); overflow: auto;
+      max-height: calc(100vh - var(--osl-panel-top) - var(--osl-footer-height) - 12px);
       background: rgba(12,17,33,.97); border: 1px solid var(--line);
       box-shadow: 0 16px 38px rgba(0,0,0,.42); padding: 10px 12px; }
     .semantic-destinations-panel[hidden] { display: none; }
@@ -438,6 +439,15 @@
     .semantic-destination-unavailable { border-color: var(--warn); }
     .semantic-destination-empty, .semantic-destinations-status { margin: 8px 0 0; color: var(--ink-dim);
       font: 10.5px/1.4 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+
+    #world-objects { margin-top: 12px; }
+    .world-objects-list { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+    .world-object { width: 100%; min-height: 44px; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px;
+      align-items: center; text-align: left; padding: 6px 12px; border-radius: 7px; }
+    .world-object-name { font-size: 13px; }
+    .world-object-state { grid-row: 2; color: var(--ink-dim); font-size: 12px; }
+    .world-object-action { grid-row: 1 / span 2; grid-column: 2; font-size: 12px; font-weight: 700; color: var(--warn); }
+    .world-object[aria-disabled="true"] .world-object-action { color: var(--ink-dim); font-weight: 400; }
 
     .refresh-settings-modal { position: fixed; z-index: 41; top: 56px; right: 56px;
       width: min(330px, calc(100vw - 24px)); background: rgba(12,17,33,.97);
@@ -1044,8 +1054,7 @@
         <button class="header-icon-button destinations-toggle" id="btn-semantic-destinations" type="button"
                 data-testid="semantic-destinations-toggle" aria-expanded="false"
                 aria-controls="semantic-destinations-panel"
-                title="World destinations" aria-label="Open world destinations"
-                aria-hidden="true" tabindex="-1" hidden>
+                title="What is here" aria-label="What is here" hidden>
           <svg class="header-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
                aria-hidden="true" focusable="false">
@@ -1256,10 +1265,10 @@
         <nav class="semantic-destinations-panel" id="semantic-destinations-panel"
              data-testid="semantic-destinations-panel" aria-labelledby="semantic-destinations-title" hidden>
           <div class="semantic-destinations-head">
-            <h2 class="semantic-destinations-title" id="semantic-destinations-title">World destinations</h2>
+            <h2 class="semantic-destinations-title" id="semantic-destinations-title">What is here</h2>
             <button class="semantic-destinations-close" id="btn-semantic-destinations-close" type="button"
-                    data-testid="semantic-destinations-close" title="Close world destinations"
-                    aria-label="Close world destinations">x</button>
+                    data-testid="semantic-destinations-close" title="Close what is here"
+                    aria-label="Close what is here">x</button>
           </div>
           <p class="semantic-current-world" id="semantic-current-world" data-testid="semantic-current-world">Current world</p>
           <div class="semantic-destinations-list" id="semantic-destinations-list"
@@ -1267,6 +1276,12 @@
           <p class="semantic-destinations-status" id="semantic-destinations-status"
              data-testid="semantic-destinations-status" role="status" aria-live="polite"
              aria-atomic="true"></p>
+          <section id="world-objects" data-testid="world-objects" aria-labelledby="world-objects-title" hidden>
+            <h3 class="semantic-destinations-title" id="world-objects-title">Objects</h3>
+            <ul class="world-objects-list" id="world-objects-list" data-testid="world-objects-list"></ul>
+          </section>
+          <p class="semantic-destinations-status" id="world-objects-status"
+             data-testid="world-objects-status" role="status" aria-live="polite" aria-atomic="true"></p>
         </nav>
         <section class="refresh-settings-modal" id="refresh-settings-modal"
                  data-testid="refresh-settings-modal" role="region"

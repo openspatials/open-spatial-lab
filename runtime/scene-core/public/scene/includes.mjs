@@ -65,6 +65,7 @@ function graft(included, host, prefix) {
                     : sop?.kind === "cage" ? { skeletonOrProxy: { ...sop, cageGeometry: asset(sop.cageGeometry) } } : {}),
             };
         }
+        if (components.splatField) components.splatField = { ...components.splatField, splats: components.splatField.splats.map(asset) };
         // The host's arrival camera stays the one the visitor arrives at.
         if (components.camera?.arrival) { const { arrival, ...camera } = components.camera; components.camera = camera; }
         return { ...entity, id: `${host.id}/${entity.id}`, parent: entity.parent === null ? host.id : `${host.id}/${entity.parent}`, components };

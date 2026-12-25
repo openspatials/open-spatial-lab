@@ -6,10 +6,9 @@
  * two worlds of the ID1 after view.
  */
 
-const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { ROOT, loadMutant, makeTempDir, staleEdit, httpReq } = require('../arch-i1/lib');
+const { ROOT, loadMutant, editedSource, webModule, makeTempDir, httpReq } = require('../arch-i1/lib');
 const w = require('../arch-i2/worlds');
 
 const SRC = path.join('runtime', 'world-server', 'src');
@@ -105,29 +104,9 @@ async function handshakeWorld(role, port, options) {
   return world;
 }
 
-/** The agent's source (web/wow-handshake.mjs) with exact string edits; an edit that no longer matches once is stale. */
-function agentSource(edits) {
-  let source = fs.readFileSync(path.join(ROOT, 'web', 'wow-handshake.mjs'), 'utf8');
-  for (const [from, to] of edits || []) {
-    const count = source.split(from).length - 1;
-    if (count !== 1) throw staleEdit('web/wow-handshake.mjs', from, count);
-    source = source.replace(from, () => to);
-  }
-  return source;
-}
-
-/** The agent module (web/wow-handshake.mjs), real or with exact string edits. */
-async function agent(edits) {
-  const file = path.join(ROOT, 'web', 'wow-handshake.mjs');
-  if (!edits || !edits.length) return import(pathToFileURL(file).href);
-  const source = agentSource(edits);
-  const dir = makeTempDir('i5-agent');
-  // The agent imports ./signing/index.mjs: link the real signing folder beside the copy.
-  fs.symlinkSync(path.join(ROOT, 'web', 'signing'), path.join(dir, 'signing'), 'dir');
-  const out = path.join(dir, 'wow-handshake.mjs');
-  fs.writeFileSync(out, source);
-  return import(pathToFileURL(out).href);
-}
+/** The agent (web/wow-handshake.mjs), real or with exact string edits: its source, and the loaded module. */
+const agentSource = (edits) => editedSource('web/wow-handshake.mjs', edits);
+const agent = (edits) => webModule('wow-handshake.mjs', edits);
 
 /** The bodies of every POST /wow/user a world received, parsed. */
 function joinsReceived(world) {

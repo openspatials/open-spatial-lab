@@ -6,7 +6,7 @@
 // steps that need neither a browser nor a running lab.
 
 const same = (names) => (p) => Object.fromEntries(names.map((name, i) => [name, p(i)]));
-const demoPorts = same(["OSL_FRONTEND_PORT", "OSL_BACKEND_A_PORT", "OSL_BACKEND_B_PORT", "OSL_BACKEND_LOBBY_PORT", "OSL_BACKEND_AIRPORT_PORT"]);
+const demoPorts = same(["OSL_FRONTEND_PORT", "OSL_BACKEND_A_PORT", "OSL_BACKEND_B_PORT", "OSL_BACKEND_LOBBY_PORT", "OSL_BACKEND_AIRPORT_PORT", "OSL_BACKEND_WORKSHOP_PORT"]);
 const fourWorlds = (prefix) => same(["A", "B", "LOBBY", "AIRPORT"].map((name) => `${prefix}_${name}`));
 const one = (name) => same([name]);
 
@@ -130,9 +130,17 @@ const MORE = [
   { file: "src/scene-logic-audio-kit-check.mjs" },
   { file: "src/geospatial-wml-kit-check.mjs" },
   { file: "src/presence-sync-kit-check.mjs" },
+  { file: "src/live-presence-channel-check.mjs" },
+  { file: "src/crowd-presence-check.mjs" },
+  { file: "src/hostile-visitor-check.mjs", timeoutS: 1200 },
+  { file: "src/hostile-content-check.mjs" },
+  { file: "src/hostile-flood-check.mjs", timeoutS: 1200 },
+  { file: "src/front-line-release-check.mjs", timeoutS: 1200 },
+  { file: "src/peer-smoothing-check.mjs" },
   { file: "src/um-lab-v07-kit-check.mjs" },
   { file: "src/um-statusref-qd-kit-check.mjs" },
   { file: "src/item-face-arm-check.mjs" },
+  { file: "src/avatar-measuring-check.mjs" },
   { file: "src/catalog-equipment-parity-check.mjs" },
   { file: "src/airport-crowd-idle-check.mjs" },
   { file: "tools/check-request-target.js", ports: one("OSL_REQUEST_TARGET_PORT") },

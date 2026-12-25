@@ -183,12 +183,12 @@ const statements = [
     const page = await ctx.visit(`${lab.front}/w/a/?intro=bypass`);
     const peerId = `${(await pageFacts(page)).playerId}-peer`;
     const speaker = await speakerBeside(ctx, page);
-    await postJson(`${lab.address("a")}fabric/presence/register`, { player_id: peerId, client_id: peerId });
+    await postJson(`${lab.address("a")}fabric/presence/register`, { player_id: peerId, client_id: peerId, presence_secret: "the-secret-of-this-checks-own-people" });
     await speakOnPeerChannel(speaker, [{ id: peerId, clientId: peerId, location: "location-a", position: (await spotInA(lab)).spot }]);
     await waitUntil(async () => (await peerIds(page)).includes(peerId), "the page never held the peer", { limitMs: 60000 });
     await stopSpeaking(speaker);
     await sleep(300);
-    await postJson(`${lab.address("a")}fabric/presence/depart`, { player_id: peerId });
+    await postJson(`${lab.address("a")}fabric/presence/depart`, { player_id: peerId, presence_secret: "the-secret-of-this-checks-own-people" });
     const pushed = await waitUntil(async () => {
       const departure = await lastPushedDeparture(page);
       return departure && departure.playerId === peerId ? departure : null;

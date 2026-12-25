@@ -19,7 +19,9 @@ function objectSeeds(objects)
                 + encodeURIComponent(String(obj.shape || 'box'))
                 + '?size_m=' + (Number(obj.size_m) || 0)),
             appearanceURI : obj.color ? 'osl-color:' + String(obj.color).replace('#', '') : undefined,
-            webofworlds_extension : obj.authored_wow_content
+            ...(obj.states ? { properties : { state : obj.state } } : {}),
+            webofworlds_extension : obj.states ? { role : 'object', states : obj.states }
+                : obj.authored_wow_content
                 ? Object.assign({ authored_wow_content : true, authored_node_id : obj.node_id },
                     obj.webofworlds_extension || {})
                 : undefined,

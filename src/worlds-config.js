@@ -16,11 +16,13 @@
 *             world is a plain room with no configured portals (portals to and from it are placed with the
 *             placement tool).
 *   room      optional: the room colour (a plain room, or a, b, lobby)
+*   objects   optional: a file in web/worlds/ that lists the world's objects, each with a name, its states and
+*             its actions (runtime/world-server/src/world-contents.js)
 *   preview_radius_m  optional: what a portal into this world shows, in meters around its room view
 *
 * For the commands that predate this file, OSL_FRONTEND_PORT and OSL_BACKEND_{A,B,LOBBY,AIRPORT}_PORT
 * (or BACKEND_{A,B,LOBBY,AIRPORT}_PORT) still override the port of those four worlds and the frontend; the
-* address follows the port.
+* address follows the port. Any other listed world takes its key the same way (OSL_BACKEND_WORKSHOP_PORT).
 *
 * Command line (used by the launch and stop scripts):
 *   node src/worlds-config.js frontend-port   the frontend port
@@ -31,17 +33,36 @@
 const fs = require('fs');
 const path = require('path');
 
+const { objectProblems } = require('../runtime/world-server/src/world-contents.js');
+
 const ROOT = path.resolve(__dirname, '..');
 const DEFAULT_FILE = path.join(ROOT, 'worlds.json');
 const TEMPLATES = Object.freeze([ 'a', 'b', 'lobby', 'airport' ]);
 const KEY_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
+
+/** The objects in web/worlds/{name}, or null when the entry names no file. */
+function readWorldObjects(name, label, problems) {
+  if (name === undefined || name === null) return null;
+  if (!/^[A-Za-z0-9._-]+\.json$/.test(String(name))) {
+    problems.push(label + ': objects must be a file name in web/worlds/');
+    return null;
+  }
+  try {
+    const { objects } = JSON.parse(fs.readFileSync(path.join(ROOT, 'web', 'worlds', name), 'utf8'));
+    problems.push(...objectProblems(objects).map((problem) => label + ': ' + problem));
+    return objects;
+  } catch (error) {
+    problems.push(label + ': objects file ' + name + ' cannot be read: ' + error.message);
+    return null;
+  }
+}
 
 function configFile(env = process.env) {
   return env.OSL_WORLDS ? path.resolve(env.OSL_WORLDS) : DEFAULT_FILE;
 }
 
 function envPort(env, key) {
-  const name = key.toUpperCase();
+  const name = key.toUpperCase().replace(/-/g, '_');
   return Number(env['OSL_BACKEND_' + name + '_PORT']) || Number(env['BACKEND_' + name + '_PORT']) || null;
 }
 
@@ -176,13 +197,13 @@ function loadWorlds(opts = {}) {
     if (!KEY_PATTERN.test(key)) problems.push(label + ': key "' + key + '" must be lowercase letters, digits or "-"');
     else if (seenKeys.has(key)) problems.push(label + ': key "' + key + '" is listed twice');
     seenKeys.add(key);
-    const port = (TEMPLATES.includes(key) && envPort(env, key)) || Number(entry.port);
+    const port = envPort(env, key) || Number(entry.port);
     if (!Number.isInteger(port) || port < 1 || port > 65535) problems.push(label + ': port "' + entry.port + '" is not a port number');
     else if (port === frontendPort) problems.push(label + ': port ' + port + ' is the frontend port');
     else if (seenPorts.has(port)) problems.push(label + ': port ' + port + ' is also the port of ' + seenPorts.get(port));
     seenPorts.set(port, label);
     let address = typeof entry.address === 'string' ? entry.address : '';
-    if (address && TEMPLATES.includes(key) && envPort(env, key)) address = withPort(address, port);
+    if (address && envPort(env, key)) address = withPort(address, port);
     let addressPort = null;
     try {
       const u = new URL(address);
@@ -202,6 +223,7 @@ function loadWorlds(opts = {}) {
     if (ring && !(HEX_COLOR.test(ring.color) && HEX_COLOR.test(ring.fill)))
       problems.push(label + ': portal_ring needs color and fill, each as #rrggbb');
     const layers = entry.layers !== undefined ? readWorldLayers(entry.layers, label, problems) : null;
+    const objects = readWorldObjects(entry.objects, label, problems);
     worlds.push({
       key, name, port, address,
       anchor: { lat: Number(anchor.lat), lon: Number(anchor.lon), h: Number(anchor.h) },
@@ -211,6 +233,7 @@ function loadWorlds(opts = {}) {
       preview_radius_m: Number(entry.preview_radius_m) || null,
       portal_ring: ring ? { color: ring.color, fill: ring.fill } : null,
       ...(layers ? { layers } : {}),
+      ...(objects ? { objects } : {}),
     });
   }
   if (!worlds.length) problems.push(file + ': lists no worlds');

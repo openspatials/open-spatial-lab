@@ -15,7 +15,10 @@
  *
  * Bound address, first condition: the server that answers is bound to 127.0.0.1. A server bound to any other address (0.0.0.0, a LAN or public address, ::) refuses those
  * routes with a reason, and a player hides placement mode there, so a public lab shows placed portals
- * read-only. Iteration 6's world-issued tokens replace this switch later.
+ * read-only.
+ *
+ * A world that requires a pass (`auth` "required", world-auth.js) does not use this switch: its check has already asked
+ * for a pass and for a permission record that covers the write, wherever the server is bound. Every other world does.
  *
  * How "runs on 127.0.0.1" is judged: by the address the operating system says the listening socket is
  * bound to (`server.address().address`), read when each request arrives. It is not the Host header, not
@@ -41,6 +44,14 @@ const LOCAL_ADDRESS = '127.0.0.1';
 const READ_METHODS = new Set([ 'GET', 'HEAD', 'OPTIONS' ]);
 const OPT_IN_NAME = 'OSL_PLACEMENT_WRITES';
 
+/** `path` without the slashes at its end. Counted from the end: a pattern reads a path of many slashes again and again. */
+function withoutEndSlashes(path) {
+  const text = String(path || '');
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '/') end -= 1;
+  return text.slice(0, end);
+}
+
 /** True only when the opt-in setting is exactly "1" (surrounding spaces ignored). Off when unset. */
 function placementWritesEnabled(env = process.env) {
   return String((env && env[OPT_IN_NAME]) || '').trim() === '1';
@@ -61,14 +72,15 @@ function boundAddress(server) {
 
 /**
  * { allowed, bound_local, opt_in, bound_address, reason }: whether this server may offer placement.
- * `bound_local` is the bind condition, `opt_in` the OSL_PLACEMENT_WRITES=1 condition; `allowed` is both.
+ * `bound_local` is the bind condition, `opt_in` the OSL_PLACEMENT_WRITES=1 condition; `allowed` is both, or
+ * `requiresPass`: this world requires a pass, so its permission records decide on each write.
  * `reason` is null when allowed, else says which condition (or both) is missing.
  */
-function placementPolicy(server, env = process.env) {
+function placementPolicy(server, env = process.env, requiresPass = false) {
   const address = boundAddress(server);
   const boundLocal = address === LOCAL_ADDRESS;
   const optIn = placementWritesEnabled(env);
-  if (boundLocal && optIn) return { allowed: true, bound_local: true, opt_in: true, bound_address: address, reason: null };
+  if (requiresPass || (boundLocal && optIn)) return { allowed: true, bound_local: boundLocal, opt_in: optIn, bound_address: address, reason: null };
   const missing = [];
   if (!boundLocal) {
     missing.push(address
@@ -91,7 +103,7 @@ function placementPolicy(server, env = process.env) {
 /** True when the request is a write to a route the placement tool writes through. */
 function isPlacementWrite(method, pathname) {
   if (READ_METHODS.has(String(method || '').toUpperCase())) return false;
-  const path = String(pathname || '').replace(/\/+$/, '');
+  const path = withoutEndSlashes(pathname);
   if (path === '/wow/portal' || /^\/wow\/portal\/\d+$/.test(path)) return true;
   if (path === '/demo/portal/move' || path === '/reset') return true;
   return path === '/wow/spatial' || path.startsWith('/wow/spatial/');
@@ -102,4 +114,4 @@ function refusalBody(policy, method, pathname) {
   return { ok: false, error: 'placement_local_only', message: policy.reason, bound_address: policy.bound_address, bound_local: policy.bound_local, opt_in: policy.opt_in, method, path: pathname };
 }
 
-module.exports = { LOCAL_ADDRESS, OPT_IN_NAME, placementWritesEnabled, bindHost, boundAddress, placementPolicy, isPlacementWrite, refusalBody };
+module.exports = { LOCAL_ADDRESS, OPT_IN_NAME, placementWritesEnabled, bindHost, boundAddress, placementPolicy, isPlacementWrite, refusalBody, withoutEndSlashes };

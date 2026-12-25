@@ -231,7 +231,6 @@ browser's `./vendor/scene-core/`):
 - `core/math.mjs`: the one matrix math file. The Scene, the importers and
   Interaction take their math from `core/`, not from the renderer's folder.
   `render-adapter/spatial-math.mjs` is a forward to it, with the same names.
-  Kit 1.1.2 pins that file's old content; the next kit pins the forward.
 - `scene/scene.mjs`: the Scene, version 0: layers of plain data and the access
   calls `addLayer`, `removeLayer`, `setLayerVisible`, `get`, `find`,
   `worldMatrix`, `write`, `writeGeometry` and `changes` (version 0.2 adds
@@ -438,6 +437,8 @@ Checks:
   from revision 0 after the bent pose shows it; a hidden `visitors` layer draws
   nothing; a body is freed once; `writePose` records one `"pose"` change. One
   planted fault per check. It is listed in `tools/run-checks-lists.mjs`.
+  Kit 1.1.2 itself is retired: this check is where its skin test runs now, and
+  nothing pins the Lab's renderer files by content.
 - `node src/engine-boundary-check.mjs` rule 8: no engine file outside the
   renderer files, no line of `web/own-x3d-document.mjs` and no line of the
   controller's document-route block calls `bindSkin`, `setSkinPose` or

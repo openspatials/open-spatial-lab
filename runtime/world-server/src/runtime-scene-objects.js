@@ -59,6 +59,14 @@ class RuntimeSceneObjects
         return clone(obj);
     }
 
+    colorSceneObject(objectId, color)
+    {
+        const obj = this.readObjects().find(o => o.object_id === objectId);
+        if (!obj || obj.color === color) return;
+        obj.color = color;
+        this.demoBumpAttachPoint('scene_object_state:' + obj.object_id);
+    }
+
     movePortal(position)
     {
         const portal = this.readPortals()[0];
@@ -108,6 +116,7 @@ function createRuntimeSceneObjects(options)
     const owner = new RuntimeSceneObjects(options);
     return {
         moveSceneObject : owner.moveSceneObject.bind(owner),
+        colorSceneObject : owner.colorSceneObject.bind(owner),
         movePortal : owner.movePortal.bind(owner),
         resetScene : owner.resetScene.bind(owner),
         republishApplyAmbientDrift : owner.republishApplyAmbientDrift.bind(owner),

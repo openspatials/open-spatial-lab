@@ -93,7 +93,7 @@ export function createSceneRuntimeController({
   let lastPeerDebug = null;
   const peerPresentation=createPeerAvatarPresentation({
     createLayer:()=>new AvatarLayerClass(mount(),role,runtime()?.world,{host:sceneHost(),motionPreference}),
-    getLocalAvatar:()=>runtime()?.state?.avatar,isPlayer,variants:avatarVariants,logLine,
+    getLocalAvatar:()=>runtime()?.state?.avatar,livePlace:(clientId)=>runtime()?.livePeerPlace(clientId)??null,isPlayer,variants:avatarVariants,logLine,
     // A peer's User as its world reads it (name and pilot), for its avatar's label.
     readUser:async(playerId)=>{
       const base=lastPeerDebug?.active?.backend_base_url;
@@ -1140,6 +1140,7 @@ export function createSceneRuntimeController({
     publishTerminalReadyWorld,
     syncPeers:syncPeerAvatars,
     peerLayers:()=>peerPresentation.layers,
+    placePeers:()=>peerPresentation.place(),
     disposePeers:peerPresentation.dispose,
     scene: () => currentScene,
     activeAdapter: () => currentScene?._impl?.renderAdapter || null,

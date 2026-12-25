@@ -2,11 +2,12 @@ import { createPresenceController, PRESENCE_TIMING } from "./live-adapter-presen
 import { createPeerPresenceReducer, PEER_PRESENCE_TIMING } from "./live-adapter-peer-presence-reducer.mjs";
 import { createRuntimeStreamController } from "./live-adapter-runtime-stream-controller.mjs";
 import { createLivePresenceTransport, PRESENCE_TRANSPORT_MODES } from "./live-adapter-presence-transport.mjs";
+import { createLivePresenceChannel } from "./live-adapter-live-channel.mjs";
 import { DEFAULT_AVATAR_VARIANT } from "./avatar-equipment-layer.js";
-import { resolveEquipmentItems } from "./equipment-view.js";
+import { equipmentCatalog, resolveEquipmentItems } from "./equipment-view.js";
 
 export { createLivePresenceTransport, PRESENCE_TRANSPORT_MODES };
-export { presenceSessionModeForHost } from "./live-adapter-presence-transport.mjs";
+export { livePresenceAsked, presenceSessionModeForHost } from "./live-adapter-presence-transport.mjs";
 
 export function bindLivePresence({
   transport, clientMode, clientId, supported, getBase, getLocationId, getAvatar,
@@ -14,8 +15,13 @@ export function bindLivePresence({
   onEmit, onArrival, onDepartureMirror, onArrivalMirror, onEquipmentStatus,
   onExternalPresenceDeparture, getActiveEndpointKey, getDesiredEventEndpointKeys,
   isEndpointKey, onRuntimeState, onPresenceDeparture, onPresenceDepartureApplied, fallbackPollMs,
-  createBroadcastChannel = null, sessionMode = "live-world",
+  createBroadcastChannel = null, sessionMode = "live-world", livePresence = false,
 }) {
+  let liveChannel = null;
+  const openLiveChannel = () => (liveChannel ??= createLivePresenceChannel({
+    getEndpointKey: getActiveEndpointKey, listedAs: clientId, listedSecret: () => presence.secretFor(getBase()), onLog, catalog: equipmentCatalog,
+    onLeave: (playerId) => { peers.removeDepartedPlayer({ playerId }); onEmit({ broadcastVisibility: false }); },
+  }));
   const presence = createPresenceController({
     transport, clientMode, playerId: clientId, clientId, supported, getBase, getLocationId,
     getAvatar, getHandoffInFlight, onForcePose, onCloseEventStreams, onLog,
@@ -25,7 +31,7 @@ export function bindLivePresence({
     getContext: getPeerContext, defaultAvatarVariant: DEFAULT_AVATAR_VARIANT,
     onEmit, onArrival, onDepartureMirror, onArrivalMirror,
     onResolveEquipment: items => resolveEquipmentItems(items), onEquipmentStatus, onExternalPresenceDeparture,
-    createBroadcastChannel, sessionMode,
+    createBroadcastChannel: createBroadcastChannel ?? (livePresence && clientMode === "player" ? openLiveChannel : null), sessionMode,
   });
   const streams = createRuntimeStreamController({
     getActiveEndpointKey, getDesiredEventEndpointKeys, isEndpointKey, onRuntimeState,
@@ -33,5 +39,5 @@ export function bindLivePresence({
     fallbackPeerStaleMs: PEER_PRESENCE_TIMING.stale_ms,
     fallbackServerTtlMs: PRESENCE_TIMING.requested_ttl_ms,
   });
-  return { presence, peers, streams };
+  return { presence, peers, streams, liveChannel: () => liveChannel };
 }

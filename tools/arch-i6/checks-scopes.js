@@ -4,8 +4,8 @@
  * Iteration 6, G1: scopes and audience.
  *
  *   G1a  read, observe, write and enter are each enforced: a token whose holder lacks the one grant gets 403 with
- *        error="insufficient_scope" (a stream: closed, nothing sent), the holder of all four gets through; a write also
- *        still needs the local-only conditions (local-only.js). One planted fault per scope.
+ *        error="insufficient_scope" (a stream: closed, nothing sent), the holder of all four gets through. One planted
+ *        fault per scope.
  *   G1b  no token: 401 with WWW-Authenticate: Bearer and no error code; an expired token, or a token for another
  *        world, 401 with error="invalid_token" in the WWW-Authenticate header (RFC 6750 §3 and §3.1)
  *   G1c  two worlds on one origin, at /w/b and /w/bb (one prefix starts with the other), behind one authorization
@@ -15,6 +15,8 @@
  *        token that works; the 401 answer carries no resource_metadata
  *   G1e  the iteration 5 join answer names exactly the scopes granted, equal to the grant records the world holds
  *        for that visitor, read from the world itself
+ *   G1f  writes on a server open to the outside: a world that requires a pass decides from its grant records; a world
+ *        that requires none stays closed (local-only.js)
  */
 
 const { run } = require('../arch-i1/lib');
@@ -55,7 +57,7 @@ async function scopeChecks(ports) {
 
   // ---- G1a ----------------------------------------------------------------------------------------------
   const policyEdit = (from, to) => ({ edits: { policy: [[from, to]] } });
-  await run('G1a', 'read, observe, write and enter are each enforced: the holder of the other three grants is refused (403 insufficient_scope; a stream is closed before anything is sent) and the holder of all four gets through; a write with write still needs the local-only conditions', async (impl) => {
+  await run('G1a', 'read, observe, write and enter are each enforced: the holder of the other three grants is refused (403 insufficient_scope; a stream is closed before anything is sent) and the holder of all four gets through', async (impl) => {
     const failures = [];
     const notes = [];
     const B = await lab.authWorld('b', ports.next(), { base: '/w/b', grants: g1aGrants(), edits: impl.edits });
@@ -69,21 +71,13 @@ async function scopeChecks(ports) {
         else if (scope === 'observe' && lack.error !== 'closed 1008') failures.push('observe: the stream of the holder without the grant ended as ' + lack.status);
         notes.push(scope + ' ' + full.status + '/' + lack.status);
       }
-      // The local-only rule stays: with the write grant, a write on a server started without OSL_PLACEMENT_WRITES=1 is refused.
-      const saved = process.env.OSL_PLACEMENT_WRITES;
-      delete process.env.OSL_PLACEMENT_WRITES;
-      try {
-        const r = await B.addNode(await B.token('all-four'), 'g1a local-only');
-        if (!(r.status === 403 && r.json && r.json.error === 'placement_local_only')) failures.push('a write with the write grant but without OSL_PLACEMENT_WRITES=1 answered ' + r.status + ' ' + (r.json && r.json.error));
-        else notes.push('without the opt-in the write grant alone answers 403 placement_local_only');
-      } finally { if (saved !== undefined) process.env.OSL_PLACEMENT_WRITES = saved; }
     } finally { await B.close(); }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : 'holder of all four / holder without the one: ' + notes.join('; ') };
   }, {}, [
-    { name: 'read not enforced (GET answers with no grant)', impl: policyEdit("        return { scope : 'read', resource : 'world' };", '        return null;') },
-    { name: 'observe not enforced (the stream asks for read)', impl: policyEdit("const STREAM_NEED = Object.freeze({ scope : 'observe', resource : 'world' });", "const STREAM_NEED = Object.freeze({ scope : 'read', resource : 'world' });") },
-    { name: 'write not enforced (a node write asks for read)', impl: policyEdit("    return { scope : 'write', resource : 'world' };", "    return { scope : 'read', resource : 'world' };") },
-    { name: 'enter not enforced (a join asks for read)', impl: policyEdit("if (m === 'POST' && ENTER_ROUTES.has(p)) return { scope : 'enter', resource : 'world' };", "if (m === 'POST' && ENTER_ROUTES.has(p)) return { scope : 'read', resource : 'world' };") },
+    { name: 'read not enforced (GET answers with no grant)', because: /read: the holder without the read grant got through/, impl: policyEdit("        return { scope : 'read', resource : 'world' };", '        return null;') },
+    { name: 'observe not enforced (the stream asks for read)', because: /observe: the holder without the observe grant got through/, impl: policyEdit("const STREAM_NEED = Object.freeze({ scope : 'observe', resource : 'world' });", "const STREAM_NEED = Object.freeze({ scope : 'read', resource : 'world' });") },
+    { name: 'write not enforced (a node write asks for read)', because: /write: the holder without the write grant got through/, impl: policyEdit("    return { scope : 'write', resource : 'world' };", "    return { scope : 'read', resource : 'world' };") },
+    { name: 'enter not enforced (a join asks for read)', because: /enter: the holder without the enter grant got through/, impl: policyEdit("if (m === 'POST' && ENTER_ROUTES.has(p)) return { scope : 'enter', resource : 'world' };", "if (m === 'POST' && ENTER_ROUTES.has(p)) return { scope : 'read', resource : 'world' };") },
   ]);
 
   // ---- G1b ----------------------------------------------------------------------------------------------
@@ -115,10 +109,10 @@ async function scopeChecks(ports) {
     } finally { await A.close(); await B.close(); }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : seen.join('; ') };
   }, {}, [
-    { name: 'a 401 for no token that carries error="invalid_token"', impl: authEdit('if (token === \'\') return refuse(req, res, 401, null, need);', 'if (token === \'\') return refuse(req, res, 401, \'invalid_token\', need);') },
-    { name: 'expiry not checked', impl: authEdit("        if (!(Number.isFinite(claims.exp) && now() / 1000 < claims.exp)) return { ok : false, reason : 'the token has expired' };\n", '') },
-    { name: 'the audience not checked', impl: authEdit("        if (!audienceIsThisWorld(claims.aud)) return { ok : false, reason : 'the token was issued for another world' };\n", '') },
-    { name: 'the error code only in the body (not in WWW-Authenticate)', impl: authEdit("        if (error) params.push('error=\"' + error + '\"');\n", '') },
+    { name: 'a 401 for no token that carries error="invalid_token"', because: /no token: 401 .*error=\\?"invalid_token.*not 401 Bearer with no error code/, impl: authEdit('if (token === \'\') return refuse(req, res, 401, null, need);', 'if (token === \'\') return refuse(req, res, 401, \'invalid_token\', need);') },
+    { name: 'expiry not checked', because: /an expired token: 200/, impl: authEdit("        if (!(Number.isFinite(claims.exp) && now() / 1000 < claims.exp)) return { ok : false, reason : 'the token has expired' };\n", '') },
+    { name: 'the audience not checked', because: /a token for A at B: 200/, impl: authEdit("        if (!audienceIsThisWorld(claims.aud)) return { ok : false, reason : 'the token was issued for another world' };\n", '') },
+    { name: 'the error code only in the body (not in WWW-Authenticate)', because: /an expired token: 401 .*error_description.*a token for A at B: 401/, impl: authEdit("        if (error) params.push('error=\"' + error + '\"');\n", '') },
   ]);
 
   // ---- G1c ----------------------------------------------------------------------------------------------
@@ -139,7 +133,7 @@ async function scopeChecks(ports) {
     } finally { await pair.close(); }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : seen.join('; ') };
   }, {}, [
-    { name: 'the audience compared as a prefix', impl: authEdit('        return aud === RESOURCE;', "        return String(RESOURCE).startsWith(String(aud).replace(/\\/+$/, ''));") },
+    { name: 'the audience compared as a prefix', because: /token at \/w\/bb: 200 error=null, not 401/, impl: authEdit('        return aud === RESOURCE;', "        return String(RESOURCE).startsWith(String(aud).replace(/\\/+$/, ''));") },
   ]);
 
   // ---- G1d ----------------------------------------------------------------------------------------------
@@ -180,9 +174,9 @@ async function scopeChecks(ports) {
     } finally { await pair.close(); }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : seen.join('; ') + '; each names an authorization server whose token endpoint issued a token that works there, and refuses another resource (invalid_target); the 401s carry no resource_metadata' };
   }, {}, [
-    { name: 'metadata whose resource drops the base URL\'s final slash', impl: authEdit('            resource : RESOURCE,\n            authorization_servers', "            resource : RESOURCE.replace(/\\/$/, ''),\n            authorization_servers") },
-    { name: 'a 401 that carries resource_metadata', impl: authEdit("const params = [ 'realm=\"' + quote(RESOURCE) + '\"' ];", "const params = [ 'realm=\"' + quote(RESOURCE) + '\"', 'resource_metadata=\"' + RESOURCE + '.well-known/oauth-protected-resource\"' ];") },
-    { name: 'metadata at the base-relative address ({base}.well-known/...)', impl: authEdit("const PRM_PATH = '/.well-known/oauth-protected-resource' + suffixOf(RESOURCE);", "const PRM_PATH = suffixOf(RESOURCE) + '/.well-known/oauth-protected-resource';") },
+    { name: 'metadata whose resource drops the base URL\'s final slash', because: /resource "[^"]+\/w\/b", not the base URL/, impl: authEdit('            resource : RESOURCE,\n            authorization_servers', "            resource : RESOURCE.replace(/\\/$/, ''),\n            authorization_servers") },
+    { name: 'a 401 that carries resource_metadata', because: /the 401 carries resource_metadata/, impl: authEdit("const params = [ 'realm=\"' + quote(RESOURCE) + '\"' ];", "const params = [ 'realm=\"' + quote(RESOURCE) + '\"', 'resource_metadata=\"' + RESOURCE + '.well-known/oauth-protected-resource\"' ];") },
+    { name: 'metadata at the base-relative address ({base}.well-known/...)', because: /oauth-protected-resource\/w\/b answered 404/, impl: authEdit("const PRM_PATH = '/.well-known/oauth-protected-resource' + suffixOf(RESOURCE);", "const PRM_PATH = suffixOf(RESOURCE) + '/.well-known/oauth-protected-resource';") },
   ]);
 
   // ---- G1e ----------------------------------------------------------------------------------------------
@@ -212,8 +206,63 @@ async function scopeChecks(ports) {
     } finally { await B.close(); }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : seen.join('; ') + ' (the token itself carried only read and enter)' };
   }, {}, [
-    { name: 'an answer that names a scope with no grant record (write)', impl: authEdit("        return grantedScopes(subject).join(' ');", "        return grantedScopes(subject).concat(grantedScopes(subject).includes('write') ? [] : [ 'write' ]).join(' ');") },
-    { name: 'an answer that omits a granted scope (observe)', impl: authEdit("        return grantedScopes(subject).join(' ');", "        return grantedScopes(subject).filter((s) => s !== 'observe').join(' ');") },
+    { name: 'an answer that names a scope with no grant record (write)', because: /the answer names \[.*"write"\], the grant records hold/, impl: authEdit("        return grantedScopes(subject).join(' ');", "        return grantedScopes(subject).concat(grantedScopes(subject).includes('write') ? [] : [ 'write' ]).join(' ');") },
+    { name: 'an answer that omits a granted scope (observe)', because: /the answer names \["read","enter"\], the grant records hold \["read","observe"/, impl: authEdit("        return grantedScopes(subject).join(' ');", "        return grantedScopes(subject).filter((s) => s !== 'observe').join(' ');") },
+  ]);
+
+  // ---- G1f ----------------------------------------------------------------------------------------------
+  await run('G1f', 'writes on a server open to the outside (bound to 0.0.0.0): a world that requires a pass decides from its grant records, with OSL_PLACEMENT_WRITES unset; a world that requires none refuses every placement write, with the setting and without it, and on 127.0.0.1 without it', async (impl) => {
+    const failures = [];
+    const saved = process.env.OSL_PLACEMENT_WRITES;
+    const optIn = (value) => { if (value === undefined) delete process.env.OSL_PLACEMENT_WRITES; else process.env.OSL_PLACEMENT_WRITES = value; };
+    const node = [{ label: 'g1f node', localTransform: lab.i5.placed(0, 0, 0) }];
+    const writes = (root) => [['POST', 'wow/portal', { node: 'wow/spatial/1/node/' + root, label: 'g1f' }], ['POST', 'wow/spatial/1/node/' + root, node], ['PUT', 'wow/spatial/1/node/' + root, { label: 'g1f' }], ['DELETE', 'wow/spatial/1/node/' + root, null], ['POST', 'demo/portal/move', { position: [1, 0, 1] }], ['POST', 'reset', {}]];
+    const errorOf = (r) => lab.challengeParam(r.headers['www-authenticate'], 'error') || (r.json && r.json.error) || null;
+    const notes = [];
+    try {
+      optIn(undefined);
+      const B = await lab.authWorld('b', ports.next(), { host: '0.0.0.0', grants: [...lab.grantsFor('reader', ['read', 'observe', 'enter']), ...lab.grantsFor('writer', ['read'])], edits: impl.edits });
+      try {
+        const reader = await B.token('reader');
+        const root = await B.rootOf(reader);
+        for (const [method, p, body] of writes(root)) {
+          const none = await B.req(method, p, body);
+          if (none.status !== 401) failures.push(method + ' ' + p + ' with no pass answered ' + none.status);
+          const read = await B.req(method, p, body, reader);
+          if (!(read.status === 403 && errorOf(read) === 'insufficient_scope')) failures.push(method + ' ' + p + ' with a reading pass answered ' + read.status + ' ' + errorOf(read));
+        }
+        const grant = B.auth.grants.add({ subject: 'writer', scope: 'write', resource: 'wow/spatial/1/node/' + root });
+        const writer = await B.token('writer');
+        const wrote = await B.req('POST', 'wow/spatial/1/node/' + root, node, writer);
+        if (wrote.status !== 200) failures.push('a write its grant record covers answered ' + wrote.status + ' ' + errorOf(wrote));
+        const reset = await B.req('POST', 'reset', {}, writer);
+        if (reset.status !== 403) failures.push('a write its grant record does not cover answered ' + reset.status);
+        B.auth.grants.withdraw(grant.id);
+        const after = await B.req('POST', 'wow/spatial/1/node/' + root, node, writer);
+        if (after.status !== 403) failures.push('a write after the grant was withdrawn answered ' + after.status);
+        notes.push('passes required, 0.0.0.0, no opt-in: no pass 401, reading pass 403, covered write ' + wrote.status + ', another write ' + reset.status + ', after withdrawal ' + after.status);
+      } finally { await B.close(); }
+      for (const [host, setting] of [['0.0.0.0', undefined], ['0.0.0.0', '1'], ['127.0.0.1', undefined]]) {
+        optIn(setting);
+        const O = await lab.authWorld('b', ports.next(), { host, auth: 'off', edits: impl.edits });
+        const where = 'no passes, ' + host + (setting ? ', opt-in on' : '');
+        try {
+          const answers = [];
+          for (const [method, p, body] of writes(await O.rootOf())) {
+            const r = await O.req(method, p, body);
+            answers.push(r.status);
+            if (!(r.status === 403 && errorOf(r) === 'placement_local_only')) failures.push(where + ': ' + method + ' ' + p + ' answered ' + r.status + ' ' + errorOf(r));
+          }
+          notes.push(where + ': ' + answers.join(' '));
+        } finally { await O.close(); }
+      }
+    } finally { optIn(saved); }
+    return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : notes.join('; ') };
+  }, {}, [
+    { name: 'a world that requires no pass treated as one that does', because: /no passes, 0\.0\.0\.0: POST wow\/spatial\/1\/node\/\S+ answered 200/, impl: { edits: { server: [['process.env, !!auth)', 'process.env, true)']] } } },
+    { name: 'a world that requires a pass still behind the local-only switch', because: /a write its grant record covers answered 403 placement_local_only/, impl: { edits: { server: [['process.env, !!auth)', 'process.env, false)']] } } },
+    { name: 'a write that asks for read only', because: /reset with a reading pass answered 200/, impl: policyEdit("    return { scope : 'write', resource : 'world' };", "    return { scope : 'read', resource : 'world' };") },
+    { name: 'a world that trusts the pass and does not read its grant records', because: /a write after the grant was withdrawn answered 200/, impl: authEdit('return verified.scopes.includes(need.scope) && grants.holds(verified.claims.sub, need.scope, need.resource);', 'return verified.scopes.includes(need.scope);') },
   ]);
 }
 

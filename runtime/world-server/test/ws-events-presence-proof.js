@@ -158,7 +158,7 @@ async function main()
 
         let p1UserId = null;
         await check('PJ1', 'presence register -> user_joined on /events', async () => {
-            const r = await post(BASE + '/fabric/presence/register', { player_id : 'validation-player-1', display_name : 'Ada', avatar_id : 'ada-vrm' });
+            const r = await post(BASE + '/fabric/presence/register', { player_id : 'validation-player-1', presence_secret : 'the-secret-of-this-checks-own-people', display_name : 'Ada', avatar_id : 'ada-vrm' });
             assert.strictEqual(r.status, 201, 'register 201');
             const joined = await ev.waitFor(f => f.type === 'user_joined' && f.user && f.user.player_id === 'validation-player-1', 3000, 'user_joined p1');
             assert.ok(Number.isInteger(joined.user.id), 'user_joined carries an integer user.id');
@@ -234,7 +234,7 @@ async function main()
         });
 
         await check('PL1', 'presence depart -> user_left + /wow/user/{id} now 404 (ghost-free)', async () => {
-            const r = await post(BASE + '/fabric/presence/depart', { player_id : 'validation-player-1' });
+            const r = await post(BASE + '/fabric/presence/depart', { player_id : 'validation-player-1', presence_secret : 'the-secret-of-this-checks-own-people' });
             assert.strictEqual(r.status, 200, 'depart 200');
             const left = await ev.waitFor(f => f.type === 'user_left' && f.user && f.user.id === p1UserId, 3000, 'user_left depart');
             assertBoundary(left, 'user_left (depart)');
@@ -255,13 +255,13 @@ async function main()
         });
 
         await check('PD1', 'two players -> exactly two live users, no duplication', async () => {
-            await post(BASE + '/fabric/presence/register', { player_id : 'dup-a', display_name : 'A' });
+            await post(BASE + '/fabric/presence/register', { player_id : 'dup-a', presence_secret : 'the-secret-of-this-checks-own-people', display_name : 'A' });
             await post(BASE + '/fabric/presence/register', { player_id : 'dup-b', display_name : 'B' });
             await ev.waitFor(f => f.type === 'user_joined' && f.user && f.user.player_id === 'dup-a', 3000, 'join dup-a');
             await ev.waitFor(f => f.type === 'user_joined' && f.user && f.user.player_id === 'dup-b', 3000, 'join dup-b');
             // re-register dup-a: MUST NOT emit a second join (ghost-free, no self-dup)
             const beforeJoins = ev.frames.filter(f => f.type === 'user_joined' && f.user.player_id === 'dup-a').length;
-            await post(BASE + '/fabric/presence/register', { player_id : 'dup-a', display_name : 'A' });
+            await post(BASE + '/fabric/presence/register', { player_id : 'dup-a', presence_secret : 'the-secret-of-this-checks-own-people', display_name : 'A' });
             await delay(300);
             const afterJoins = ev.frames.filter(f => f.type === 'user_joined' && f.user.player_id === 'dup-a').length;
             assert.strictEqual(afterJoins, beforeJoins, 're-register emits no duplicate user_joined');

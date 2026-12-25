@@ -975,6 +975,42 @@ export const CASES = [
     }
   } },
 
+  { id: "grant-race", says: "A withdrawal that comes while the extension is answering its timer: the call it makes before it can know of the withdrawal is not sent", async run({ loadExtension, net }) {
+    await net.reset();
+    const token = fetchToken(net.origin), bytes = UE.ueFetcher({ every: 250 }), sent = [], realInterval = globalThis.setInterval;
+    let result = null, armed = false, withdrawnAt = null;
+    // The host's timers, with the withdrawal right behind one: after the host has told the extension, before it can answer.
+    globalThis.setInterval = (due, ms, ...rest) => realInterval(async () => {
+      due();
+      if (!armed) return;
+      armed = false;
+      for (let i = 0; i < 20; i += 1) await null;
+      withdrawnAt = result.log.length;
+      sent.length = 0;
+      result.setGrant(1, UE_ALL);
+    }, ms, ...rest);
+    try {
+      result = await loadExtension({
+        bytes, declaration: await ue2Declare(bytes, "racing-fetcher.wasm", [...UE_ALL, token]), grant: [...UE_ALL, token],
+        attachment: { index: 1, fabric: { Data: { fetch: fetchRequest(net.url("/hello")) } } },
+        fetch: (url, init) => { sent.push(url); return net.fetch ? net.fetch(url, init) : globalThis.fetch(url, init); },
+      });
+      assert.equal(result.ok, true, String(result.error));
+      await until(() => sent.length >= 2, 3000);
+      assert(sent.length >= 2, "the fetcher sent nothing before the withdrawal");
+      armed = true;
+      await until(() => withdrawnAt !== null, 3000);
+      await sleep(900);
+      const after = result.log.slice(withdrawnAt).filter((line) => line.startsWith("fetch "));
+      assert(/^fetch [1-9]/.test(after[0] || ""), `the race was not forced: after the withdrawal the calls returned ${show(after)}`);
+      assert.equal(sent.length, 0, `${sent.length} request(s) were sent after the withdrawal`);
+      assert(after.slice(1).length > 0 && after.slice(1).every((line) => line === "fetch -2"), `the later calls returned ${show(after.slice(1))}`);
+    } finally {
+      globalThis.setInterval = realInterval;
+      if (result) await result.shutdown();
+    }
+  } },
+
   // ---- ue:host@0.2.0: storage ----
 
   { id: "storage-partition", says: "Two placements of the same module do not see each other's keys; one placement keeps its keys across loads and world URL queries", async run({ loadExtension }) {
@@ -993,6 +1029,19 @@ export const CASES = [
     await again.shutdown();
     assert.deepEqual(again.log, ["value-one", "delete 0", "get -4"], "the first placement, loaded again");
     assert.deepEqual(storage.keys().filter((key) => !key.startsWith(STORAGE_PREFIX)), [], "storage outside the ue-storage: prefix");
+  } },
+
+  { id: "storage-race", says: "A write the extension makes before it can know that storage was withdrawn is not kept", async run({ loadExtension }) {
+    const storage = memoryStorage(), world = "https://worlds.example.org/world.json", grant = [...UE_ALL, "ue.storage.local"];
+    const result = await loadStorageUser(loadExtension, { storage, world, node: "1", grant });
+    try {
+      const opening = result.open({ index: 9, placement: { world, node: "2" }, fabric: { Data: { set: { key: "note", value: "late" } } } });
+      for (let i = 0; i < 20; i += 1) await null;
+      await result.setGrant(9, UE_ALL);
+      await opening;
+      assert(result.log.includes("set 0"), `the race was not forced: ${show(result.log)}`);
+      assert.deepEqual(storage.keys(), [], "a write was kept after the withdrawal");
+    } finally { await result.shutdown(); }
   } },
 
   { id: "storage-quota", says: "A write past 256 KiB for one placement returns -5, and the stored data is unchanged", async run({ loadExtension }) {

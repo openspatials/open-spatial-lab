@@ -5,7 +5,8 @@
 // copy of the code with the edits applied (plantFaults), and counts as caught only when that copy exits non-zero and
 // prints a FAIL line for `statement` whose message matches `expect`. `--only id,id` runs only the faults of those checks. A fault whose edit no longer applies, or that is
 // caught only by another check, is a harness error (exit 2). Faults run after the checks, once, unless OSL_PLANTED is set.
-// `--checks-only` runs the checks and no faults.
+// `--checks-only` runs the checks and no faults. A copy is told the check its fault is for in OSL_PLANTED_STATEMENT; a check
+// file whose checks do not depend on each other passes nodeChecks(title, { alone: true }), and its copies run only that one.
 //
 // Parallel faults: a check file that passes finish({ ..., parallelPortEnv }) names the environment variable that holds its
 // own port. When OSL_PLANTED_PORTS lists ports ("36501,36502"), the faults run that many at a time, each copy in its own
@@ -69,6 +70,7 @@ function verdictOf(fault, run) {
 }
 
 async function runFault(fault, dir, env) {
+  env = { ...env, OSL_PLANTED_STATEMENT: fault.statement };
   let run = await runCopy(fault.checkFile, fault.edits, dir, env);
   if (run.timedOut) run = await runCopy(fault.checkFile, fault.edits, dir, env);
   return verdictOf(fault, run);
@@ -104,12 +106,14 @@ async function runFaults(checkFile, faults, title, parallelPortEnv) {
   return counts;
 }
 
-export function nodeChecks(title) {
+export function nodeChecks(title, { alone = false } = {}) {
+  const single = alone ? process.env.OSL_PLANTED_STATEMENT : null;
   const ran = { passed: 0, failed: 0 };
   const known = new Set();
   return {
     async check(id, says, fn) {
       known.add(id);
+      if (single && id !== single) return;
       try {
         await fn();
         ran.passed += 1;

@@ -2,6 +2,11 @@
 
 const fs = require('fs');
 
+/** How many resources keep the time of their last change; the longest unchanged go first. */
+const CHANGED_KEPT = 10000;
+/** The journal keeps at most this many characters of events; the oldest go first. In memory they can take twenty times that. */
+const REPLAY_CHARS = 4e6;
+
 /** One world's persisted revision and bounded in-memory event journal. */
 class RuntimeEvents
 {
@@ -11,6 +16,8 @@ class RuntimeEvents
         this.limit = Number.isInteger(replayLimit) && replayLimit >= 0 ? replayLimit : 1000;
         this.subscribers = new Set();
         this.replay = [];
+        this.replaySizes = [];
+        this.replayChars = 0;
         this.changedAt = new Map();
         this.file = null;
         this.revision = 0;
@@ -50,10 +57,17 @@ class RuntimeEvents
         event.time = this.time;
         event.ts = this.time;
         event.urls = Array.from(new Set((event.urls || []).concat([ 'wow/world' ])));
-        for (const url of event.urls) this.changedAt.set(url, this.time);
+        for (const url of event.urls) { this.changedAt.delete(url); this.changedAt.set(url, this.time); }
+        while (this.changedAt.size > CHANGED_KEPT) this.changedAt.delete(this.changedAt.keys().next().value);
         this.saveRevision();
         this.replay.push(event);
-        if (this.replay.length > this.limit) this.replay.splice(0, this.replay.length - this.limit);
+        this.replaySizes.push(JSON.stringify(event).length);
+        this.replayChars += this.replaySizes.at(-1);
+        while (this.replay.length > this.limit || this.replayChars > REPLAY_CHARS)
+        {
+            this.replay.shift();
+            this.replayChars -= this.replaySizes.shift();
+        }
         for (const subscriber of this.subscribers) {
             try { subscriber(event); }
             catch (error) { console.error('runtime-state event subscriber failed: ' + error.message); }

@@ -4,7 +4,7 @@ import { MOVE_SPEED_MPS, facingSemanticsFromDelta, runCalibrationSnapshot, runCa
 import { resolveAvatarGround, publishGroundSurface, restoredAvatarPose, localWalkState } from "./live-adapter-movement-ground.mjs";
 import { runtimeLocomotion, publishRuntimeGroundMotion, stepRuntimeMovement } from "./live-adapter-movement-runtime.mjs";
 import { snapshotVisualState, visualRuntimeProjection, visualDebugProjection, restoreVisualState } from "./live-adapter-visual-projection.mjs";
-import { bindLivePresence, presenceSessionModeForHost } from "./live-adapter-presence-binding.mjs";
+import { bindLivePresence, livePresenceAsked, presenceSessionModeForHost } from "./live-adapter-presence-binding.mjs";
 import { clientSceneWorld, clientScenePreview, clientSceneControls } from "./live-adapter-client-scene-projection.mjs";
 import { initialSessionControls } from "./live-adapter-session-controls.mjs";
 import { deriveFabricExitPose, counterpartExitPose } from "./live-adapter-navigation-exit-pose.mjs";
@@ -662,7 +662,9 @@ export class LiveAdapter extends EventTarget {
     // never the prefetch destination; prefetch presence reads stay GET-only.
     // A lab served from a loopback host is a local preview: its tabs in this browser see each other through the
     // same-browser channel. A live world opens no such channel (live-adapter-presence-transport.mjs).
-    this.presenceSessionMode = presenceSessionModeForHost(typeof window !== "undefined" && window.location ? window.location.hostname : "");
+    // `?presence=live` asks for the world server's presence stream instead, which other machines reach too.
+    const pageLocation = typeof window !== "undefined" && window.location ? window.location : { hostname: "", search: "" };
+    this.presenceSessionMode = presenceSessionModeForHost(pageLocation.hostname, pageLocation.search);
     const presenceBindings = bindLivePresence({
       transport: this._transport, clientMode: this.clientMode, clientId: this._clientId,
       supported: this._wowRegistersPresence,
@@ -690,10 +692,12 @@ export class LiveAdapter extends EventTarget {
       // An injected channel factory, as for `transport`. Without one, a live-world session opens no BroadcastChannel.
       createBroadcastChannel: typeof opts.createBroadcastChannel === "function" ? opts.createBroadcastChannel : null,
       sessionMode: this.presenceSessionMode,
+      livePresence: livePresenceAsked(pageLocation.search),
     });
     this._presenceController = presenceBindings.presence;
     this._peers = presenceBindings.peers;
     this._runtimeStreams = presenceBindings.streams;
+    this._livePresenceChannel = presenceBindings.liveChannel;
 
     this._portalTraversalController = bindPortalTraversal({
       transport: {
@@ -737,6 +741,7 @@ export class LiveAdapter extends EventTarget {
           player_id: this.controlledIdentity().player_id,
         }),
         snapshot: () => this.presenceSnapshot(),
+        secretFor: (base) => this._presenceController.secretFor(base),
         departPresence: (input) => this.departPresence(input),
         registerPresence: (input) => this.registerPresence(input),
       },
@@ -3372,6 +3377,11 @@ export class LiveAdapter extends EventTarget {
    * co_present flag = same active world as this client (renderable here). Stale
    * peers (silent past PEER_PLAYER_POSE_STALE_MS) are pruned so a closed peer
    * tab cannot leave a ghost avatar. */
+  /** Where another visitor is drawn in this frame (live presence only), or null. */
+  livePeerPlace(clientId) {
+    return this._livePresenceChannel()?.placeOf(clientId) ?? null;
+  }
+
   _peerPlayersDebug() {
     return this._peers.peerPlayersDebug();
   }

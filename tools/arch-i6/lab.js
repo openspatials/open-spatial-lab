@@ -14,8 +14,7 @@
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
-const { pathToFileURL } = require('url');
-const { ROOT, loadMutant, makeTempDir, staleEdit, httpReq } = require('../arch-i1/lib');
+const { ROOT, loadMutant, webModule, makeTempDir, httpReq } = require('../arch-i1/lib');
 const { openEventStream, sleep } = require('../wow-conformance/wire-checks');
 const i5 = require('../arch-i5/lab');
 
@@ -151,12 +150,12 @@ function handle(port, w, log, close) {
   return world;
 }
 
-/** A world that requires a token, listening at `port` on 127.0.0.1. */
+/** A world that requires a token, listening at `port` on 127.0.0.1, or on options.host. */
 async function authWorld(role, port, options) {
   const w = buildWorld(role, port, options);
   const log = [];
   logRequests(w.built.server, log);
-  await new Promise((resolve, reject) => { w.built.server.once('error', reject); w.built.server.listen(port, '127.0.0.1', resolve); });
+  await new Promise((resolve, reject) => { w.built.server.once('error', reject); w.built.server.listen(port, (options && options.host) || '127.0.0.1', resolve); });
   return handle(port, w, log, async () => { try { await w.built.closeAll(); } catch (e) { /* closed */ } });
 }
 
@@ -200,23 +199,6 @@ async function sameOriginWorlds(port, options) {
     await new Promise((resolve) => { front.closeAllConnections && front.closeAllConnections(); front.close(() => resolve()); });
   };
   return { B: handle(port, b, log, close), BB: handle(port, bb, log, close), origin, log, close };
-}
-
-/** A web module (web/<name>) with exact string edits, copied beside the real signing folder; no edits: the real one. */
-async function webModule(name, edits) {
-  const file = path.join(ROOT, 'web', name);
-  if (!edits || !edits.length) return import(pathToFileURL(file).href);
-  let source = fs.readFileSync(file, 'utf8');
-  for (const [from, to] of edits) {
-    const count = source.split(from).length - 1;
-    if (count !== 1) throw staleEdit('web/' + name, from, count);
-    source = source.replace(from, () => to);
-  }
-  const dir = makeTempDir('i6-web');
-  fs.symlinkSync(path.join(ROOT, 'web', 'signing'), path.join(dir, 'signing'), 'dir');
-  const out = path.join(dir, name);
-  fs.writeFileSync(out, source);
-  return import(pathToFileURL(out).href);
 }
 
 /** The value of one parameter of a WWW-Authenticate challenge, or null. */

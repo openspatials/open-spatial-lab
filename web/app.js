@@ -114,6 +114,7 @@ import { createMovementCameraController } from "./movement-camera-controller.mjs
 import { createMotionPreference } from "./motion-preference.mjs";
 import { renderQualityLevers } from "./render-quality-levers.mjs";
 import { createSemanticDestinationsController } from "./semantic-destinations-controller.mjs";
+import { createWorldContentsClient, createWorldObjectsController } from "./world-objects-controller.mjs";
 import { mountDemoTrajectoryTool } from "./demo-trajectory/trajectory-panel.mjs?v=runtime";
 
 const params = new URLSearchParams(location.search);
@@ -466,6 +467,7 @@ let adapter,
   sceneRuntimeController,
   movementCameraController,
   semanticDestinationsController,
+  worldObjectsController,
   storefrontShoppingController,
   boardingJourneyController,
   runtimeTweakController,
@@ -807,6 +809,16 @@ if (isPlayer) {
   });
 }
 
+worldObjectsController = createWorldObjectsController({
+  lookup: $,
+  documentTarget: document,
+  getBase: () => new URL(`${adapter.endpoint.proxy_base}/`, location.href).href,
+  client: createWorldContentsClient({ fetch: window.fetch.bind(window) }),
+  isPlayer,
+  onActed: () => portalRenderController?.driver().reloadNow(),
+  logger: logLine,
+});
+
 semanticDestinationsController = createSemanticDestinationsController({
   lookup: $,
   createElement: (tagName) => document.createElement(tagName),
@@ -821,6 +833,7 @@ semanticDestinationsController = createSemanticDestinationsController({
     isPlayer,
   }),
   activateFocusedPortal: () => adapter.activatePortal(),
+  onOpenChange: (open, options) => worldObjectsController.setOpen(open, options),
   isTypingTarget,
   logger: logLine,
 });
@@ -907,6 +920,7 @@ function disposeApplication() {
     storefrontShoppingController,
     boardingJourneyController,
     portalRenderController,
+    worldObjectsController,
     semanticDestinationsController,
     runtimeTweakController,
     demoTrajectoryTool,
@@ -1505,6 +1519,7 @@ function mountLivePanels() {
   panelTruthChromeController.mount({ debug: adapter.debugState() });
   wireNotificationCenter();
   wireReturnLobbyButton();
+  worldObjectsController.mount();
   semanticDestinationsController.mount();
   storefrontShoppingController.mount();
   boardingJourneyController.mount();
@@ -1923,6 +1938,7 @@ function updateWorldPresentation(dbg, canonical) {
     connectionState: statusPanel.connectionStatus().state,
     isPlayer,
   });
+  worldObjectsController.update();
   worldDebugPanel.render(canonical);
   publishDebugDataset(document.body, canonical, role);
   syncReturnLobbyButton(canonical);

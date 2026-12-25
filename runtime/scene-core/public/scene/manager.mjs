@@ -129,6 +129,19 @@ export function layerBounds(scene, layer) {
             for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) add(matrix, [x * half[0], y * half[1], z * half[2]]);
         }
     }
+    // Still splats: the box around their middles, wider by three times the widest splat, as they are drawn.
+    for (const ref of scene.find({ component: "splatField", layer })) {
+        const matrix = scene.worldMatrix(ref);
+        if (!matrix) continue;
+        for (const name of scene.get(ref).components.splatField.splats) {
+            const { attributes: { POSITION, SCALE }, scaleSpace } = scene.asset(layer, "splats", name);
+            const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+            let widest = -Infinity;
+            for (let i = 0; i < POSITION.length; i++) { const k = i % 3; low[k] = Math.min(low[k], POSITION[i]); high[k] = Math.max(high[k], POSITION[i]); widest = Math.max(widest, SCALE[i]); }
+            const edge = 3 * (scaleSpace === "log" ? Math.exp(widest) : widest);
+            for (const x of [low[0] - edge, high[0] + edge]) for (const y of [low[1] - edge, high[1] + edge]) for (const z of [low[2] - edge, high[2] + edge]) add(matrix, [x, y, z]);
+        }
+    }
     return min[0] <= max[0] ? { min, max } : null;
 }
 

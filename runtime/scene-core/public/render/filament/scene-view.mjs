@@ -25,6 +25,12 @@ import {
     pickSceneRay,
 } from "./bvh-raycast.mjs";
 
+/**
+ * A Scene sky colour for the skybox. The Scene keeps it as linear light. The skybox, and the adapter's own background
+ * colours, are the numbers the frame is cleared to, so they are screen (sRGB) values, as the Three.js view writes them.
+ */
+const screenSky = (linear) => [...linear.map((c) => { const v = Math.max(0, Math.min(1, c)); return v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055; }), 1.0];
+
 const isScene = (value) => value && typeof value === "object" && value.schema === "scene/0" && typeof value.changes === "function";
 const where = (entity) => entity.source?.path ?? entity.id;
 const refKey = (ref) => `${ref.layer}\u0000${ref.id}`;
@@ -1295,6 +1301,11 @@ export function createFilamentSceneView(
         if (components.text) buildTextRenderable(entity, layer, ownEnt, rec);
         else if (components.mesh) buildMeshRenderables(entity, layer, ownEnt, rec);
 
+        // No `id` here: the entity itself, its mesh and what hangs from it are drawn; only these splats are not.
+        for (const name of components.splatField?.splats ?? []) {
+            recordNotDrawn({ layer, key: name, reason: "still Gaussian splats are not drawn by the Filament view" });
+        }
+
         if (components.billboard) {
             billboards.set(refKey(ref), { entity: ownEnt, ref });
         }
@@ -1396,8 +1407,8 @@ export function createFilamentSceneView(
         const env = resolvedEnv?.environment ?? null;
 
         if (env?.background?.skyColor) {
-            if (setSkyColor) setSkyColor([...env.background.skyColor, 1.0]);
-            else adapter._setSceneSkyColor([...env.background.skyColor, 1.0]);
+            if (setSkyColor) setSkyColor(screenSky(env.background.skyColor));
+            else adapter._setSceneSkyColor(screenSky(env.background.skyColor));
         } else if (setSkyColor) {
             setSkyColor(null);
         } else {

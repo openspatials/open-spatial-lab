@@ -163,8 +163,8 @@ async function overlayChecks(ports) {
     });
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : 'on both GeoPose forms the patch applies after iterations 1 to 4; the World API passes the OpenAPI 3.0 schema with no path parameter or $ref problem; World.identity, World.claims, World.issues, POST /wow/user (UserJoin, JoinAnswer; 201, 400, 403, 404) and the joining paragraph are there' };
   }, {}, [
-    { name: 'a patch whose context no longer matches iteration 4\'s text', impl: staleContext },
-    { name: 'a patch that is not valid OpenAPI (type: flag)', impl: badType },
+    { name: 'a patch whose context no longer matches iteration 4\'s text', because: /does not apply/, impl: staleContext },
+    { name: 'a patch that is not valid OpenAPI (type: flag)', because: /must be equal to one of the allowed values/, impl: badType },
   ]);
 
   // ---- W2 ---------------------------------------------------------------------------------------------
@@ -217,16 +217,16 @@ async function overlayChecks(ports) {
       await B.close();
     }
   }, {}, [
-    { name: 'an offer whose outcome rule drifted from the contract', impl: offerDrifts },
-    { name: 'a server whose World states no identity', impl: worldWithoutIdentity },
-    { name: 'an offer without the following paragraph', impl: offerWithoutFollow },
-    { name: 'a server whose proceeding join sends no user_joined', impl: joinSendsNoUserJoined },
-    { name: 'a server whose depart sends no user_left', impl: departSendsNoUserLeft },
-    { name: 'an offer whose User.pilot text drifted from the contract (hybrid shown as an agent: MAY)', impl: offerPilotDrifts },
-    { name: 'a server whose User carries no pilot', impl: userWithoutPilot },
-    { name: 'an offer whose User.pilot text drifted from the contract (an unstated user treated as human: MAY)', impl: offerUnstatedDrifts },
-    { name: 'a server that defaults a missing pilot statement to human', impl: serverDefaultsHuman },
-    { name: 'a served contract whose JoinAnswer has a member no later overlay adds', impl: contractAddsJoinAnswerMember },
+    { name: 'an offer whose outcome rule drifted from the contract', because: /joinAnswer differs between the offer and the lab contract/, impl: offerDrifts },
+    { name: 'a server whose World states no identity', because: /the World: \{"claims"/, impl: worldWithoutIdentity },
+    { name: 'an offer without the following paragraph', because: /the offer has no followParagraph/, impl: offerWithoutFollow },
+    { name: 'a server whose proceeding join sends no user_joined', because: /0 user_joined event/, impl: joinSendsNoUserJoined },
+    { name: 'a server whose depart sends no user_left', because: /0 user_left event/, impl: departSendsNoUserLeft },
+    { name: 'an offer whose User.pilot text drifted from the contract (hybrid shown as an agent: MAY)', because: /differs between the offer and the lab contract/, impl: offerPilotDrifts },
+    { name: 'a server whose User carries no pilot', because: /with pilot undefined, not "agent"/, impl: userWithoutPilot },
+    { name: 'an offer whose User.pilot text drifted from the contract (an unstated user treated as human: MAY)', because: /differs between the offer and the lab contract/, impl: offerUnstatedDrifts },
+    { name: 'a server that defaults a missing pilot statement to human', because: /with pilot "human", not "unstated"/, impl: serverDefaultsHuman },
+    { name: 'a served contract whose JoinAnswer has a member no later overlay adds', because: /joinAnswer differs between the offer and the lab contract/, impl: contractAddsJoinAnswerMember },
   ]);
 
   await vocabularyCheck();
@@ -415,20 +415,20 @@ async function vocabularyCheck() {
         : 'the World API after iteration 5 carries the BCP 14 paragraph once on both forms; the joining paragraph is opt-in (offered on both forms and served) and has no rule for every world; ' + SENTENCES_I5.length + ' normative sentences in the World API (' + (count || 0) + ' key words) each use one, offered on both forms and served; required lists: ' + Object.entries(REQUIRED_I5).map(([n, l]) => n + (l.length ? ' [' + l.join(', ') + ']' : ' none')).join(', ') + '; served = offered = built; the World API and the overlay README.md each carry the BCP 14 paragraph once',
     };
   }, {}, [
-    { name: 'a joining sentence without a key word (the identity.base check)', impl: joiningWithoutKeyword },
-    { name: 'a World.identity description without a key word', impl: identityWithoutKeyword },
-    { name: 'an offered UserJoin without its required list', impl: userJoinWithoutList },
-    { name: 'offered World.claims items without their required list', impl: claimItemsWithoutList },
-    { name: 'an offered World with a required member', impl: worldWithRequired },
-    { name: 'a served contract whose JoinAnswer required list differs from the offer', impl: servedDiffers },
-    { name: 'a served contract whose record-every-outcome sentence has no key word', impl: servedWithoutKeyword },
-    { name: 'a generated schema.json not rebuilt from the served contract (UserJoin without its list)', impl: buildNotRebuilt },
-    { name: 'a World API with key words but no BCP 14 paragraph', impl: apiWithoutBcp14 },
-    { name: 'an overlay README.md with key words but no BCP 14 paragraph', impl: overlayReadmeWithoutBcp14 },
-    { name: 'a User.pilot sentence without a key word (hybrid shown as an agent)', impl: pilotWithoutKeyword },
-    { name: 'a UserJoin sentence without a key word (a join without a pilot statement not treated as human)', impl: unstatedWithoutKeyword },
-    { name: 'an offered joining paragraph with the old rule for every world ("A world MUST state in its World resource ...")', impl: everyWorldMust },
-    { name: 'a served joining paragraph with the old rule for every world ("A world MUST state in its World resource ...")', impl: servedEveryWorldMust },
+    { name: 'a joining sentence without a key word (the identity.base check)', because: /the agent checks identity\.base first\): .* has no key word/, impl: joiningWithoutKeyword },
+    { name: 'a World.identity description without a key word', because: /World\.identity \(checked before disclosure\): .* has no key word/, impl: identityWithoutKeyword },
+    { name: 'an offered UserJoin without its required list', because: /UserJoin has no required list/, impl: userJoinWithoutList },
+    { name: 'offered World.claims items without their required list', because: /World\.claims items has no required list/, impl: claimItemsWithoutList },
+    { name: 'an offered World with a required member', because: /World has required \["identity"\]/, impl: worldWithRequired },
+    { name: 'a served contract whose JoinAnswer required list differs from the offer', because: /JoinAnswer required .* against \["outcome","satisfied"\]/, impl: servedDiffers },
+    { name: 'a served contract whose record-every-outcome sentence has no key word', because: /A world should record every outcome.* has no key word/, impl: servedWithoutKeyword },
+    { name: 'a generated schema.json not rebuilt from the served contract (UserJoin without its list)', because: /generated schema\.json UserJoin has no required list/, impl: buildNotRebuilt },
+    { name: 'a World API with key words but no BCP 14 paragraph', because: /World API after iteration 5: \d+ key words and the BCP 14 paragraph 0 times/, impl: apiWithoutBcp14 },
+    { name: 'an overlay README.md with key words but no BCP 14 paragraph', because: /README\.md: \d+ key words and the BCP 14 paragraph 0 times/, impl: overlayReadmeWithoutBcp14 },
+    { name: 'a User.pilot sentence without a key word (hybrid shown as an agent)', because: /User\.pilot \(hybrid shown as an agent\): .* has no key word/, impl: pilotWithoutKeyword },
+    { name: 'a UserJoin sentence without a key word (a join without a pilot statement not treated as human)', because: /UserJoin \(not treated as human\): .* has no key word/, impl: unstatedWithoutKeyword },
+    { name: 'an offered joining paragraph with the old rule for every world ("A world MUST state in its World resource ...")', because: /offered .*no sentence with "OPTIONAL for a world"/, impl: everyWorldMust },
+    { name: 'a served joining paragraph with the old rule for every world ("A world MUST state in its World resource ...")', because: /served contract .*no sentence with "OPTIONAL for a world"/, impl: servedEveryWorldMust },
   ]);
 }
 
@@ -509,11 +509,11 @@ async function neutralWordingCheck() {
         : files.length + ' overlay files of iterations 1 to 5 (' + scanned.lines + ' added lines, ' + scanned.withoutForm + ' of them in the without-form\'s own patches) name none of: ' + NAMES.map(([l]) => l).join(', '),
     };
   }, {}, [
-    { name: 'an added line of the iteration 5 patch that names the Universal Manifest', impl: universalManifest },
-    { name: 'an x-osl label added to the without-form iteration 2 patch only', impl: labelInWithoutForm },
-    { name: 'an overlay README.md that names the Open Spatial Lab', impl: labInReadme },
-    { name: 'an added line of the iteration 4 patch that names a person', impl: personInPatch },
-    { name: 'an added line of the iteration 5 patch that names OpenSpatials', impl: openSpatials },
+    { name: 'an added line of the iteration 5 patch that names the Universal Manifest', because: /names the Universal Manifest/, impl: universalManifest },
+    { name: 'an x-osl label added to the without-form iteration 2 patch only', because: /names an x-osl label/, impl: labelInWithoutForm },
+    { name: 'an overlay README.md that names the Open Spatial Lab', because: /names the Lab/, impl: labInReadme },
+    { name: 'an added line of the iteration 4 patch that names a person', because: /names a person/, impl: personInPatch },
+    { name: 'an added line of the iteration 5 patch that names OpenSpatials', because: /names OpenSpatials/, impl: openSpatials },
   ]);
 }
 

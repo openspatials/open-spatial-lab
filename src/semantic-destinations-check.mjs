@@ -301,6 +301,16 @@ await check("nonfocused action is honest wayfinding and never invokes traversal"
   assert.match(env.status.textContent, /No crossing occurred/);
 });
 
+await check("the nearest portal is something to walk to until the visitor stands in it", async () => {
+  const debug = debugFor(WORLD_A, "location-a-portal", { portal_ready_blocker: "outside_oval_aperture" });
+  assert.equal(production.deriveSemanticDestinations({ world: WORLD_A, debug }).destinations[0].statusKind, "wayfinding");
+  const env = makeEnvironment(undefined, { world: WORLD_A, debug });
+  env.controller.mount();
+  env.controller.open();
+  assert.deepEqual(await env.controller.activate("location-a-portal"), { ok: true, kind: "wayfinding", crossing: false });
+  assert.equal(env.activationCount(), 0);
+});
+
 await check("refusal keeps destination focus stable", async () => {
   const refusedDebug = debugFor(WORLD_A, "location-a-portal", {
     portals: [{ portal_id: "location-a-portal", is_focus: true, entry_side_allowed: false }],
@@ -425,8 +435,8 @@ await expectRed(
 
 await expectRed(
   "missing-announcement",
-  "    if (worldChanged || !lastAnnouncement) announce(currentWorldAnnouncement(worldChanged));",
-  "    if (worldChanged || !lastAnnouncement) void currentWorldAnnouncement(worldChanged);",
+  "    if (worldChanged || (!lastAnnouncement && nextWorldIdentity)) announce(currentWorldAnnouncement(worldChanged));",
+  "    if (worldChanged || (!lastAnnouncement && nextWorldIdentity)) void currentWorldAnnouncement(worldChanged);",
   (candidate) => {
     const env = makeEnvironment(candidate.createSemanticDestinationsController);
     env.controller.mount();

@@ -153,6 +153,7 @@ export function createApplicationState({ getAdapter, readRefresh = () => null })
       shouldAutoHandoff: () => live.shouldAutoHandoff(),
       markAutoHandoffObserved: () => live.markAutoHandoffObserved(),
       broadcastPlayerPose: options => live.broadcastPlayerPose(options),
+      livePeerPlace: clientId => live.livePeerPlace(clientId),
       childFabricManifest: () => live.childFabricManifest(),
       setChildFabricRenderState: state => live.setChildFabricRenderState(state),
       markChildFabricPreviewFrame: () => live.markChildFabricPreviewFrame(),

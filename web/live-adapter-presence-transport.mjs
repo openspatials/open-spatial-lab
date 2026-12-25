@@ -19,8 +19,15 @@ let cachedEnginePromise = null;
  * The presence session mode for the host that serves this page. A lab served from a loopback host is a local preview,
  * whose other tabs in this browser may see each other through a BroadcastChannel. Any other host is a live world, which
  * opens no such channel. The host names match the engine's loopback test (uri-resolver.mjs isExplicitLoopback).
+ * A page opened with `?presence=live` asks for a live world on any host, so two machines that reach one lab through a
+ * tunnel can meet (livePresenceAsked).
  */
-export function presenceSessionModeForHost(hostname) {
+export function livePresenceAsked(search) {
+  return new URLSearchParams(String(search ?? "")).get("presence") === "live";
+}
+
+export function presenceSessionModeForHost(hostname, search = "") {
+  if (livePresenceAsked(search)) return "live-world";
   const host = String(hostname ?? "").trim().toLowerCase().replace(/^\[|\]$/g, "");
   const loopback = host === "localhost" || host.endsWith(".localhost") || /^127(\.\d{1,3}){3}$/.test(host) || host === "::1";
   return loopback ? "local-preview" : "live-world";
@@ -32,14 +39,17 @@ export async function loadPresenceEngineModules() {
     const clientFile = "../net/presence-client.mjs";
     const contractFile = "../net/presence-contract.mjs";
     const quantFile = "../net/pose-quantizer.mjs";
+    const smoothFile = "../net/interpolation-buffer.mjs";
     cachedEnginePromise = Promise.all([
       import(new URL(clientFile, baseHref).href),
       import(new URL(contractFile, baseHref).href),
       import(new URL(quantFile, baseHref).href),
-    ]).then(([clientMod, contractMod, quantMod]) => ({
+      import(new URL(smoothFile, baseHref).href),
+    ]).then(([clientMod, contractMod, quantMod, smoothMod]) => ({
       ...clientMod,
       ...contractMod,
       ...quantMod,
+      createInterpolationBuffer: smoothMod.createInterpolationBuffer,
     }));
   }
   return cachedEnginePromise;
@@ -58,6 +68,9 @@ export async function createLivePresenceTransport({
   baseIdentity = "visitor-session",
   bodyKind = "glb-body",
   displayName = "Visitor",
+  avatarRecord = null,
+  listedAs = null,
+  listedSecret = null,
   visitorIdPolicy = undefined,
   interpolation = undefined,
   interestManagement = undefined,
@@ -198,6 +211,9 @@ export async function createLivePresenceTransport({
           visibilityState: joinPayload.visibilityState || "visible",
           visitorIdPolicy,
           interestManagement,
+          ...(avatarRecord ? { avatarRecord } : {}),
+          // For the world server alone: the entry this page already has on the world's list, so it is counted once.
+          ...(listedAs && listedSecret ? { listedAs, listedSecret } : {}),
         },
       };
       socket.send(JSON.stringify(joinMsg));

@@ -1,6 +1,19 @@
 'use strict';
 const { readNumber } = require('./runtime-projection-values');
 const { buildHandoffPacket } = require('./runtime-handoff-packet');
+const { FARTHEST_M } = require('./runtime-presence-policy');
+/** One step of the hosted avatar: at most this much of each push. */
+const MAX_PUSH = 10;
+/** `value` as a number no farther from zero than `most`; `fallback` when it is no number. */
+const within = (value, fallback, most) => Math.max(-most, Math.min(most, readNumber(value, fallback)));
+const numbers = (value, count) => (Array.isArray(value) && value.length >= count ? value.slice(0, count).map(v => within(v, 0, FARTHEST_M)) : undefined);
+/** The place a visitor says it came from: its numbers and nothing else, because this world shows it to every reader. */
+function plainTransform(value)
+{
+    if (!value || typeof value !== 'object') return null;
+    return { position : numbers(value.position, 3), rotation_y : value.rotation_y === undefined ? undefined : within(value.rotation_y, 0, 1e6),
+        orientation : numbers(value.orientation, 4), scale : numbers(value.scale, 3) };
+}
 /** Owns the existing avatar/session handoff mutations; arrival is synchronous unless the explicit fault is selected. */
 class RuntimeHandoff
 {
@@ -26,9 +39,9 @@ class RuntimeHandoff
     applyMovement(raw)
     {
         const input = raw && typeof raw === 'object' ? raw : {};
-        const fwd = readNumber(input.forward, 0);
-        const strafe = readNumber(input.strafe, 0);
-        const turn = readNumber(input.turn, 0);
+        const fwd = within(input.forward, 0, MAX_PUSH);
+        const strafe = within(input.strafe, 0, MAX_PUSH);
+        const turn = within(input.turn, 0, MAX_PUSH);
         this.avatar.transform.rotation_y += turn * 0.15;
         const yaw = this.avatar.transform.rotation_y;
         const speed = 0.2;
@@ -111,14 +124,14 @@ class RuntimeHandoff
         const target = handoff.target || {};
         const context = handoff.avatar_context || {};
         const arrivalPosition = Array.isArray(target.arrival_position)
-            ? target.arrival_position.slice(0, 3).map(v => readNumber(v, 0))
+            ? target.arrival_position.slice(0, 3).map(v => within(v, 0, FARTHEST_M))
             : [ 0, 0, 3.6 ];
         this.avatar.avatar_id = String(context.avatar_id || this.avatar.avatar_id).slice(0, 80);
         this.avatar.continuity_id =
             String(context.continuity_id || context.avatar_id || this.avatar.continuity_id).slice(0, 80);
         this.avatar.display_name = String(context.display_name || this.avatar.display_name).slice(0, 80);
         this.avatar.transform.position = arrivalPosition;
-        this.avatar.transform.rotation_y = readNumber(target.arrival_rotation_y, Math.PI);
+        this.avatar.transform.rotation_y = within(target.arrival_rotation_y, Math.PI, 1e6);
         this.avatar.transform.orientation = [ 0, 0, 0, 1 ];
         this.syncHostedPlacements();
         this.avatar.handoff_context = {
@@ -126,7 +139,7 @@ class RuntimeHandoff
             source_location_id : String((handoff.source && handoff.source.location_id) || '').slice(0, 80),
             source_world_id : String((handoff.source && handoff.source.world_id) || '').slice(0, 80),
             source_session_id : String((handoff.source && handoff.source.session_id) || '').slice(0, 80),
-            previous_transform : context.transform || null,
+            previous_transform : plainTransform(context.transform),
             arrived_at : now,
         };
         this.session.arrival_count += 1;

@@ -1,7 +1,7 @@
 'use strict';
 const { WOW_PRESENCE_USER_ID_BASE, PRESENCE_SWEEP_INTERVAL_MS, PRESENCE_HEARTBEAT_HINT_MS,
     PRESENCE_MAX_PLAYERS, PRESENCE_DEPART_TOMBSTONE_MS } = require('./runtime-presence-policy');
-const { presenceString, presencePosition, presenceEntrySummary, liveWowPresenceUsers,
+const { presenceString, presencePosition, presenceTurn, presenceEntrySummary, liveWowPresenceUsers,
     wowUserEvent, fabricPresenceSummary, presenceEntry } = require('./runtime-presence-projection');
 
 /**
@@ -30,6 +30,7 @@ class RuntimePresence
     emitUserEvent(type, entry) { this.emitEvent(wowUserEvent(type, entry, this.locationId, this.proofBoundary)); }
     users() { return liveWowPresenceUsers(this.livePresenceEntries(Date.now())); }
     size() { return this.registry.size; }
+    isPresenceListed(playerId) { return this.registry.has(playerId); }
     entries() { return Array.from(this.registry.values()); }
 
     clear()
@@ -202,7 +203,7 @@ class RuntimePresence
         entry.heartbeat_count += 1;
         const position = presencePosition(input.position);
         if (position) entry.position = position;
-        if (Number.isFinite(Number(input.rotation_y))) entry.rotation_y = Number(input.rotation_y);
+        entry.rotation_y = presenceTurn(input.rotation_y, entry.rotation_y);
         this.placements.movePresenceUser(entry);
         this.syncConnectedClients(now);
         return JSON.parse(JSON.stringify({
@@ -264,6 +265,7 @@ function createRuntimePresence(options)
         presenceConnectedClientsProjection : owner.presenceConnectedClientsProjection.bind(owner),
         users : owner.users.bind(owner),
         size : owner.size.bind(owner),
+        isPresenceListed : owner.isPresenceListed.bind(owner),
         entries : owner.entries.bind(owner),
         presenceDepartedRecently : owner.presenceDepartedRecently.bind(owner),
         recordBlockedResurrection : () => { owner.blocked += 1; return owner.blocked; },

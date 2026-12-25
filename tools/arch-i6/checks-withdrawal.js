@@ -43,8 +43,8 @@ async function withdrawalChecks(ports) {
     } finally { await B.close(); }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : detail };
   }, {}, [
-    { name: 'a world that trusts the token\'s scopes and does not read its grant records', impl: authEdit('        return verified.scopes.includes(need.scope) && grants.holds(verified.claims.sub, need.scope, need.resource);', '        return verified.scopes.includes(need.scope);') },
-    { name: 'a world that does not close an open stream on withdrawal', impl: serverEdit('stopWatch = auth.watchStream(granted.verified, (why) => { unsubscribe(); closeStream(1008, why); });', 'stopWatch = () => {};') },
+    { name: 'a world that trusts the token\'s scopes and does not read its grant records', because: /after the read grant was withdrawn answered 200/, impl: authEdit('        return verified.scopes.includes(need.scope) && grants.holds(verified.claims.sub, need.scope, need.resource);', '        return verified.scopes.includes(need.scope);') },
+    { name: 'a world that does not close an open stream on withdrawal', because: /the event stream was still open/, impl: serverEdit('stopWatch = auth.watchStream(granted.verified, (why) => { unsubscribe(); closeStream(1008, why); });', 'stopWatch = () => {};') },
   ]);
 
   // ---- G3b ----------------------------------------------------------------------------------------------
@@ -68,7 +68,7 @@ async function withdrawalChecks(ports) {
     } finally { await B.close(); }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : detail };
   }, {}, [
-    { name: 'expiry not checked', impl: authEdit("        if (!(Number.isFinite(claims.exp) && now() / 1000 < claims.exp)) return { ok : false, reason : 'the token has expired' };\n", '') },
+    { name: 'expiry not checked', because: /an expired token answered 200/, impl: authEdit("        if (!(Number.isFinite(claims.exp) && now() / 1000 < claims.exp)) return { ok : false, reason : 'the token has expired' };\n", '') },
   ]);
 }
 

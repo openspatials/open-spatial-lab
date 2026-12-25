@@ -21,6 +21,8 @@ const UM_IDENTITY_NONCANONICAL_LABEL =
     + '(Ed25519 over JCS-RFC8785 canonical bytes; did:key). standards_conformance stays false; '
     + 'separate from the deferred .msf RS256/x5c engine spine.';
 const _umSignedCache = new Map();
+/** The names in it are what strangers call themselves, so the oldest answer goes when there are this many. */
+const SIGNED_KEPT = 500;
 
 async function umSignOpenUserManifest(content)
 {
@@ -29,6 +31,7 @@ async function umSignOpenUserManifest(content)
     if (_umSignedCache.has(canon)) return _umSignedCache.get(canon);
     const signed = await lib.attachSignatureProfileA(content, UM_DEV_IDENTITY_SEED);
     _umSignedCache.set(canon, signed);
+    if (_umSignedCache.size > SIGNED_KEPT) _umSignedCache.delete(_umSignedCache.keys().next().value);
     return signed;
 }
 

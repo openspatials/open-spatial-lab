@@ -83,8 +83,8 @@ async function delegationChecks(ports) {
     } finally { await B.close(); }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : seen.join('; ') };
   }, {}, [
-    { name: 'an exchange that reads the actor\'s own grants, not V\'s grant record', impl: authEdit('const allowed = grantedScopesFor(actor, principal);', 'const allowed = grantedScopes(actor);') },
-    { name: 'B logs only the subject, not the actor', impl: authEdit('actors : verified.actors.map((a) => a.sub),', 'actors : [],') },
+    { name: 'an exchange that reads the actor\'s own grants, not V\'s grant record', because: /an agent with no grant record from V: exchange 200/, impl: authEdit('const allowed = grantedScopesFor(actor, principal);', 'const allowed = grantedScopes(actor);') },
+    { name: 'B logs only the subject, not the actor', because: /"actors":\[\]/, impl: authEdit('actors : verified.actors.map((a) => a.sub),', 'actors : [],') },
   ]);
 
   // ---- G4b ----------------------------------------------------------------------------------------------
@@ -127,8 +127,8 @@ async function delegationChecks(ports) {
     } finally { await B.close(); }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : seen.join('; ') };
   }, {}, [
-    { name: 'B decides on the subject instead of the current actor', impl: authEdit('grants.holdsFor(actor.sub, principal, need.scope, need.resource)', 'grants.holds(verified.claims.sub, need.scope, need.resource)') },
-    { name: 'B logs only the last actor', impl: authEdit('actors : verified.actors.map((a) => a.sub),', 'actors : verified.actors.slice(0, 1).map((a) => a.sub),') },
+    { name: 'B decides on the subject instead of the current actor', because: /after H's grant record was withdrawn H's write answered 200/, impl: authEdit('grants.holdsFor(actor.sub, principal, need.scope, need.resource)', 'grants.holds(verified.claims.sub, need.scope, need.resource)') },
+    { name: 'B logs only the last actor', because: /"actors":\["helper-h"\].*not the whole chain/, impl: authEdit('actors : verified.actors.map((a) => a.sub),', 'actors : verified.actors.slice(0, 1).map((a) => a.sub),') },
   ]);
 
   // ---- G5 -----------------------------------------------------------------------------------------------
@@ -175,8 +175,8 @@ async function delegationChecks(ports) {
     } finally { await A.close(); await C.close(); if (B) await B.close(); }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : seen.join('; ') };
   }, {}, [
-    { name: 'B accepts a subject token from an issuer it no longer trusts', impl: authEdit('return entries.find((e) => e.issuer === issuer && !e.withdrawn_at) || null;', 'return entries.find((e) => e.issuer === issuer) || null;') },
-    { name: 'B accepts A\'s own token for a write to B (a grant record for acting counted as A\'s own, in its token and its check)', impl: { edits: { auth: [
+    { name: 'B accepts a subject token from an issuer it no longer trusts', because: /after B stopped trusting A's issuer the exchange answered 200/, impl: authEdit('return entries.find((e) => e.issuer === issuer && !e.withdrawn_at) || null;', 'return entries.find((e) => e.issuer === issuer) || null;') },
+    { name: 'B accepts A\'s own token for a write to B (a grant record for acting counted as A\'s own, in its token and its check)', because: /host A wrote into B as itself: 200/, impl: { edits: { auth: [
       ['r.subject === subject && !r.acting_for && r.scope === scope', 'r.subject === subject && r.scope === scope'],
       ['records.filter((r) => r.subject === subject && !r.acting_for && isActive(r, at))', 'records.filter((r) => r.subject === subject && isActive(r, at))'],
     ] } } },
@@ -217,7 +217,7 @@ async function delegationChecks(ports) {
     } finally { await B.close(); }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : seen.join('; ') };
   }, {}, [
-    { name: 'a node write grant that covers the world', impl: policyEdit("    return granted === 'world' && isNode(needed);", "    return (granted === 'world' || isNode(granted)) && isNode(needed);") },
+    { name: 'a node write grant that covers the world', because: /POST under m with a write grant on n answered 200/, impl: policyEdit("    return granted === 'world' && isNode(needed);", "    return (granted === 'world' || isNode(granted)) && isNode(needed);") },
   ]);
 }
 

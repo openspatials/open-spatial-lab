@@ -42,6 +42,15 @@ await check("return-reject","Rejected return releases its in-flight guard",async
   await assert.rejects(owner.handleReturnLobbyClick(),/refused/);assert.equal(button.disabled,false);
   await assert.rejects(owner.handleReturnLobbyClick(),/refused/);assert.equal(calls,2);
 });
+await check("other-world-away","A failed request to another world leaves this world's card alone; a failed request to this world shows it",()=>{
+  const button=Object.assign(new FakeTarget(),{dataset:{}});
+  const owner=make({dom:{lookup:()=>button,body:new FakeTarget(),reconcile(){}},adapter:{base:"/api/lobby",debugState:()=>({location_id:"location-lobby"})},isPlayer:true,role:"player",notices:[],toasts:[]});
+  owner.setConnectionPresentation("live","Connected");
+  for(const status of [502,0]) owner.handleConnectionApiRequest({detail:{ok:false,status,path:"/api/b/wow/world"}});
+  assert.equal(owner.snapshot().state,"live","another world's failure is shown as this world's");
+  owner.handleConnectionApiRequest({detail:{ok:false,status:502,path:"/api/lobby/state"}});
+  assert.equal(owner.snapshot().state,"unavailable","this world's failure is not shown");
+});
 await check("registration","Completion checks remain automatic source checks",()=>{
   for(const name of ["application-status","application-boot","application-assembly","peer-avatar-presentation"]) {
     const selected=STEPS.filter(step=>step.file===`src/${name}-check.mjs`);
@@ -51,5 +60,6 @@ await check("registration","Completion checks remain automatic source checks",()
 await finish({checkFile:"src/application-status-check.mjs",faults:[
   {statement:"captured-status",name:"repeat phase toasts",expect:/captured status output/,edits:[{file:"web/application-phase-panel.mjs",find:"if (phase !== lastToastPhase)",replace:"if (true)"}]},
   {statement:"captured-status",name:"duplicate completion events",expect:/captured status output/,edits:[{file:"web/fabric-notification-publisher.mjs",find:"if (lastFabricCompletionRecordedFor === recordKey) return;",replace:"/* missing duplicate suppression */"}]},
+  {statement:"other-world-away",name:"any failed request is this world's, as before",expect:/another world's failure is shown as this world's/,edits:[{file:"web/application-status-panel.mjs",find:"if (asked && shown && asked[1] !== shown[1]) return;",replace:""}]},
   {statement:"return-lifetime",name:"late return publishes",expect:/retired return cannot notify/,edits:[{file:"web/application-status-panel.mjs",find:"if (disposed) return;\n      if (result && result.ok)",replace:"if (result && result.ok)"}]},
 ]});

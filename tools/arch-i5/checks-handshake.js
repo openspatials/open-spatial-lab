@@ -83,9 +83,9 @@ async function handshakeChecks(ports) {
       await M.close();
     }
   }, {}, [
-    { name: 'an agent that discloses to a World naming another base URL', impl: agentSkipsCheck },
-    { name: 'a World that states no issues list', impl: worldWithoutIssues },
-    { name: 'a World whose claims carry no required mark', impl: worldWithoutRequiredMarks },
+    { name: 'an agent that discloses to a World naming another base URL', because: /the agent did not refuse; that world received 1 join/, impl: agentSkipsCheck },
+    { name: 'a World that states no issues list', because: /issues: undefined/, impl: worldWithoutIssues },
+    { name: 'a World whose claims carry no required mark', because: /claims: \[\{"name":"avatar"\}/, impl: worldWithoutRequiredMarks },
   ]);
 
   // ---- ID5 --------------------------------------------------------------------------------------------
@@ -117,8 +117,8 @@ async function handshakeChecks(ports) {
       await A.close();
     }
   }, {}, [
-    { name: 'an agent whose join carries a claim the world did not ask for', impl: sendsEverything },
-    { name: 'an agent that sends a claim the visitor withholds', impl: ignoresWithhold },
+    { name: 'an agent whose join carries a claim the world did not ask for', because: /carried \[age,/, impl: sendsEverything },
+    { name: 'an agent that sends a claim the visitor withholds', because: /join 2 carried \[avatar,display_name,preferences\] where it asked for \[avatar,preferences\]/, impl: ignoresWithhold },
   ]);
 
   // ---- ID1 --------------------------------------------------------------------------------------------
@@ -195,15 +195,15 @@ async function handshakeChecks(ports) {
       await B.close();
     }
   }, {}, [
-    { name: 'a B that answers proceed-in-part while a required claim is missing', impl: H([['            if (requiredMissing.length) outcome = shared.OUTCOME.DENY;\n', '            if (requiredMissing.length) outcome = shared.OUTCOME.PART;\n']]) },
-    { name: 'a B that answers proceed while a required claim is missing', impl: H([['            const requiredMissing = notSatisfied.filter((c) => c.required);\n', '            const requiredMissing = notSatisfied.filter((c) => c.required && false);\n']]) },
-    { name: 'a B that denies without naming the missing required claim (preferences)', impl: H([['            answer = { outcome, satisfied, not_satisfied : notSatisfied };\n', '            answer = { outcome, satisfied, not_satisfied : notSatisfied.filter((c) => !c.required) };\n']]) },
-    { name: 'a B that answers proceed when an optional claim is withheld', impl: H([['            else if (optionalMissing.length) outcome = shared.OUTCOME.PART;\n', '']]) },
-    { name: 'a B that does not name the withheld optional claim', impl: H([['            answer = { outcome, satisfied, not_satisfied : notSatisfied };\n', '            answer = { outcome, satisfied, not_satisfied : notSatisfied.filter((c) => c.required) };\n']]) },
-    { name: 'a B that records an outcome other than the one it answered', impl: H([['            outcome : answer.outcome,\n', '            outcome : \'proceed\',\n']]) },
-    { name: 'a B that records no outcome', impl: H([['        records.push(rec);\n', '']]) },
-    { name: 'a B whose User does not carry the avatar it was sent', impl: H([["                if (isObject(accepted.avatar) && typeof accepted.avatar.uri === 'string') user.AvatarURI = accepted.avatar.uri;\n", '']]) },
-    { name: 'a B that counts a claim as satisfied whatever its value (no shape check)', impl: H([["        if (shape && !shape.ok(entry.value)) return { satisfied : false, reason : 'malformed: expected ' + shape.expected };\n", '']]) },
+    { name: 'a B that answers proceed-in-part while a required claim is missing', because: /preferences withheld: 201 proceed-in-part/, impl: H([['            if (requiredMissing.length) outcome = shared.OUTCOME.DENY;\n', '            if (requiredMissing.length) outcome = shared.OUTCOME.PART;\n']]) },
+    { name: 'a B that answers proceed while a required claim is missing', because: /preferences withheld: 201 proceed,/, impl: H([['            const requiredMissing = notSatisfied.filter((c) => c.required);\n', '            const requiredMissing = notSatisfied.filter((c) => c.required && false);\n']]) },
+    { name: 'a B that denies without naming the missing required claim (preferences)', because: /preferences withheld: 403 deny, not satisfied \[\]/, impl: H([['            answer = { outcome, satisfied, not_satisfied : notSatisfied };\n', '            answer = { outcome, satisfied, not_satisfied : notSatisfied.filter((c) => !c.required) };\n']]) },
+    { name: 'a B that answers proceed when an optional claim is withheld', because: /display name withheld: 201 proceed,/, impl: H([['            else if (optionalMissing.length) outcome = shared.OUTCOME.PART;\n', '']]) },
+    { name: 'a B that does not name the withheld optional claim', because: /display name withheld: 201 proceed-in-part, not satisfied \[\]/, impl: H([['            answer = { outcome, satisfied, not_satisfied : notSatisfied };\n', '            answer = { outcome, satisfied, not_satisfied : notSatisfied.filter((c) => c.required) };\n']]) },
+    { name: 'a B that records an outcome other than the one it answered', because: /recorded proceed but answered deny/, impl: H([['            outcome : answer.outcome,\n', '            outcome : \'proceed\',\n']]) },
+    { name: 'a B that records no outcome', because: /holds 0 new record/, impl: H([['        records.push(rec);\n', '']]) },
+    { name: 'a B whose User does not carry the avatar it was sent', because: /B's User: \{"name":"Ada","osl_preferences"/, impl: H([["                if (isObject(accepted.avatar) && typeof accepted.avatar.uri === 'string') user.AvatarURI = accepted.avatar.uri;\n", '']]) },
+    { name: 'a B that counts a claim as satisfied whatever its value (no shape check)', because: /malformed values: 201 proceed/, impl: H([["        if (shape && !shape.ok(entry.value)) return { satisfied : false, reason : 'malformed: expected ' + shape.expected };\n", '']]) },
   ]);
 
   // ---- ID9 --------------------------------------------------------------------------------------------
@@ -275,11 +275,11 @@ async function handshakeChecks(ports) {
       await P.close();
     }
   }, {}, [
-    { name: 'a world that still requires the height', impl: H([["    if (known.length === 0) return false;\n", "    if (!known.includes('preferred_height_m')) return false;\n"]]) },
-    { name: 'a world that drops reduced_motion silently from the report', impl: H([['                for (const member of Object.keys(accepted.preferences)) applied[member] = outcome !== shared.OUTCOME.DENY && PREFERENCES_APPLIED.includes(member);\n', "                for (const member of Object.keys(accepted.preferences).filter((m) => m !== 'reduced_motion')) applied[member] = outcome !== shared.OUTCOME.DENY && PREFERENCES_APPLIED.includes(member);\n"]]) },
-    { name: 'a world that does not shape-check the accessibility members', impl: H([['    return known.every((k) => PREFERENCE_MEMBERS[k](v[k]));\n', '    return true;\n']]) },
-    { name: 'a world that reports every received member as applied', impl: H([['                for (const member of Object.keys(accepted.preferences)) applied[member] = outcome !== shared.OUTCOME.DENY && PREFERENCES_APPLIED.includes(member);\n', '                for (const member of Object.keys(accepted.preferences)) applied[member] = outcome !== shared.OUTCOME.DENY;\n']]) },
-    { name: 'a world that records no report of what it applied', impl: H([['        ...(answer.osl_preferences_applied ? { osl_preferences_applied : Object.assign({}, answer.osl_preferences_applied) } : {}),\n', '']]) },
+    { name: 'a world that still requires the height', because: /language alone: 403 deny/, impl: H([["    if (known.length === 0) return false;\n", "    if (!known.includes('preferred_height_m')) return false;\n"]]) },
+    { name: 'a world that drops reduced_motion silently from the report', because: /the report drops reduced_motion/, impl: H([['                for (const member of Object.keys(accepted.preferences)) applied[member] = outcome !== shared.OUTCOME.DENY && PREFERENCES_APPLIED.includes(member);\n', "                for (const member of Object.keys(accepted.preferences).filter((m) => m !== 'reduced_motion')) applied[member] = outcome !== shared.OUTCOME.DENY && PREFERENCES_APPLIED.includes(member);\n"]]) },
+    { name: 'a world that does not shape-check the accessibility members', because: /wrong shapes not refused as malformed/, impl: H([['    return known.every((k) => PREFERENCE_MEMBERS[k](v[k]));\n', '    return true;\n']]) },
+    { name: 'a world that reports every received member as applied', because: /applied is wrong for language/, impl: H([['                for (const member of Object.keys(accepted.preferences)) applied[member] = outcome !== shared.OUTCOME.DENY && PREFERENCES_APPLIED.includes(member);\n', '                for (const member of Object.keys(accepted.preferences)) applied[member] = outcome !== shared.OUTCOME.DENY;\n']]) },
+    { name: 'a world that records no report of what it applied', because: /the record reports undefined/, impl: H([['        ...(answer.osl_preferences_applied ? { osl_preferences_applied : Object.assign({}, answer.osl_preferences_applied) } : {}),\n', '']]) },
   ]);
 
   // ---- ID10 -------------------------------------------------------------------------------------------
@@ -369,14 +369,14 @@ async function handshakeChecks(ports) {
       await Q.close();
     }
   }, {}, [
-    { name: 'a world that omits pilot from the User it makes', impl: H([['                user.pilot = presented.pilot;\n', '']]) },
-    { name: 'a client that shows hybrid as human', impl: { agent: [['  return pilot === "agent" || pilot === "hybrid" ? "agent" : pilot === "human" ? "human" : null;\n', '  return pilot === "agent" ? "agent" : pilot === "human" || pilot === "hybrid" ? "human" : null;\n']] } },
-    { name: 'a world that takes a join without a pilot statement as human', impl: H([["        if (body.pilot === undefined) return { ok : true, reason : null, pilot : UNSTATED };\n", "        if (body.pilot === undefined) return { ok : true, reason : null, pilot : 'human' };\n"]]) },
-    { name: 'a world that still refuses a join without a pilot statement', impl: H([["        if (body.pilot === undefined) return { ok : true, reason : null, pilot : UNSTATED };\n", "        if (body.pilot === undefined) return { ok : false, reason : 'no pilot statement (pilot: human, agent or hybrid)' };\n"]]) },
-    { name: 'a world whose record does not name the pilot', impl: H([["            ...(presented.ok ? { pilot : presented.pilot } : {}),\n", '']]) },
-    { name: 'a client that shows unstated as human', impl: { agent: [['  if (pilot === "unstated") return "pilot not stated";\n', '  if (pilot === "unstated") return "human";\n']] } },
-    { name: 'a world that accepts a pilot statement of another value', impl: H([["        if (!PILOTS.includes(body.pilot)) return { ok : false, reason : 'pilot statement malformed: expected human, agent or hybrid' };\n", '']]) },
-    { name: 'an agent whose join carries no pilot statement', impl: { agent: [['  return { manifest, proof, pilot };\n', '  return { manifest, proof };\n']] } },
+    { name: 'a world that omits pilot from the User it makes', because: /User\.pilot is undefined/, impl: H([['                user.pilot = presented.pilot;\n', '']]) },
+    { name: 'a client that shows hybrid as human', because: /hybrid -> human/, impl: { agent: [['  return pilot === "agent" || pilot === "hybrid" ? "agent" : pilot === "human" ? "human" : null;\n', '  return pilot === "agent" ? "agent" : pilot === "human" || pilot === "hybrid" ? "human" : null;\n']] } },
+    { name: 'a world that takes a join without a pilot statement as human', because: /pilot is "human", not "unstated"/, impl: H([["        if (body.pilot === undefined) return { ok : true, reason : null, pilot : UNSTATED };\n", "        if (body.pilot === undefined) return { ok : true, reason : null, pilot : 'human' };\n"]]) },
+    { name: 'a world that still refuses a join without a pilot statement', because: /no pilot statement: 403 deny/, impl: H([["        if (body.pilot === undefined) return { ok : true, reason : null, pilot : UNSTATED };\n", "        if (body.pilot === undefined) return { ok : false, reason : 'no pilot statement (pilot: human, agent or hybrid)' };\n"]]) },
+    { name: 'a world whose record does not name the pilot', because: /the record names pilot undefined/, impl: H([["            ...(presented.ok ? { pilot : presented.pilot } : {}),\n", '']]) },
+    { name: 'a client that shows unstated as human', because: /unstated -> "human"/, impl: { agent: [['  if (pilot === "unstated") return "pilot not stated";\n', '  if (pilot === "unstated") return "human";\n']] } },
+    { name: 'a world that accepts a pilot statement of another value', because: /"robot": 201 proceed/, impl: H([["        if (!PILOTS.includes(body.pilot)) return { ok : false, reason : 'pilot statement malformed: expected human, agent or hybrid' };\n", '']]) },
+    { name: 'an agent whose join carries no pilot statement', because: /the agent sent pilot undefined/, impl: { agent: [['  return { manifest, proof, pilot };\n', '  return { manifest, proof };\n']] } },
   ]);
 
   // ---- ID2 --------------------------------------------------------------------------------------------
@@ -420,10 +420,10 @@ async function handshakeChecks(ports) {
       await D.close();
     }
   }, {}, [
-    { name: 'a world that reports a self-asserted age as verified', impl: H([['        let trust = shared.TRUST.SELF;\n', '        let trust = shared.TRUST.ISSUER;\n']]) },
-    { name: 'a world that admits a self-asserted age where it requires an issuer', impl: H([['        if (claim.issuers && trust !== shared.TRUST.ISSUER)\n', '        if (false)\n']]) },
-    { name: 'a world that accepts an issuer it does not list', impl: H([['            if (claim.issuers && claim.issuers.indexOf(c.issuer) !== -1) trust = shared.TRUST.ISSUER;\n', '            if (claim.issuers) trust = shared.TRUST.ISSUER;\n']]) },
-    { name: 'a world that calls any credential that verifies issuer-verified (its own key, a stranger\'s)', impl: H([['            if (claim.issuers && claim.issuers.indexOf(c.issuer) !== -1) trust = shared.TRUST.ISSUER;\n', '            trust = shared.TRUST.ISSUER;\n']]) },
+    { name: 'a world that reports a self-asserted age as verified', because: /C reports the self-asserted age as .*issuer-verified/, impl: H([['        let trust = shared.TRUST.SELF;\n', '        let trust = shared.TRUST.ISSUER;\n']]) },
+    { name: 'a world that admits a self-asserted age where it requires an issuer', because: /D answered 201 proceed/, impl: H([['        if (claim.issuers && trust !== shared.TRUST.ISSUER)\n', '        if (false)\n']]) },
+    { name: 'a world that accepts an issuer it does not list', because: /an age from an unlisted issuer at D: 201/, impl: H([['            if (claim.issuers && claim.issuers.indexOf(c.issuer) !== -1) trust = shared.TRUST.ISSUER;\n', '            if (claim.issuers) trust = shared.TRUST.ISSUER;\n']]) },
+    { name: 'a world that calls any credential that verifies issuer-verified (its own key, a stranger\'s)', because: /signed by the visitor's own key as 201 .*issuer-verified/, impl: H([['            if (claim.issuers && claim.issuers.indexOf(c.issuer) !== -1) trust = shared.TRUST.ISSUER;\n', '            trust = shared.TRUST.ISSUER;\n']]) },
   ].map((m) => ({ name: m.name, impl: m.impl })));
 
   // ---- ID4 --------------------------------------------------------------------------------------------
@@ -502,10 +502,10 @@ async function handshakeChecks(ports) {
       await A.close();
     }
   }, {}, [
-    { name: 'a world that lets a copied manifest replayed with its original audience and nonce pass', impl: H([["        if (seenNonces.has(proof.nonce)) return { ok : false, reason : 'holder proof failed: its nonce was already used (a replay)' };\n", '']]) },
-    { name: 'a world that skips the integrity check', impl: H([["        if (!integrity.ok) return { ok : false, reason : 'integrity check failed: ' + integrity.reason };\n", '']]) },
-    { name: 'a world that accepts a holder proof signed by another key', impl: H([["        if (!held.ok) return { ok : false, reason : 'holder proof failed: not signed by the manifest subject (' + held.reason + ')' };\n", '']]) },
-    { name: 'a world that accepts a holder proof made for another world', impl: H([["        if (!sameBase(proof.audience, spec.base)) return { ok : false, reason : 'holder proof failed: it was made for ' + proof.audience + ', not this world' };\n", '']]) },
+    { name: 'a world that lets a copied manifest replayed with its original audience and nonce pass', because: /a replay: 201/, impl: H([["        if (seenNonces.has(proof.nonce)) return { ok : false, reason : 'holder proof failed: its nonce was already used (a replay)' };\n", '']]) },
+    { name: 'a world that skips the integrity check', because: /signed by another key than its subject: 201/, impl: H([["        if (!integrity.ok) return { ok : false, reason : 'integrity check failed: ' + integrity.reason };\n", '']]) },
+    { name: 'a world that accepts a holder proof signed by another key', because: /re-proved by another key: 201/, impl: H([["        if (!held.ok) return { ok : false, reason : 'holder proof failed: not signed by the manifest subject (' + held.reason + ')' };\n", '']]) },
+    { name: 'a world that accepts a holder proof made for another world', because: /made for another world: 201/, impl: H([["        if (!sameBase(proof.audience, spec.base)) return { ok : false, reason : 'holder proof failed: it was made for ' + proof.audience + ', not this world' };\n", '']]) },
   ]);
 
   // ---- ID7 --------------------------------------------------------------------------------------------
@@ -547,9 +547,9 @@ async function handshakeChecks(ports) {
       await B.close();
     }
   }, {}, [
-    { name: 'an agent that sends the same pointer (continuity id) to A and B', impl: oneKey },
-    { name: 'an agent that puts the pointer in the join URL', impl: pointerInUrl },
-    { name: 'an agent that sends the pointer in the join\'s Referer header', impl: pointerInReferer },
+    { name: 'an agent that sends the same pointer (continuity id) to A and B', because: /pointers repeat/, impl: oneKey },
+    { name: 'an agent that puts the pointer in the join URL', because: /a pointer in a URL or Referer: A POST \/wow\/user\?visitor=/, impl: pointerInUrl },
+    { name: 'an agent that sends the pointer in the join\'s Referer header', because: /a pointer in a URL or Referer: A POST \/wow\/user;/, impl: pointerInReferer },
   ]);
 }
 

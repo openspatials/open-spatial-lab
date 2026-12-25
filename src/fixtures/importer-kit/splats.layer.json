@@ -1,0 +1,271 @@
+{
+ "layer": {
+  "schema": "scene-layer/0",
+  "name": "world",
+  "kind": "content",
+  "visible": true,
+  "placement": {
+   "translation": [
+    0,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  "source": {
+   "uri": "splats.gltf",
+   "format": "gltf",
+   "scene": "scenes/0",
+   "header": {
+    "$sha256": "4bdace61c6240dc10b4f5bf3bd36d01f9071865124362f07247c6b7f1e77056e"
+   }
+  },
+  "info": null,
+  "navigation": null,
+  "environment": {
+   "background": null,
+   "color": null,
+   "intensity": null,
+   "image": null
+  },
+  "entities": [
+   {
+    "id": "nodes/0",
+    "name": "splats",
+    "parent": null,
+    "transform": {
+     "translation": [
+      0,
+      1,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {
+     "splatField": {
+      "splats": [
+       "meshes/0/primitives/0",
+       "meshes/0/primitives/1"
+      ]
+     }
+    },
+    "source": {
+     "path": "nodes/0",
+     "type": "node",
+     "mesh": "meshes/0"
+    },
+    "extras": {}
+   }
+  ],
+  "assets": {
+   "geometries": {},
+   "materials": {},
+   "textures": {},
+   "images": {},
+   "splats": {
+    "meshes/0/primitives/0": {
+     "type": "splat",
+     "kernel": "ellipse",
+     "colorSpace": "srgb_rec709_display",
+     "scaleSpace": "linear",
+     "projection": "perspective",
+     "sortingMethod": "cameraDistance",
+     "count": 4,
+     "dynamic": false,
+     "attributes": {
+      "POSITION": {
+       "$typed": "Float32Array",
+       "length": 12,
+       "sha256": "b9ddb893646612ab55197c648b48d5b1fcd131789c46d8bd280f01247078d423"
+      },
+      "ROTATION": {
+       "$typed": "Float32Array",
+       "length": 16,
+       "sha256": "6c84545c1c4d63afec71b03c102417b3bde93b17c56c5d5ff094b7e5874f571d"
+      },
+      "SCALE": {
+       "$typed": "Float32Array",
+       "length": 12,
+       "sha256": "376f8bcce069142a99ebc16d8dac668d2a8efa3a43565fe7e4a0b0f6f5452dc3"
+      },
+      "OPACITY": {
+       "$typed": "Float32Array",
+       "length": 4,
+       "sha256": "91bbe79d846a0eaa469ac8f5adf0fe69d378d523be64212d5dc741ab5e2d2b26"
+      },
+      "SH_0": {
+       "$typed": "Float32Array",
+       "length": 12,
+       "sha256": "9fdb367ccc83ad2f4d652e481c4bb8f0da961069f906e78ba4aa70f6c7b3eda2"
+      },
+      "SH_1": {
+       "$typed": "Float32Array",
+       "length": 36,
+       "sha256": "24c104d125fd5a3e787d02c357bdaf59f12fb5fa236bcdc94cfbb061cdef6541"
+      }
+     },
+     "binding": {
+      "mode": "static"
+     },
+     "source": {
+      "path": "meshes/0/primitives/0",
+      "accessors": {
+       "POSITION": "accessors/0",
+       "KHR_gaussian_splatting:ROTATION": "accessors/1",
+       "KHR_gaussian_splatting:SCALE": "accessors/2",
+       "KHR_gaussian_splatting:OPACITY": "accessors/3",
+       "KHR_gaussian_splatting:SH_DEGREE_0_COEF_0": "accessors/4",
+       "KHR_gaussian_splatting:SH_DEGREE_1_COEF_0": "accessors/5",
+       "KHR_gaussian_splatting:SH_DEGREE_1_COEF_1": "accessors/6",
+       "KHR_gaussian_splatting:SH_DEGREE_1_COEF_2": "accessors/7"
+      },
+      "indices": null
+     },
+     "extras": {
+      "gltf": {
+       "mesh": {
+        "name": "splats"
+       }
+      }
+     }
+    },
+    "meshes/0/primitives/1": {
+     "type": "splat",
+     "kernel": "ellipse",
+     "colorSpace": "lin_rec709_display",
+     "scaleSpace": "linear",
+     "projection": "perspective",
+     "sortingMethod": "cameraDistance",
+     "count": 2,
+     "dynamic": false,
+     "attributes": {
+      "POSITION": {
+       "$typed": "Float32Array",
+       "length": 6,
+       "sha256": "da2d9bad3c392a041d09f378aa7f0d9376dcea6a86112c5d8662c8755f3a0c83"
+      },
+      "ROTATION": {
+       "$typed": "Float32Array",
+       "length": 8,
+       "sha256": "f064fe178f555dbc74e09004c00b37b9bac2cb80211d7427d437e82f8d0d9ea1"
+      },
+      "SCALE": {
+       "$typed": "Float32Array",
+       "length": 6,
+       "sha256": "30e18a31bcd79001b3e6475e9605f1004ce1c9ce8cd8dbe1aa0bd310f2b97b9f"
+      },
+      "OPACITY": {
+       "$typed": "Float32Array",
+       "length": 2,
+       "sha256": "abac22334cadb51b9860f723f2250b735116c32a4e25ad50b66058bde9705381"
+      },
+      "SH_0": {
+       "$typed": "Float32Array",
+       "length": 6,
+       "sha256": "ed3dcb282b33661144a2c1da569e1d31250171a2852f857b3ac20bc9f1956e01"
+      }
+     },
+     "binding": {
+      "mode": "static"
+     },
+     "source": {
+      "path": "meshes/0/primitives/1",
+      "accessors": {
+       "POSITION": "accessors/8",
+       "KHR_gaussian_splatting:ROTATION": "accessors/9",
+       "KHR_gaussian_splatting:SCALE": "accessors/10",
+       "KHR_gaussian_splatting:OPACITY": "accessors/11",
+       "KHR_gaussian_splatting:SH_DEGREE_0_COEF_0": "accessors/12",
+       "COLOR_0": "accessors/13"
+      },
+      "indices": null
+     },
+     "extras": {
+      "gltf": {
+       "mesh": {
+        "name": "splats"
+       }
+      }
+     }
+    }
+   }
+  },
+  "report": {
+   "translated": {
+    "primitive": 2,
+    "splat": 6,
+    "mesh": 1,
+    "node": 1,
+    "scene": 1,
+    "accessor": 13,
+    "bufferView": 14,
+    "buffer": 1
+   },
+   "kept": [],
+   "skipped": [
+    {
+     "path": "meshes/0/primitives/1/attributes/COLOR_0",
+     "type": "attribute",
+     "reason": "the color for renderers that draw no splats; the splats' own color is used"
+    }
+   ],
+   "refused": [],
+   "diagnostics": []
+  },
+  "extras": {
+   "gltf": {
+    "scenes": [
+     {
+      "name": null,
+      "nodes": [
+       "nodes/0"
+      ],
+      "extras": null
+     }
+    ]
+   }
+  }
+ },
+ "report": {
+  "translated": {
+   "primitive": 2,
+   "splat": 6,
+   "mesh": 1,
+   "node": 1,
+   "scene": 1,
+   "accessor": 13,
+   "bufferView": 14,
+   "buffer": 1
+  },
+  "kept": [],
+  "skipped": [
+   {
+    "path": "meshes/0/primitives/1/attributes/COLOR_0",
+    "type": "attribute",
+    "reason": "the color for renderers that draw no splats; the splats' own color is used"
+   }
+  ],
+  "refused": [],
+  "diagnostics": []
+ }
+}

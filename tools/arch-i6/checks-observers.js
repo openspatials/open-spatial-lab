@@ -85,7 +85,7 @@ async function observerChecks(ports) {
     } finally { await B.close(); }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : seen.join('; ') };
   }, {}, [
-    { name: 'a stream that checks the token but not the observe grant', impl: authEdit("        if (!covers(verified, policy.STREAM_NEED)) return { ok : false, reason : 'insufficient_scope: no observe grant of this world' };\n", '') },
+    { name: 'a stream that checks the token but not the observe grant', because: /without observe: closed 1008 after \d+ message/, impl: authEdit("        if (!covers(verified, policy.STREAM_NEED)) return { ok : false, reason : 'insufficient_scope: no observe grant of this world' };\n", '') },
   ]);
 
   // ---- G2b ----------------------------------------------------------------------------------------------
@@ -124,9 +124,9 @@ async function observerChecks(ports) {
     } finally { plain.close(); pres.close(); await B.close(); }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : detail };
   }, {}, [
-    { name: 'user events sent as they are to every observer', impl: serverEdit('unsubscribe = runtime.subscribeEvents(evt => sendFrame(view.event(evt)));', 'unsubscribe = runtime.subscribeEvents(evt => sendFrame(evt));') },
-    { name: 'user events withheld from an observer without presence (revisions lost)', impl: policyEdit('    return withoutPeople(evt);', '    return /^user_/.test(String(evt && evt.type)) ? null : withoutPeople(evt);') },
-    { name: 'an observer with the presence grant shown no user ids either', impl: authEdit('            event : (evt) => (presenceOf(verified) ? evt : policy.anonymousEvent(evt)),', '            event : (evt) => policy.anonymousEvent(evt),') },
+    { name: 'user events sent as they are to every observer', because: /without presence carries a user or userId/, impl: serverEdit('unsubscribe = runtime.subscribeEvents(evt => sendFrame(view.event(evt)));', 'unsubscribe = runtime.subscribeEvents(evt => sendFrame(evt));') },
+    { name: 'user events withheld from an observer without presence (revisions lost)', because: /revisions differ/, impl: policyEdit('    return withoutPeople(evt);', '    return /^user_/.test(String(evt && evt.type)) ? null : withoutPeople(evt);') },
+    { name: 'an observer with the presence grant shown no user ids either', because: /presence grant got no user ids/, impl: authEdit('            event : (evt) => (presenceOf(verified) ? evt : policy.anonymousEvent(evt)),', '            event : (evt) => policy.anonymousEvent(evt),') },
   ]);
 
   // ---- G2c ----------------------------------------------------------------------------------------------
@@ -170,11 +170,11 @@ async function observerChecks(ports) {
     } finally { await B.close(); }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : seen.join('; ') };
   }, {}, [
-    { name: '/fabric/presence shown with people', impl: serverEdit('return sendJson(res, 200, peopleFor(req, runtime.getFabricPresence()));', 'return sendJson(res, 200, runtime.getFabricPresence());') },
-    { name: '/debug/state shown with people', impl: serverEdit('return sendJson(res, 200, peopleFor(req, runtime.getDebugState()));', 'return sendJson(res, 200, runtime.getDebugState());') },
-    { name: 'GET /wow/user/{userId} under a read grant for the world', impl: policyEdit("if (USER_PATH.test(p)) return { scope : 'read', resource : 'users' };", "if (USER_PATH.test(p)) return { scope : 'read', resource : 'world' };") },
-    { name: 'the /events hello shown with its users', impl: serverEdit('sendFrame(view.event(runtime.getWowEventsHello()));', 'sendFrame(runtime.getWowEventsHello());') },
-    { name: 'the /runtime-state stream shown with people', impl: serverEdit("sendFrame({ type : 'state', state : view.state(snapshot) })", "sendFrame({ type : 'state', state : snapshot })") },
+    { name: '/fabric/presence shown with people', because: /fabric\/presence without the presence grant shows/, impl: serverEdit('return sendJson(res, 200, peopleFor(req, runtime.getFabricPresence()));', 'return sendJson(res, 200, runtime.getFabricPresence());') },
+    { name: '/debug/state shown with people', because: /debug\/state without the presence grant shows/, impl: serverEdit('return sendJson(res, 200, peopleFor(req, runtime.getDebugState()));', 'return sendJson(res, 200, runtime.getDebugState());') },
+    { name: 'GET /wow/user/{userId} under a read grant for the world', because: /without the presence grant answered 200/, impl: policyEdit("if (USER_PATH.test(p)) return { scope : 'read', resource : 'users' };", "if (USER_PATH.test(p)) return { scope : 'read', resource : 'world' };") },
+    { name: 'the /events hello shown with its users', because: /hello without the presence grant shows/, impl: serverEdit('sendFrame(view.event(runtime.getWowEventsHello()));', 'sendFrame(runtime.getWowEventsHello());') },
+    { name: 'the /runtime-state stream shown with people', because: /state without the presence grant shows/, impl: serverEdit("sendFrame({ type : 'state', state : view.state(snapshot) })", "sendFrame({ type : 'state', state : snapshot })") },
   ]);
 
   // ---- G2d ----------------------------------------------------------------------------------------------
@@ -215,9 +215,9 @@ async function observerChecks(ports) {
     } finally { await B.close(); }
     return { ok: failures.length === 0, detail: failures.length ? failures.join('; ') : detail };
   }, {}, [
-    { name: 'a web client that puts the token in the stream URL', impl: { web: { observe: [['const socket = new WS(url);', 'const socket = new WS(url + (opts.token ? (url.includes("?") ? "&" : "?") + "access_token=" + encodeURIComponent(opts.token) : ""));']] } } },
-    { name: 'an agent that sends no Authorization header with its join', impl: { web: { handshake: [['  f = authorizedFetch(f, token);\n', '']] } } },
-    { name: 'a world that does not refuse a token in a URL', impl: authEdit("        if (tokenInUrl(url)) return refuse(req, res, 400, 'invalid_request', null, 'a token is never accepted in a URL; send it in the Authorization header');\n", '') },
+    { name: 'a web client that puts the token in the stream URL', because: /a token in the URL GET/, impl: { web: { observe: [['const socket = new WS(url);', 'const socket = new WS(url + (opts.token ? (url.includes("?") ? "&" : "?") + "access_token=" + encodeURIComponent(opts.token) : ""));']] } } },
+    { name: 'an agent that sends no Authorization header with its join', because: /the agent's join answered 401/, impl: { web: { handshake: [['  const body = await presentation({ values, key, audience: base, credentials, pilot });\n  const r = await f(new URL("wow/user", base).href, {', '  const body = await presentation({ values, key, audience: base, credentials, pilot });\n  const r = await globalThis.fetch(new URL("wow/user", base).href, {']] } } },
+    { name: 'a world that does not refuse a token in a URL', because: /a URL carrying a token answered 401, not 400/, impl: authEdit("        if (tokenInUrl(url)) return refuse(req, res, 400, 'invalid_request', null, 'a token is never accepted in a URL; send it in the Authorization header');\n", '') },
   ]);
 }
 

@@ -11,7 +11,7 @@ export function makeStatePresentationFixture(isPlayer) {
     observedPhaseLog:[],lastObservedPhase:null,equipmentLayer:{setAvatar:call("local-avatar")},syncPeerAvatars:call("peer-avatar"),
     sceneRuntimeController:{syncPeers:call("peer-avatar"),syncPortalPeers:call("portal-peers"),liveAuthoredScene:()=>({airport_terminal:{id:"airport"}}),engagePortalTakeover:call("takeover"),portalTakeoverEngaged:()=>true,disengagePortalTakeover:call("release-takeover")},
     canonicalDebugState:value=>{trace.push(["normalize"]);return {...value,canonical:true};},adapterVisualRuntimeSnapshot:()=>({world:{id:"world"}}),
-    semanticDestinationsController:{update:call("destinations")},worldDebugPanel:{render:call("world"),renderGeoPose:call("geopose")},
+    semanticDestinationsController:{update:call("destinations")},worldObjectsController:{update(){}},worldDebugPanel:{render:call("world"),renderGeoPose:call("geopose")},
     publishDebugDataset:(_body,...args)=>trace.push(["dataset",...args]),syncReturnLobbyButton:call("return-button"),
     storefrontShoppingController:{observe:call("shop")},boardingJourneyController:{observe:call("boarding")},
     movementCameraController:{observeState:call("movement")},updatePortalPreviewSurface:()=>({surface:"preview"}),portalVisualAlignment:{existing:true},

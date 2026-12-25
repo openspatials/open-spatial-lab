@@ -421,7 +421,8 @@ function checkGeometry(geometry, path) {
     if (attrs.NORMAL !== undefined) checkFiniteSequence(attrs.NORMAL, 3 * vertexCount, `${path}.attributes.NORMAL`);
     if (attrs.JOINTS_0 !== undefined) checkFiniteSequence(attrs.JOINTS_0, 4 * vertexCount, `${path}.attributes.JOINTS_0`, (v) => Number.isSafeInteger(v) && v >= 0);
     if (attrs.WEIGHTS_0 !== undefined) checkFiniteSequence(attrs.WEIGHTS_0, 4 * vertexCount, `${path}.attributes.WEIGHTS_0`, (v) => v >= 0);
-    if (geometry.indices !== undefined) {
+    // glTF leaves the index list out when the vertices are drawn in order; its importer says so with null.
+    if (geometry.indices !== undefined && geometry.indices !== null) {
         if (!isNumberSequence(geometry.indices) || geometry.indices.length < 1) throw new TypeError(`${path}.indices: expected non-empty index array`);
         checkFiniteSequence(geometry.indices, geometry.indices.length, `${path}.indices`, (v) => Number.isSafeInteger(v) && v >= 0 && v < vertexCount);
     }
@@ -484,7 +485,9 @@ function checkSplatAsset(splat, assets, path) {
     }
     const binding = splat.binding;
     if (!binding || typeof binding !== "object") throw new TypeError(`${path}.binding: missing splat binding (splat-missing-binding)`);
-    if (binding.mode === "joint-weights") {
+    if (binding.mode === "static") {
+        // A photo scan: nothing moves its splats; its entity's own transform places it (section 18.6.4).
+    } else if (binding.mode === "joint-weights") {
         const skel = assets.skeletons?.[binding.skeleton];
         if (!skel) throw new TypeError(`${path}.binding: missing skeleton ${JSON.stringify(binding.skeleton)} (splat-missing-binding)`);
         const jointCount = skel.jointIds.length;
@@ -714,6 +717,7 @@ function checkSplatComponent(splat, assets, entityId, call) {
     }
     const asset = assets.splats?.[splat.asset];
     if (!asset) throw new TypeError(`${call}: ${entityId}.splat names a missing splats entry ${JSON.stringify(splat.asset)} (splat-missing-binding)`);
+    if (asset.binding.mode === "static") throw new TypeError(`${call}: ${entityId}.splat names the still splats ${JSON.stringify(splat.asset)}; a body needs bound ones (splat-missing-binding)`);
     checkPose(splat.pose, `${entityId}.splat.pose`);
     const sop = splat.skeletonOrProxy;
     if (!sop || typeof sop !== "object") throw new TypeError(`${call}: ${entityId}.splat.skeletonOrProxy: expected object (splat-missing-binding)`);
@@ -745,6 +749,16 @@ function checkSplatComponent(splat, assets, entityId, call) {
         throw new TypeError(`${call}: ${entityId}.splat.skeletonOrProxy.kind ${JSON.stringify(sop.kind)} is unsupported (splat-missing-binding)`);
     }
     if (splat.hiding !== undefined) normalizeSplatHiding(splat.hiding, asset.count, `${call}: ${entityId}.splat.hiding`);
+}
+
+/** Validates `components.splatField`: still splats placed by the entity's own transform (section 18.6.4). */
+function checkSplatField(field, assets, entityId, call) {
+    if (!Array.isArray(field?.splats) || field.splats.length < 1) throw new TypeError(`${call}: ${entityId}.splatField.splats: expected a non-empty array`);
+    for (const name of field.splats) {
+        const asset = Object.hasOwn(assets.splats, name) ? assets.splats[name] : null;
+        if (!asset) throw new TypeError(`${call}: ${entityId}.splatField names a missing splats entry ${JSON.stringify(name)}`);
+        if (asset.binding.mode !== "static") throw new TypeError(`${call}: ${entityId}.splatField names ${JSON.stringify(name)}, whose binding is ${JSON.stringify(asset.binding.mode)}, not "static"`);
+    }
 }
 
 function checkPixels(pixels, width, height, path) {
@@ -954,7 +968,7 @@ export function createScene() {
                 if (splat?.binding?.skeleton === key) users.push(`splats ${JSON.stringify(name)}`);
             }
         }
-        if (kind === "splats") for (const entity of layer.entities.values()) if (entity.components?.splat?.asset === key) users.push(`entity ${JSON.stringify(entity.id)}`);
+        if (kind === "splats") for (const entity of layer.entities.values()) if (entity.components?.splat?.asset === key || entity.components?.splatField?.splats.includes(key)) users.push(`entity ${JSON.stringify(entity.id)}`);
         if (kind === "images") for (const [name, texture] of Object.entries(layer.assets.textures)) if (texture?.image === key) users.push(`textures ${JSON.stringify(name)}`);
         if (kind === "textures") for (const [name, material] of Object.entries(layer.assets.materials)) if (TEXTURE_SLOTS.some((slot) => material?.[slot]?.texture === key)) users.push(`materials ${JSON.stringify(name)}`);
         return users;
@@ -1114,6 +1128,7 @@ export function createScene() {
             for (const entity of entities.values()) {
                 if (entity.components?.skin) checkSkinComponent(entity.components.skin, assets, entity.id, "scene.addLayer");
                 if (entity.components?.splat) checkSplatComponent(entity.components.splat, assets, entity.id, "scene.addLayer");
+                if (entity.components?.splatField) checkSplatField(entity.components.splatField, assets, entity.id, "scene.addLayer");
             }
 
             const { entities: _entities, assets: _assets, ...rest } = layer;
@@ -1262,6 +1277,7 @@ export function createScene() {
             }
             if (entity.components?.skin) checkSkinComponent(entity.components.skin, layer.assets, entity.id, "scene.addEntity");
             if (entity.components?.splat) checkSplatComponent(entity.components.splat, layer.assets, entity.id, "scene.addEntity");
+            if (entity.components?.splatField) checkSplatField(entity.components.splatField, layer.assets, entity.id, "scene.addEntity");
             layer.entities.set(entity.id, freezeDeep(entity));
             layer.order.push(entity.id);
             clearMatrices();

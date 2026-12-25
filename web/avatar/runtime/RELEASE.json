@@ -1,6 +1,6 @@
 {
   "name": "open-spatial-lab-avatar-runtime",
-  "version": "1.3.0-spatial-client",
+  "version": "1.3.1-spatial-client",
   "status": "branch-release, not on main",
   "commit": "<filled by Lab at commit time>",
   "source": "vendor/avatar-evaluator-v1 copy (web/vendor/avatar-evaluator-v1/mannequin/web/avatar/*.mjs and the fitting/*.mjs they import), the runtime the Lab page ran before 1.0.0. Code is unchanged except import specifiers; the vendor folder stays in place.",
@@ -47,17 +47,17 @@
     },
     {
       "path": "clip-library.mjs",
-      "sha256": "a40103b38e39820c7eaa495ebe4fdc08c58aac814e8d00a9dbc4bdd56d1f21c3",
+      "sha256": "40afb344c064db08aa507ec2011c8542838bdc0a8c3c3c2ba209d70ef07cc20e",
       "vendor_source": "web/vendor/avatar-evaluator-v1/mannequin/web/avatar/clip-library.mjs",
       "vendor_sha256": "129cc70be184fdaa2dc6eb87436428364b1ceb7fa7ce773f070b9e3bdf56353e",
-      "change": "import specifiers only ('../../../fitting/' -> './fitting/')"
+      "change": "clip preparation moved to runtime/scene-core/public/process/clips/pack-clips.mjs and re-exported; loading stays here; behaviour unchanged"
     },
     {
       "path": "equipment.mjs",
-      "sha256": "4dc5b1701483a004898ab6ec52413a0f98f30df7708e4907d6c9fa83bb769981",
+      "sha256": "d6f30b471939fcceac3c854dc0bb79fb5a3490b094b289128eae8c610c556882",
       "vendor_source": "web/vendor/avatar-evaluator-v1/mannequin/web/avatar/equipment.mjs",
       "vendor_sha256": "b60a6e338455614a64fe341daba6caf5c21e7141f2b4a28c932b79af5216ae03",
-      "change": "item placement moved to runtime/scene-core/public/process/items/placement.mjs and re-exported; face and back slots (Equipment.face, Equipment.back, wearing, resolveItem, faceFit, SLOTS, slotOf); loading, overlays and the Equipment class stay here"
+      "change": "item placement moved to runtime/scene-core/public/process/items/placement.mjs and re-exported; face and back slots (Equipment.face, Equipment.back, wearing, resolveItem, faceFit, SLOTS, slotOf); overlay clips moved to process/items/overlays.mjs and re-exported; holdingHandOf, which nothing called, removed; loading and the Equipment class stay here"
     },
     {
       "path": "index.mjs",

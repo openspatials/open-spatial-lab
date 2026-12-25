@@ -6,6 +6,7 @@ const { createServer } = require('../runtime/world-server/src/server.js');
 const { makeConfig, NODES } = require('../runtime/world-server/src/config.js');
 const { loadWorlds, publicAddress } = require('./worlds-config.js');
 const { bindHost } = require('../runtime/world-server/src/local-only.js');
+const { createPresenceOwners } = require('../runtime/world-server/src/runtime-presence-owners.js');
 const { linkPortalArrivals } = require('../runtime/world-server/src/portal-standard.js');
 
 // The worlds come from the configuration file (worlds.json, or the file named by OSL_WORLDS): one world
@@ -46,12 +47,13 @@ function worldConfig(world, addressByLocation) {
   const spatial_anchors = { graphs: [ { id: 1, geoPose: { position: world.anchor, angles: ZERO_ANGLES } } ] };
   return {
     ...base, http_port: world.port, portals, preview, room, spatial_anchors,
+    ...(world.objects ? { scene_objects: world.objects } : {}),
     public_base_url: PUBLIC_ORIGIN ? `${PUBLIC_ORIGIN}/w/${world.key}` : undefined,
   };
 }
 
-function startWorld(world, addressByLocation) {
-  const cfg = worldConfig(world, addressByLocation);
+function startWorld(world, addressByLocation, presenceOwners) {
+  const cfg = { ...worldConfig(world, addressByLocation), presence_owners: presenceOwners };
   const built = createServer(world.template === world.key ? world.key : (world.template || 'b'), cfg);
   return new Promise((resolve, reject) => {
     const onError = (error) => built.closeAll().finally(() => reject(new Error(`${world.name} (${world.key}) could not listen on port ${world.port}: ${error.message}`)));
@@ -90,8 +92,9 @@ async function startWorlds(worlds) {
     const location = world.template === world.key ? NODES[world.key].location_id : world.location_id;
     addressByLocation[location] = publicAddress(world);
   }
-  const servers = [];
-  for (const world of worlds) servers.push(await startWorld(world, addressByLocation));
+  // One table for all of them: whoever has an id in one of these worlds has it in the others.
+  const servers = [], presenceOwners = createPresenceOwners();
+  for (const world of worlds) servers.push(await startWorld(world, addressByLocation, presenceOwners));
   // A configured portal's destination names where it arrives: the arrival node of its counterpart.
   linkPortalArrivals(servers.map((server) => server.runtime));
   return servers;
@@ -99,7 +102,9 @@ async function startWorlds(worlds) {
 
 /** For browser scripts: this list's worlds in this process, with `backendPorts` ({ key: port }) in place of their ports. */
 async function startBackends({ backendPorts = {} } = {}) {
-  const worlds = CONFIG.worlds.map((world) => {
+  // A script that names its ports gets no added world on that world's own listed port.
+  const named = Object.keys(backendPorts).length > 0;
+  const worlds = CONFIG.worlds.filter((world) => !named || backendPorts[world.key] || world.template === world.key).map((world) => {
     const port = backendPorts[world.key];
     return port ? { ...world, port, address: `http://127.0.0.1:${port}/` } : world;
   });

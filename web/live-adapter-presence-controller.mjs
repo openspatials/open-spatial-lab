@@ -26,6 +26,11 @@ function roundedPosition(value) {
   return Array.isArray(value) ? value.slice(0, 3).map((entry) => rounded(entry, 4)) : null;
 }
 
+/** A secret nobody can guess, in the signs a world server takes. */
+function newSecret() {
+  return Array.from(globalThis.crypto.getRandomValues(new Uint8Array(24)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export function createPresenceController({
   transport,
   clientMode,
@@ -67,6 +72,16 @@ export function createPresenceController({
   let visibilityInstalled = false;
 
   const nowIso = () => new Date(nowMs()).toISOString();
+
+  // Everybody can read this page's player id on a world's list. The secret that goes with each registration is what lets
+  // this page, and nobody else, change or end that entry. The worlds of this Lab share one; a world elsewhere gets its own.
+  const secrets = new Map();
+  function secretFor(base) {
+    let place = "";
+    try { place = new URL(base).origin; } catch { /* a path: a world of this Lab */ }
+    if (!secrets.has(place)) secrets.set(place, newSecret());
+    return secrets.get(place);
+  }
 
   const documentIsHidden = () => visibilityTarget?.hidden === true;
 
@@ -162,6 +177,7 @@ export function createPresenceController({
     try {
       const output = await transport.postJson(`${base}/fabric/presence/register`, {
         ...presenceIdentity(),
+        presence_secret: secretFor(base),
         reason: spawnReason,
       });
       state.registered = true;
@@ -200,7 +216,7 @@ export function createPresenceController({
     if (!state.supported) return null;
     const base = input.base || input.baseKey || state.registered_base || getBase();
     const reason = input.reason;
-    const body = { player_id: state.player_id, reason };
+    const body = { player_id: state.player_id, presence_secret: secretFor(base), reason };
     state.depart_count += 1;
     if (input.beacon && navigatorLike && navigatorLike.sendBeacon && BlobCtor) {
       try {
@@ -233,7 +249,7 @@ export function createPresenceController({
     try {
       const output = await transport.postJson(
         `${base}/fabric/presence/heartbeat`,
-        presenceIdentity(),
+        { ...presenceIdentity(), presence_secret: secretFor(base) },
       );
       if (base !== getBase() || getHandoffInFlight()) {
         record("presence_heartbeat_stale", { base, current_base: getBase() });
@@ -321,6 +337,7 @@ export function createPresenceController({
 
   return {
     controlledIdentity,
+    secretFor,
     registerPresence,
     departPresence,
     heartbeat,

@@ -36,6 +36,12 @@
  * the record carry `osl_preferences_applied`: every member received, true when this world applied it (the lab
  * applies preferred_height_m), false otherwise. No received member is left out of it.
  *
+ * A preference this world cannot fully meet: a claim whose value is a yes or no wish (no_adverts) may carry `terms`, one
+ * plain sentence in this world's configuration that says what it can do instead. The World resource states the terms
+ * with the claim, so a visitor reads them before sending anything. A visitor who then asks for it (true) gets the
+ * claim back not satisfied, "met in part: ..." and the terms, and the outcome rule above does the rest: the entry is
+ * in part when the claim is optional.
+ *
  * The pilot statement (User.pilot): a join carries `pilot`, what the visitor states about who is at the controls
  * (human, agent or hybrid; PILOTS). This world copies it onto the User it makes and never supplies human, agent or
  * hybrid. A join with another value gives "deny" with the reason, like a failed holder proof (every claim asked for
@@ -65,6 +71,8 @@ const { pathToFileURL } = require('url');
 const WEB = path.join(__dirname, '..', '..', '..', 'web');
 const MAX_AGE_MS = 2 * 60 * 1000;
 const FUTURE_SKEW_MS = 30 * 1000;
+/** What strangers may leave here: records of joins, users present, the characters of all their data, and of one reason, nonce, name or address. */
+const RECORDS_KEPT = 5000, USERS_KEPT = 1000, USER_CHARS_KEPT = 8e6, REASON_CHARS = 300, NONCE_CHARS = 200, NAME_CHARS = 200, ADDRESS_CHARS = 4096;
 
 let modules = null;
 async function load()
@@ -263,7 +271,7 @@ const BCP47 = /^(?:(?:[A-Za-z]{2,3}(?:-[A-Za-z]{3}){0,3}|[A-Za-z]{4,8})(?:-[A-Za
  */
 const PREFERENCE_MEMBERS = Object.freeze({
     preferred_height_m : isPositive,
-    language : (v) => typeof v === 'string' && BCP47.test(v),
+    language : (v) => typeof v === 'string' && v.length <= 100 && BCP47.test(v),
     captions : isBool,
     reduced_motion : isBool,
     seated : isBool,
@@ -290,10 +298,11 @@ function preferencesOk(v)
  * another shape is not satisfied. A claim name the lab does not know takes any value.
  */
 const SHAPES = {
-    avatar : { ok : (v) => isObject(v) && typeof v.uri === 'string' && isHttpUrl(v.uri) && (v.label === undefined || typeof v.label === 'string'), expected : 'an object with an absolute http(s) uri' },
-    display_name : { ok : (v) => typeof v === 'string' && v.trim().length > 0, expected : 'a non-empty string' },
+    avatar : { ok : (v) => isObject(v) && typeof v.uri === 'string' && v.uri.length <= ADDRESS_CHARS && isHttpUrl(v.uri) && (v.label === undefined || typeof v.label === 'string'), expected : 'an object with an absolute http(s) uri' },
+    display_name : { ok : (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= NAME_CHARS, expected : 'a non-empty string' },
     preferences : { ok : preferencesOk, expected : 'an object with at least one of ' + Object.keys(PREFERENCE_MEMBERS).join(', ') + ', each of its shape' },
     age : { ok : (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0, expected : 'a number of years' },
+    no_adverts : { ok : isBool, expected : 'true or false' },
 };
 /** The body and the items (RB.12): each check names what it expected, or gives null. */
 const DETAIL_SHAPES = { body : bodyProblem, items : itemsProblem };
@@ -318,6 +327,7 @@ function createHandshake(cfg, deps)
         name : String(c.name),
         required : c.required === true,
         ...(Array.isArray(c.issuers) ? { issuers : c.issuers.map(String) } : {}),
+        ...(typeof c.terms === 'string' && c.terms ? { terms : c.terms } : {}),
     }));
     const issues = (spec.issues || []).map(String);
     const targetHeight = isPositive(spec.target_height_m) ? spec.target_height_m : TARGET_HEIGHT_M;
@@ -338,6 +348,16 @@ function createHandshake(cfg, deps)
             claims : asked.map((c) => Object.assign({}, c, c.issuers ? { issuers : c.issuers.slice() } : {})),
             issues : issues.slice(),
         };
+    }
+
+    /** A User is present from now on. When there are too many, or their data is too much, the one who came first departs. */
+    let userChars = 0;
+    const charsOf = (user) => JSON.stringify(user).length;
+    function present(id, user)
+    {
+        users.set(id, user);
+        userChars += charsOf(user);
+        while (users.size > USERS_KEPT || (userChars > USER_CHARS_KEPT && users.size > 1)) depart(users.keys().next().value);
     }
 
     function rememberNonce(nonce, at)
@@ -372,14 +392,14 @@ function createHandshake(cfg, deps)
         const held = await signing.verifyManifestProfileA(proof, { didOrKey : manifest.subject });
         if (!held.ok) return { ok : false, reason : 'holder proof failed: not signed by the manifest subject (' + held.reason + ')' };
         if (proof.manifest_digest !== await shared.manifestDigest(manifest)) return { ok : false, reason : 'holder proof failed: it was made for another manifest' };
-        if (!sameBase(proof.audience, spec.base)) return { ok : false, reason : 'holder proof failed: it was made for ' + proof.audience + ', not this world' };
+        if (!sameBase(proof.audience, spec.base)) return { ok : false, reason : 'holder proof failed: it was made for ' + String(proof.audience).slice(0, REASON_CHARS) + ', not this world' };
         const created = Date.parse(proof.created);
         if (!Number.isFinite(created) || at - created > MAX_AGE_MS || created - at > FUTURE_SKEW_MS)
             return { ok : false, reason : 'holder proof failed: it is not fresh' };
         // The pilot statement (User.pilot): stated by the visitor; none stated is "unstated", not a reason to refuse.
         const stated = statedPilot(body);
         if (!stated.ok) return stated;
-        if (typeof proof.nonce !== 'string' || proof.nonce.length < 22) return { ok : false, reason : 'holder proof failed: no nonce' };
+        if (typeof proof.nonce !== 'string' || proof.nonce.length < 22 || proof.nonce.length > NONCE_CHARS) return { ok : false, reason : 'holder proof failed: no nonce' };
         if (seenNonces.has(proof.nonce)) return { ok : false, reason : 'holder proof failed: its nonce was already used (a replay)' };
         rememberNonce(proof.nonce, at);
         return { ok : true, reason : null, subject : manifest.subject, pilot : stated.pilot };
@@ -395,6 +415,7 @@ function createHandshake(cfg, deps)
         if (shape && !shape.ok(entry.value)) return { satisfied : false, reason : 'malformed: expected ' + shape.expected };
         const detail = DETAIL_SHAPES[claim.name] ? shapeProblem(claim.name, entry.value) : null;
         if (detail) return { satisfied : false, reason : detail };
+        if (claim.terms && entry.value === true) return { satisfied : false, reason : 'met in part: ' + claim.terms };
         let trust = shared.TRUST.SELF;
         let issuer = null;
         if (entry.credential !== undefined)
@@ -415,10 +436,12 @@ function createHandshake(cfg, deps)
         return { satisfied : true, trust };
     }
 
+    const shortened = (value) => JSON.parse(JSON.stringify(value), (_, member) => (typeof member === 'string' ? member.slice(0, 2 * REASON_CHARS) : member));
     function record(answer, extra)
     {
         const id = crypto.randomBytes(12).toString('hex');
-        const rec = {
+        // Reasons and names may repeat what a visitor sent, at any length: the record keeps the start of each.
+        const rec = shortened({
             id,
             at : new Date(now()).toISOString(),
             outcome : answer.outcome,
@@ -428,9 +451,10 @@ function createHandshake(cfg, deps)
             ...(answer.osl_preferences_applied ? { osl_preferences_applied : Object.assign({}, answer.osl_preferences_applied) } : {}),
             ...(answer.user ? { user : answer.user } : {}),
             ...(extra || {}),
-        };
+        });
         records.push(rec);
         recordsById.set(id, rec);
+        if (records.length > RECORDS_KEPT) recordsById.delete(records.shift().id);
         return rec;
     }
 
@@ -550,12 +574,13 @@ function createHandshake(cfg, deps)
             const types = Array.isArray(f['@type']) ? f['@type'] : [f['@type']];
             if (types.includes('um:AvatarFacet'))
             {
-                const modelUri = ent.model && Array.isArray(ent.model.files) && ent.model.files[0] && ent.model.files[0].uri;
+                const sentUri = ent.model && Array.isArray(ent.model.files) && ent.model.files[0] && ent.model.files[0].uri;
+                const modelUri = typeof sentUri === 'string' && sentUri.length <= ADDRESS_CHARS ? sentUri : null;
                 extracted.avatar = { uri : modelUri || 'https://local.world.example/avatar.glb', label : (ent.identity && ent.identity.displayName) || ent.avatarId || 'Avatar' };
             }
             if (types.includes('um:UserPreferencesFacet'))
             {
-                if (typeof ent.displayName === 'string' && ent.displayName.trim()) extracted.display_name = ent.displayName;
+                if (typeof ent.displayName === 'string' && ent.displayName.trim() && ent.displayName.length <= NAME_CHARS) extracted.display_name = ent.displayName;
                 const prefs = {};
                 if (isPositive(ent.preferredHeight_m)) prefs.preferred_height_m = ent.preferredHeight_m;
                 if (typeof ent.language === 'string') prefs.language = ent.language;
@@ -605,7 +630,7 @@ function createHandshake(cfg, deps)
             user.pilot = pilot;
             if (isObject(extracted.avatar) && typeof extracted.avatar.uri === 'string') user.AvatarURI = extracted.avatar.uri;
             if (isObject(extracted.preferences)) user.osl_preferences = JSON.parse(JSON.stringify(extracted.preferences));
-            users.set(id, user);
+            present(id, user);
             answer.user = 'wow/user/' + id;
             emitEvent({ type : 'user_joined', user : Object.assign({}, user), urls : [ 'wow/user/' + id ] });
         }
@@ -699,7 +724,7 @@ function createHandshake(cfg, deps)
                     user.osl_drawn_height_m = isPositive(preferred) ? preferred : targetHeight;
                 }
                 if (Array.isArray(accepted.items)) user.items = JSON.parse(JSON.stringify(accepted.items));
-                users.set(id, user);
+                present(id, user);
                 answer.user = 'wow/user/' + id;
                 emitEvent({ type : 'user_joined', user : Object.assign({}, user), urls : [ 'wow/user/' + id ] });
             }
@@ -723,14 +748,22 @@ function createHandshake(cfg, deps)
         const user = users.get(key);
         if (!user) return null;
         users.delete(key);
+        userChars -= charsOf(user);
         emitEvent({ type : 'user_left', userId : key, user : { id : key, name : user.name }, urls : [ 'wow/user/' + key ] });
         return Object.assign({}, user);
+    }
+
+    /** Drop the records of joins made before `before` (ms). The world keeps them all unless it is asked to forget. */
+    function forget(before)
+    {
+        while (records.length && Date.parse(records[0].at) < before) recordsById.delete(records.shift().id);
     }
 
     return {
         worldFields,
         join,
         depart,
+        forget,
         user : (id) => (users.has(Number(id)) ? Object.assign({}, users.get(Number(id))) : null),
         count : () => users.size,
         targetHeight : () => targetHeight,

@@ -201,6 +201,16 @@ Without Compose: `docker build -t open-spatial-lab .`, then `docker run --rm -p 
 
 Inside the container only the frontend listens on a network address (`OSL_FRONTEND_HOST=0.0.0.0`); the world servers stay on 127.0.0.1 behind it. The container sets neither `OSL_BIND_HOST` nor `OSL_PLACEMENT_WRITES`, so placement writes are refused. Compose publishes on 127.0.0.1 only; change the left side of the port line to share it on a network.
 
+### Limits on open lines
+
+The frontend limits the WebSocket lines it holds, so one visitor cannot fill it. A page has up to three in the world it is in, so the defaults hold 200 visitors with room to spare. A line over a limit is refused with `503` and the reason.
+
+- `OSL_MAX_LINES` (default 1200): lines in all.
+- `OSL_MAX_LINES_PER_ADDRESS` (default 800): lines from one address. Visitors in one office, or behind a proxy that is not named below, share an address. An IPv6 `/64` network counts as one address.
+- `OSL_TRUSTED_PROXIES` (default none): the addresses or ranges of your own reverse proxies, such as `10.0.0.5, 172.16.0.0/12`. Only for a request that comes from one of them does `X-Forwarded-For` say who the visitor is. Set it when a proxy stands in front of the frontend, and then lower the limit for one address if you like.
+
+A page that only listens keeps its lines: the world server pings each one, and a browser answers by itself. A line that answers nothing for about a minute is closed.
+
 Container support is by Arjun Rai Gupta of VDC (`vdc-lab` on GitHub), taken from commit `3652e44ca6` of `vdc-lab/open-spatial-lab`, Apache-2.0. See `THIRD_PARTY_NOTICES.md`.
 
 ## Stop and clean up

@@ -233,6 +233,9 @@ export function createApplicationStatusPanel({
   function handleConnectionApiRequest(event) {
     const request = event.detail || {};
     if (connectionPresentation.state === "loading") return;
+    // Another world that does not answer is that world's matter: its portal says so. This card is about the world shown.
+    const asked = /^\/api\/([^/?]+)/.exec(String(request.path || "")), shown = /^\/api\/([^/?]+)/.exec(String(getAdapter()?.base || ""));
+    if (asked && shown && asked[1] !== shown[1]) return;
     if (
       request.ok &&
       (connectionPresentation.state === "disconnected" ||

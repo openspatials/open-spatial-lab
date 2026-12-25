@@ -36,10 +36,11 @@ const mutations = {
   },
   "hidden-control-focus-leak": () => {
     sources.index = sources.index.replace(
-      "#btn-semantic-destinations, #btn-runtime-tweaks { display: none; }",
-      "#btn-semantic-destinations, #btn-runtime-tweaks { display: inline-flex; }",
+      "#btn-runtime-tweaks { display: none; }",
+      "#btn-runtime-tweaks { display: inline-flex; }",
     );
   },
+  "destinations-hidden-from-visitors": () => { sources.destinations = sources.destinations.replace("toggle.hidden = !getSnapshot().isPlayer;", "toggle.hidden = true;"); },
   "hidden-control-accessibility-leak": () => {
     sources.index = sources.index.replace('aria-hidden="true" tabindex="-1" hidden', "hidden");
   },
@@ -85,7 +86,7 @@ await check("return control contains the exact capital L decorative symbol", () 
   assert.doesNotMatch(lobbyMarkup, /⌂|<svg/);
 });
 
-await check("hidden Destinations compatibility control retains its local decorative map", () => {
+await check("Destinations control retains its local decorative map", () => {
   assert.match(destinationsMarkup, /<svg class="header-action-icon"[\s\S]*?aria-hidden="true" focusable="false">/);
   assert.match(destinationsMarkup, /d="m3 5\.5 6-2 6 2 6-2v15l-6 2-6-2-6 2z"/);
   assert.doesNotMatch(destinationsMarkup, />\s*Destinations\s*</);
@@ -103,21 +104,22 @@ await check("Views keeps exactly one existing launcher click owner", () => {
   assert.match(sources.launcher, /showLauncher\(\{ dismissible: true \}\)/);
 });
 
-await check("hidden Destinations compatibility control keeps exactly one toggle click owner", () => {
+await check("Destinations control keeps exactly one toggle click owner", () => {
   assert.equal((sources.destinations.match(/listen\(lookup\("btn-semantic-destinations"\), "click"/g) || []).length, 1);
   assert.match(sources.destinations, /openState \? close\(\) : open\(\)/);
 });
 
 await check("names, tooltips, ids, test ids, and controls relationship remain exact", () => {
   assert.match(viewsMarkup, /id="btn-views-home"[\s\S]*?data-testid="views-home" title="Open mission views" aria-label="Open mission views"/);
-  assert.match(destinationsMarkup, /id="btn-semantic-destinations"[\s\S]*?data-testid="semantic-destinations-toggle" aria-expanded="false"[\s\S]*?aria-controls="semantic-destinations-panel"[\s\S]*?title="World destinations" aria-label="Open world destinations"[\s\S]*?aria-hidden="true" tabindex="-1" hidden/);
+  assert.match(destinationsMarkup, /id="btn-semantic-destinations"[\s\S]*?data-testid="semantic-destinations-toggle" aria-expanded="false"[\s\S]*?aria-controls="semantic-destinations-panel"[\s\S]*?title="What is here" aria-label="What is here" hidden>/);
+  assert.match(sources.destinations, /toggle\.hidden = !getSnapshot\(\)\.isPlayer;/);
   assert.match(runtimeMarkup, /id="btn-runtime-tweaks"[\s\S]*?data-testid="runtime-tweak-toggle" aria-expanded="false"[\s\S]*?aria-controls="runtime-tweak-palette"[\s\S]*?aria-label="Open runtime tweak palette" aria-hidden="true" tabindex="-1" hidden/);
   assert.match(lobbyMarkup, /id="btn-return-lobby"[\s\S]*?data-testid="return-lobby-button"[\s\S]*?title="Return to lobby" aria-label="Return to lobby" hidden/);
 });
 
 await check("removed controls stay out of layout, focus, and accessibility while retaining compatibility DOM", () => {
-  assert.match(sources.index, /#btn-semantic-destinations, #btn-runtime-tweaks \{ display: none; \}/);
-  assert.match(sources.e2e, /ownerHiddenControls: \["btn-semantic-destinations", "btn-runtime-tweaks"\]/);
+  assert.match(sources.index, /#btn-runtime-tweaks \{ display: none; \}/);
+  assert.match(sources.e2e, /ownerHiddenControls: \["btn-runtime-tweaks"\]/);
   assert.match(sources.e2e, /assert\.equal\(hiddenControl\.display, "none"/);
   assert.match(sources.e2e, /assert\.equal\(hiddenControl\.ariaHidden, "true"/);
   assert.match(sources.e2e, /assert\.equal\(hiddenControl\.tabIndex, -1/);
@@ -148,6 +150,7 @@ await check("headed driver reaches every remaining visible Player header control
   const block = sources.e2e.match(/const controls = Object\.freeze\(\[([\s\S]*?)\n\]\);/)?.[1] || "";
   const ids = [
     "btn-views-home",
+    "btn-semantic-destinations",
     "btn-camera-toggle",
     "btn-switch-avatar",
     "btn-refresh-settings",
@@ -167,8 +170,8 @@ await check("headed driver reaches every remaining visible Player header control
 });
 
 await check("headed driver documents and reaches the complete source/server sequence", () => {
-  assert.match(sources.index, /#btn-camera-toggle\[hidden\], #btn-switch-avatar\[hidden\], #btn-return-lobby\[hidden\] \{ display: none; \}/);
-  assert.match(sources.index, /#btn-semantic-destinations, #btn-runtime-tweaks \{ display: none; \}/);
+  assert.match(sources.index, /#btn-camera-toggle\[hidden\], #btn-switch-avatar\[hidden\], #btn-return-lobby\[hidden\], #btn-semantic-destinations\[hidden\] \{ display: none; \}/);
+  assert.match(sources.index, /#btn-runtime-tweaks \{ display: none; \}/);
   assert.match(sources.e2e, /const expectedSourceOrder = Object\.freeze\(\[[\s\S]*?"btn-camera-toggle"[\s\S]*?"btn-rail-toggle"[\s\S]*?\]\);/);
   assert.match(sources.e2e, /role=source&active=source&intro=0/);
   assert.match(sources.e2e, /assert\.deepEqual\(sourceVisibleOrder, expectedSourceOrder/);

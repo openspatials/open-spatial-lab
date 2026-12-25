@@ -94,8 +94,8 @@ try {
     const r=runtime('capacity');
     const sweepersBefore=[...intervals.values()].filter(t=>t.ms===1000).length;
     for(const method of ['registerPresence','heartbeatPresence','departPresence'])assert.throws(()=>r[method]({}),/player_id required/);
-    for(let i=0;i<64;i++)r.registerPresence({player_id:'p'+i,requested_ttl_ms:60000});
-    assert.equal(r.getState().session.connected_clients.length,64);
+    for(let i=0;i<256;i++)r.registerPresence({player_id:'p'+i,requested_ttl_ms:60000});
+    assert.equal(r.getState().session.connected_clients.length,256);
     assert.throws(()=>r.registerPresence({player_id:'overflow'}),/registry full/);
     assert.equal(r.registerPresence({player_id:'p0'}).registered,true);
     assert.equal([...intervals.values()].filter(t=>t.ms===1000).length,sweepersBefore+1,'one sweeper for every register and re-register in this runtime');

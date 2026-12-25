@@ -7,8 +7,8 @@
  *
  * THE SETTING. A world's `auth` is "required" or "off" (default "off"). Off, nothing here runs: the world answers as
  * it always has (its open reads, and the local-only rule for writes). Required, every request needs a token and a
- * grant, except the open routes world-auth-policy.js names. The local-only placement rule (local-only.js) stays as
- * it is: a write needs both, the local-only conditions and a token with `write`.
+ * grant, except the open routes world-auth-policy.js names. A write is then decided by the grant records alone, wherever
+ * the server is bound; the local-only placement rule (local-only.js) guards the worlds whose `auth` is off.
  *
  * THE AUTHORIZATION SERVER (cfg.auth_server):
  *   resource      the world's base URL; every token this world accepts names it as its audience (RFC 8707). Default:
@@ -27,6 +27,7 @@
  *                 subject of a token exchange (public_key: the issuer's Ed25519 key, 32 bytes in hex). trust.add()
  *                 and trust.withdraw() change the list; a withdrawn issuer's tokens are refused from then on.
  *   token_ttl_s   how long a token lives (default 300 s).
+ *   log_size, log_each   how many decisions the log keeps, in all (default 1000) and for each subject (default: no limit).
  * Served (outside the world's base path, as RFC 9728 §3 and RFC 8414 §3 derive the addresses):
  *   GET {origin}/.well-known/oauth-protected-resource{path prefix}     protected resource metadata: resource (the
  *       base URL), authorization_servers, scopes_supported, bearer_methods_supported ["header"]
@@ -54,7 +55,8 @@
  * STREAMS. A browser cannot add a header to a WebSocket, so on /events and /runtime-state the token is the stream's
  * first message ({ "type": "auth", "token": "..." }). A stream with no valid token, or whose holder has no observe
  * grant, is closed (1008) before anything is sent; one whose grant is withdrawn, or whose token expires, is closed
- * within 5 seconds (at once on a withdrawal; a sweep each second catches expiry).
+ * within 5 seconds (at once on a withdrawal; a sweep each second catches expiry). On /presence the observe grant opens
+ * the line and no more: to join takes the enter grant, and to be told of anybody else takes the presence grant.
  *
  * DELEGATION (RFC 8693, the delegation form: there is always an actor). An exchange takes:
  *   subject_token  the token of the party acted for: a token of this world, or of an issuer on its trusted list
@@ -141,6 +143,7 @@ function createGrantStore(now)
     const records = [];
     const listeners = new Set();
     let next = 1;
+    const endOf = (r) => Math.min(...[ r.withdrawn_at, r.expires_at ].map((t) => (t ? Date.parse(t) : Infinity)));
     const isActive = (r, at) => !r.withdrawn_at && (!r.expires_at || Date.parse(r.expires_at) > at);
     const actingFor = (r, principal) => !!r.acting_for && r.acting_for === principal.sub && (r.subject_issuer || null) === (principal.iss || null);
     const changed = (rec) => { for (const fn of listeners) { try { fn(rec); } catch (e) { /* a listener's own failure */ } } };
@@ -190,6 +193,11 @@ function createGrantStore(now)
             return records.filter((r) => r.subject === actor && actingFor(r, principal) && isActive(r, at)).map((r) => Object.assign({}, r));
         },
         records : () => records.map((r) => Object.assign({}, r)),
+        /** Drop the records that ended (withdrawn or expired) before `before`, in ms. */
+        forget(before)
+        {
+            for (let i = records.length - 1; i >= 0; i--) if (endOf(records[i]) < before) records.splice(i, 1);
+        },
         onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     };
 }
@@ -220,6 +228,11 @@ function createTrustStore(now)
             return entries.find((e) => e.issuer === issuer && !e.withdrawn_at) || null;
         },
         list : () => entries.map((e) => Object.assign({}, e)),
+        /** Drop the entries withdrawn before `before`, in ms. */
+        forget(before)
+        {
+            for (let i = entries.length - 1; i >= 0; i--) if (entries[i].withdrawn_at && Date.parse(entries[i].withdrawn_at) < before) entries.splice(i, 1);
+        },
     };
 }
 
@@ -237,6 +250,8 @@ function createWorldAuth(cfg, deps)
     const withSlash = (u) => (String(u).endsWith('/') ? String(u) : String(u) + '/');
     const RESOURCE = withSlash(settings.resource || (cfg.handshake && cfg.handshake.base) || ('http://127.0.0.1:' + (deps.port || cfg.http_port) + basePath + '/'));
     const ISSUER = String(settings.issuer || RESOURCE);
+    const LOG_KEPT = settings.log_size || LOG_SIZE;
+    const LOG_EACH = settings.log_each || Infinity;
     const TTL_S = Number.isFinite(settings.token_ttl_s) && settings.token_ttl_s > 0 ? settings.token_ttl_s : DEFAULT_TTL_S;
     // RFC 9728 §3.1 and RFC 8414 §3.1: the well-known name goes between the host and the path, and a terminating
     // slash of the path is removed first.
@@ -416,7 +431,9 @@ function createWorldAuth(cfg, deps)
             actors : verified.actors.map((a) => a.sub),
             decision,
         });
-        if (log.length > LOG_SIZE) log.splice(0, log.length - LOG_SIZE);
+        const same = (d) => d.subject === verified.claims.sub;
+        if (LOG_EACH < Infinity && log.filter(same).length > LOG_EACH) log.splice(log.findIndex(same), 1);
+        if (log.length > LOG_KEPT) log.splice(0, log.length - LOG_KEPT);
     }
 
     /** Whether the holder of a verified token is shown people (the presence grant), read now. */
@@ -499,7 +516,10 @@ function createWorldAuth(cfg, deps)
         {
             const text = Buffer.from(basic[1], 'base64').toString('utf8');
             const at = text.indexOf(':');
-            if (at > 0) { id = decodeURIComponent(text.slice(0, at)); secret = decodeURIComponent(text.slice(at + 1)); }
+            // A percent sign that starts no escape is a wrong name, not a reason to stop: this runs from the request's own
+            // 'end' event, where a throw ends the process.
+            try { if (at > 0) { id = decodeURIComponent(text.slice(0, at)); secret = decodeURIComponent(text.slice(at + 1)); } }
+            catch (e) { return null; }
         }
         else if (form.get('client_id')) { id = form.get('client_id'); secret = form.get('client_secret'); }
         if (!id || secret === null || !clients.has(id)) return null;
@@ -595,7 +615,7 @@ function createWorldAuth(cfg, deps)
 
     /**
      * The check of one request (see THE CHECK above). Calls next() when the request may go on, with
-     * req.oslAuth = { subject, scopes, presence }; otherwise answers it. The request body is held while the token is
+     * req.oslAuth = { subject, actor, scopes, presence }; otherwise answers it. The request body is held while the token is
      * verified, so the handler that runs next still reads all of it.
      */
     function gate(req, res, next)
@@ -623,18 +643,41 @@ function createWorldAuth(cfg, deps)
         verifyToken(token).then((verified) => {
             if (!verified.ok) { req.resume(); return refuse(req, res, 401, 'invalid_token', need, verified.reason); }
             if (!covers(verified, need)) { req.resume(); note(req, p, verified, 'refused'); return refuse(req, res, 403, 'insufficient_scope', need, 'no grant of this world covers ' + need.scope + (need.resource === 'users' ? ' of its User resources' : '')); }
-            if (need.ownUser !== undefined && owners.get(String(need.ownUser)) !== verified.claims.sub) { req.resume(); note(req, p, verified, 'refused'); return refuse(req, res, 403, 'insufficient_scope', need, 'a visitor may remove only its own User'); }
+            if (need.ownUser !== undefined && owners.get(String(need.ownUser)) !== ownerKey(verified.claims.sub, (verified.actors[0] || {}).sub)) { req.resume(); note(req, p, verified, 'refused'); return refuse(req, res, 403, 'insufficient_scope', need, 'a visitor may remove only its own User'); }
             note(req, p, verified, 'allowed');
-            req.oslAuth = { subject : verified.claims.sub, scopes : verified.scopes.slice(), presence : presenceOf(verified) };
+            req.oslAuth = { subject : verified.claims.sub, actor : verified.actors.length ? verified.actors[0].sub : null, scopes : verified.scopes.slice(), presence : presenceOf(verified) };
+            req.oslRecheck = () => {
+                const lapsed = !(now() / 1000 < verified.claims.exp);
+                if (!lapsed && covers(verified, need)) return true;
+                note(req, p, verified, 'refused');
+                refuse(req, res, lapsed ? 401 : 403, lapsed ? 'invalid_token' : 'insufficient_scope', need, lapsed ? 'the token has expired' : 'no grant of this world covers ' + need.scope);
+                return false;
+            };
             next();
             req.resume();
         }).catch((e) => { req.resume(); refuse(req, res, 401, 'invalid_token', need, 'the token could not be checked: ' + String(e && e.message || e)); });
     }
 
-    /** The User a join made belongs to its visitor: only that visitor's DELETE may remove it. */
-    function ownUser(userId, subject)
+    /**
+     * The User a join made belongs to whoever made it: only their DELETE may remove it. One made by an `actor` for a
+     * subject is that actor's, and the subject's own User is not.
+     */
+    const ownerKey = (subject, actor) => JSON.stringify([ subject, actor || null ]);
+    function ownUser(userId, subject, actor)
     {
-        if (userId !== undefined && userId !== null && subject) owners.set(String(userId), subject);
+        if (userId !== undefined && userId !== null && subject) owners.set(String(userId), ownerKey(subject, actor));
+    }
+
+    /**
+     * Drop what ended before `before` (ms): grant records and trusted issuers. `goneUsers` are the ids of Users who have
+     * left, `goneSubjects` the subjects whose decisions are dropped from the log.
+     */
+    function forget(before, goneUsers = [], goneSubjects = [])
+    {
+        if (goneSubjects.length) for (let i = log.length - 1; i >= 0; i--) if (goneSubjects.includes(log[i].subject)) log.splice(i, 1);
+        grants.forget(before);
+        trust.forget(before);
+        for (const id of goneUsers) owners.delete(String(id));
     }
 
     /**
@@ -683,6 +726,12 @@ function createWorldAuth(cfg, deps)
         };
     }
 
+    /** What the holder of a /presence line may do, read at each question: join (enter), and be told of people (the presence grant). */
+    function lineRights(verified)
+    {
+        return { mayEnter : () => covers(verified, policy.ENTER_NEED), maySeePeople : () => presenceOf(verified) };
+    }
+
     /** A value of a path that shows people, as this request's reader may see it. */
     function peopleView(req, value)
     {
@@ -717,9 +766,11 @@ function createWorldAuth(cfg, deps)
         gate,
         tokenInUrl,
         ownUser,
+        forget,
         authorizeStream,
         watchStream,
         streamView,
+        lineRights,
         peopleView,
         placementsView,
         worldView,

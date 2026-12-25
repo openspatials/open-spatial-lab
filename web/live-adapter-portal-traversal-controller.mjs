@@ -957,7 +957,7 @@ export function createPortalTraversalHandoffController(options) {
     const packet = await postExitIntent(`${host.base}/portal/exit-intent`, {
       portal_id: crossingPortalKey,
       ...(registration && registration.supported && exiting && exiting.player_id
-        ? { player_id: exiting.player_id }
+        ? { player_id: exiting.player_id, presence_secret: presence.secretFor?.(host.base) }
         : {}),
     }, operation);
     if (!isCurrentOperation(operation)) return;

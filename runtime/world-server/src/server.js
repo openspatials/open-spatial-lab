@@ -12,6 +12,8 @@
  *   GET  /wow/world              (WoW OpenAPI `World` schema shape)
  *   GET  /wow/location           (stable backend location/resource contract)
  *   GET  /wow/graph              (configured authored WoW graph, when present)
+ *   GET  /wow/contents           (what is in the world: each object's name, state and action, and the portals;
+ *                                 a lab extension, world-contents.js. POST /wow/contents/{node}/act does the action)
  *   GET  /wow/portal/{portalId}  (integer id per WoW OpenAPI -> strict `Portal`
  *                                 shape; legacy string portal_id kept as a
  *                                 labeled compatibility alias)
@@ -89,12 +91,15 @@ const { createWorldAuth } = require('./world-auth');
 // A running world inside a world (iteration 7): a small live game a world runs on its own server, only when its
 // config asks for it (cfg.game; runtime-game.js).
 const { createGame } = require('./runtime-game');
+const { createWorldContents, actedNode, CONTENTS_PATH } = require('./world-contents');
 // the PURE structural classifier for incoming node bodies.
 // It is what produces `embedded_children_not_supported` (+ machine-readable
 // remedies) instead of a bare schema error, and CONF-1 keeps that richer refusal
 // reachable now that ajv runs on every request.
 const { inspectIncomingForest, inspectIncomingTransforms } = require('./spatial-graph');
 const { createPresenceWsService } = require('./runtime-presence-ws');
+const { createPresenceOwners, idOf } = require('./runtime-presence-owners');
+const { pipeline } = require('stream');
 
 // the local fresh-slate operator refuses old or mixed
 // backend builds before its first mutation. Increment this only when the
@@ -112,7 +117,9 @@ function createServer(role, extraOpts)
     // Nodes that mirror another world's data point are kept up to date by observing it.
     const mirrors = cfg.mirrors === false ? null : createMirrors(runtime, { token : cfg.mirror_token });
     const game = cfg.game && typeof cfg.game === 'object' ? createGame(runtime, cfg.game) : null;
-    const presenceWs = createPresenceWsService({ runtime, cfg });
+    // Who may change an entry of the list of people. Several worlds of one launch may share the table.
+    const presenceOwners = cfg.presence_owners || createPresenceOwners();
+    const presenceWs = createPresenceWsService({ runtime, cfg, owners : presenceOwners });
 
     /*
      * WHERE the node binds vs WHAT the fixture declares.
@@ -219,6 +226,8 @@ function createServer(role, extraOpts)
     // Which nodes a reader may not see (cfg.read_policy.refusesNode(graphId, nodeId) -> true). A refused
     // node answers 403, and the canonical form of its parent leaves it out.
     const READ_POLICY = cfg.read_policy && typeof cfg.read_policy.refusesNode === 'function' ? cfg.read_policy : null;
+
+    const contents = createWorldContents(runtime, { title : cfg.title || runtime.LOCATION_ID, refusesRead });
 
     function wowTypeFor(req)
     {
@@ -343,6 +352,7 @@ function createServer(role, extraOpts)
     // travelers do) are served read-only from the lab's web assets, with the world's cross-origin policy, so a
     // page on another origin can load them.
     const ASSET_ROOT = require('path').join(__dirname, '..', '..', '..', 'web', 'assets');
+    const ASSET_STILL_MS = 60000;
     const ASSET_TYPES = {
         '.glb' : 'model/gltf-binary', '.gltf' : 'model/gltf+json', '.bin' : 'application/octet-stream',
         '.png' : 'image/png', '.jpg' : 'image/jpeg', '.jpeg' : 'image/jpeg', '.webp' : 'image/webp', '.ktx2' : 'image/ktx2',
@@ -361,7 +371,9 @@ function createServer(role, extraOpts)
         applyCors(req, res);
         res.writeHead(200, { 'Content-Type' : type, 'Content-Length' : stat.size, 'Cache-Control' : 'public, max-age=3600' });
         if (req.method === 'HEAD') return res.end();
-        fs.createReadStream(file).pipe(res);
+        // A visitor who goes, or who stops reading, takes the open file with it.
+        res.setTimeout(ASSET_STILL_MS, () => res.destroy());
+        pipeline(fs.createReadStream(file), res, () => {});
     }
 
     // Called by sendJson for EVERY JSON response. Non-/wow paths are untouched.
@@ -557,7 +569,43 @@ function createServer(role, extraOpts)
     // 413. The rest of an oversized body is discarded, not buffered; the 413 answer closes
     // the connection (sendBodyError). The handler runs from the request stream's own events,
     // outside the try in createServer, so a throw from it is answered here with `res`.
-    const MAX_BODY_BYTES = 1e6;
+    const MAX_BODY_BYTES = cfg.max_body_bytes || 1e6;
+    // A body nested deeper than this can be read and not written again: whatever kept it would fail at every later answer.
+    // A tree of nodes may be 64 nodes deep, two levels each; the node routes refuse a deeper one themselves, with its path.
+    const MAX_BODY_DEPTH = 200;
+    // What the streams of this world may keep waiting for readers who do not read: all of them together, and each.
+    const MAX_WAITING_BYTES = 8e6, MIN_WAITING_BYTES = 256e3, ALL_WAITING_BYTES = 64e6;
+    // Open streams of this world, and the longest message a stream takes in (a token or one step of a visitor).
+    const MAX_STREAMS = 2000, MAX_INBOUND_BYTES = 131072;
+    // A reader that only listens sends nothing by itself, so its silence says nothing. Every stream is asked for a sign (a
+    // ping, RFC 6455 section 5.5.2), which a browser answers without its page. One that gives none has nobody at its end.
+    const STREAM_PING_MS = cfg.stream_ping_ms || 25000, STREAM_SILENT_MS = cfg.stream_silent_ms || 60000;
+    const PING = Buffer.from([ 0x89, 0x00 ]);
+    const streams = new Map(); // socket -> { heardAt }
+    const stateFrames = new WeakMap(); // a published state -> its frame
+    const streamPings = setInterval(() => {
+        const now = performance.now();
+        for (const [ socket, stream ] of streams)
+        {
+            if (now - stream.heardAt > STREAM_SILENT_MS) socket.destroy();
+            else if (socket.writable) socket.write(PING);
+        }
+    }, STREAM_PING_MS);
+    streamPings.unref();
+    const waitingLimit = () => Math.min(MAX_WAITING_BYTES, Math.max(MIN_WAITING_BYTES, ALL_WAITING_BYTES / Math.max(1, streams.size)));
+    /** Whether a value holds lists and objects nested deeper than `most`; it does not go down into the stack to see. */
+    function nestedDeeper(value, most)
+    {
+        let level = [ value ];
+        for (let depth = 0; level.length; depth += 1)
+        {
+            if (depth > most) return true;
+            const next = [];
+            for (const v of level) if (v !== null && typeof v === 'object') for (const member of Object.values(v)) if (member !== null && typeof member === 'object') next.push(member);
+            level = next;
+        }
+        return false;
+    }
     function readBody(req, res, cb)
     {
         let data = '';
@@ -565,6 +613,8 @@ function createServer(role, extraOpts)
         const finish = (err, value) => {
             if (settled) return;
             settled = true;
+            // A body may arrive long after the check let the request go on: what allowed it is looked at again.
+            if (!err && req.oslRecheck && !req.oslRecheck()) return;
             try { cb(err, value); }
             catch (failure) { rejectUnreadableRequest(res, failure); }
         };
@@ -582,6 +632,8 @@ function createServer(role, extraOpts)
             let parsed;
             try { parsed = JSON.parse(data); }
             catch (err) { return finish(err, null); }
+            if (nestedDeeper(parsed, MAX_BODY_DEPTH))
+                return finish(Object.assign(new Error('body_too_deep'), { status : 422 }), null);
             finish(null, parsed);
         });
         req.on('error', err => finish(err, null));
@@ -594,6 +646,8 @@ function createServer(role, extraOpts)
             res.setHeader('Connection', 'close');
             return sendJson(res, 413, { ok : false, error : 'payload_too_large', limit_bytes : MAX_BODY_BYTES });
         }
+        if (err && err.status === 422)
+            return sendJson(res, 422, { ok : false, error : res.req.url.includes('/wow/spatial/') ? 'node_tree_too_deep' : 'body_too_deep', limit_levels : MAX_BODY_DEPTH });
         return sendJson(res, 400, { ok : false, error : 'bad_json' });
     }
 
@@ -612,6 +666,28 @@ function createServer(role, extraOpts)
         if (res.headersSent) { res.destroy(); return; }
         return sendJson(res, unreadable ? 400 : 500, { ok : false, error : unreadable ? 'bad_request_target' : 'internal_error' });
     }
+    /**
+     * One change of the list of people, by the one who has the id (runtime-presence-owners.js). Calls change(body) and
+     * answers with its result and the secret of the entry; anybody else is refused.
+     */
+    function changeOwnEntry(res, body, change)
+    {
+        const { presence_secret : given, ...entry } = body && typeof body === 'object' ? body : {};
+        const id = idOf(entry);
+        if (id && !mayChange(id, given)) return refuseEntry(res);
+        const out = change(entry);
+        return sendJson(res, out.status || 200, Object.assign(out.body, id ? { presence_secret : presenceOwners.claim(id, given) } : {}));
+    }
+    function refuseEntry(res)
+    {
+        return sendJson(res, 403, { ok : false, error : 'presence_not_yours',
+            message : 'This id is on the list for somebody else. The answer to a registration holds the presence_secret that later changes of the entry need.' });
+    }
+    /** Whether a caller may change the entry `id`: its owner, or anybody when nobody has it. An entry that is listed and has
+     *  no owner was made by this server itself, for a connected visitor, whose line is the proof. */
+    const mayChange = (id, secret) => (presenceOwners.has(id) ? presenceOwners.owns(id, secret) : !runtime.isPresenceListed(id));
+
+    const writePolicy = () => localOnly.placementPolicy(server, process.env, !!auth);
     function handleRequest(req, res)
     {
         // Permissions (iteration 6): every request passes the world's check first, which answers it or lets it go on.
@@ -663,11 +739,12 @@ function createServer(role, extraOpts)
 
         // The local-only switch (runtime/world-server/src/local-only.js): the routes the placement tool writes
         // through answer only when this server is bound to 127.0.0.1, judged by the socket's bound address.
-        // Elsewhere they are refused with the reason. Answered before the contract layer: it is not a contract
+        // Elsewhere they are refused with the reason. A world that requires a pass has decided already, above, from its
+        // permission records. Answered before the contract layer: it is not a contract
         // operation, and the same refusal serves every route of those families.
         if (localOnly.isPlacementWrite(req.method, path))
         {
-            const policy = localOnly.placementPolicy(server);
+            const policy = writePolicy();
             if (!policy.allowed)
                 return sendJson(res, 403, localOnly.refusalBody(policy, req.method, path));
         }
@@ -676,7 +753,7 @@ function createServer(role, extraOpts)
         if ((req.method === 'GET' || req.method === 'HEAD') && path === '/placement')
         {
             applyCors(req, res);
-            return sendJson(res, 200, localOnly.placementPolicy(server));
+            return sendJson(res, 200, writePolicy());
         }
 
         // the ONE place the request identity is
@@ -709,14 +786,14 @@ function createServer(role, extraOpts)
                 if (err) return sendBodyError(res, err);
                 const verdict = wowRequestVerdict(res, method, path, body, {});
                 if (verdict && !verdict.valid) return sendJson(res, 400, { ok : false, error : 'invalid_join', detail : verdict.errorsText });
-                handshake.join(body)
+                handshake.join(body, req.oslAuth || null)
                     .then(({ status, answer }) => {
                         // Permissions (iteration 6): the answer names the scopes granted, and the User it makes is the visitor's own.
                         if (auth && req.oslAuth)
                         {
                             answer.scope = auth.grantedScope(req.oslAuth.subject);
                             const made = /^wow\/user\/(\d+)$/.exec(answer.user || '');
-                            if (made) auth.ownUser(made[1], req.oslAuth.subject);
+                            if (made) auth.ownUser(made[1], req.oslAuth.subject, req.oslAuth.actor);
                         }
                         return sendWow(req, res, status, Object.assign(answer, { proof_boundary : runtime.getWowProofBoundary() }));
                     })
@@ -792,6 +869,18 @@ function createServer(role, extraOpts)
             res.writeHead(200, { 'Content-Type' : 'application/ld+json', 'Content-Length' : Buffer.byteLength(body),
                 ETag : wowEtag('application/ld+json', body) });
             return res.end(req.method === 'HEAD' ? undefined : body);
+        }
+
+        if (method === 'GET' && path === CONTENTS_PATH)
+            return sendJson(res, 200, contents.list());
+
+        if (method === 'POST' && actedNode(path) !== null)
+        {
+            return readBody(req, res, (err, body) => {
+                if (err) return sendBodyError(res, err);
+                const { status, body : answer } = contents.act(actedNode(path), body && body.action);
+                return sendJson(res, status, answer);
+            });
         }
 
         if (method === 'GET' && path === '/wow/location')
@@ -883,6 +972,9 @@ function createServer(role, extraOpts)
             // record of the join stays (iteration 5, departing).
             if (handshake && /^\d+$/.test(userId) && handshake.user(userId))
                 return sendJson(res, 200, { ok : true, deleted : true, userId, departed : handshake.depart(userId) });
+            // A present user is somebody's entry of the list of people: its owner's secret comes in a header, as a DELETE has no body.
+            const present = runtime.presenceEntries().find(entry => String(entry.wow_user_id) === userId || entry.player_id === userId);
+            if (present && !presenceOwners.owns(present.player_id, req.headers['x-osl-presence-secret'])) return refuseEntry(res);
             const r = runtime.deleteWowUser(userId);
             if (!r.ok) return sendJson(res, r.status, { ok : false, error : r.error, userId, reason : r.reason });
             return sendJson(res, 200, r.value);
@@ -1136,6 +1228,7 @@ function createServer(role, extraOpts)
                 location : runtime.LOCATION_ID,
                 world_url : '/wow/world',
                 location_url : '/wow/location',
+                contents_url : CONTENTS_PATH,
                 authored_graph_url : runtime.getWowGraph() ? '/wow/graph' : null,
                 portals : s.portals.map(p => p.portal_id),
                 session_endpoint : '/sessions',
@@ -1223,7 +1316,7 @@ function createServer(role, extraOpts)
             return readBody(req, res, (err, body) => {
                 if (err) return sendBodyError(res, err);
                 try {
-                    return sendJson(res, 201, runtime.registerPresence(body || {}));
+                    return changeOwnEntry(res, body, entry => ({ status : 201, body : runtime.registerPresence(entry) }));
                 } catch (e) {
                     return sendJson(res, 400, { ok : false, error : 'presence_register_rejected', message : e.message });
                 }
@@ -1235,7 +1328,7 @@ function createServer(role, extraOpts)
             return readBody(req, res, (err, body) => {
                 if (err) return sendBodyError(res, err);
                 try {
-                    return sendJson(res, 200, runtime.heartbeatPresence(body || {}));
+                    return changeOwnEntry(res, body, entry => ({ body : runtime.heartbeatPresence(entry) }));
                 } catch (e) {
                     return sendJson(res, 400, { ok : false, error : 'presence_heartbeat_rejected', message : e.message });
                 }
@@ -1247,6 +1340,7 @@ function createServer(role, extraOpts)
             return readBody(req, res, (err, body) => {
                 if (err) return sendBodyError(res, err);
                 try {
+                    if (idOf(body) && !mayChange(idOf(body), body.presence_secret)) return refuseEntry(res);
                     return sendJson(res, 200, runtime.departPresence(body || {}));
                 } catch (e) {
                     return sendJson(res, 400, { ok : false, error : 'presence_depart_rejected', message : e.message });
@@ -1265,7 +1359,9 @@ function createServer(role, extraOpts)
                     // same transaction that authorizes the exit (no separate goodbye packet
                     // to lose, no window in which a player is registered in two worlds).
                     // Absent for observer / `#preview` windows — they register nobody.
-                    const playerId = body && body.player_id ? String(body.player_id) : null;
+                    const playerId = idOf(body) || null;
+                    // Only the player itself can leave this way.
+                    if (playerId && !mayChange(playerId, body.presence_secret)) return refuseEntry(res);
                     const packet = runtime.recordPortalExitIntent(portalId, playerId);
                     return sendJson(res, 201, packet);
                 } catch (e) {
@@ -1361,6 +1457,16 @@ function createServer(role, extraOpts)
             socket.destroy();
             return;
         }
+        if (streams.size >= MAX_STREAMS)
+        {
+            socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+            socket.destroy();
+            return;
+        }
+        const stream = { heardAt : performance.now() };
+        streams.set(socket, stream);
+        // A reader whose machine is gone is noticed, and its line is let go.
+        socket.setKeepAlive(true, 30000);
         const key = req.headers['sec-websocket-key'];
         const accept = crypto.createHash('sha1')
             .update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
@@ -1398,14 +1504,28 @@ function createServer(role, extraOpts)
             return Buffer.concat([ header, payload ]);
         }
 
+        /** The frame of a whole state. Everybody who may see all of it gets the same one, so it is written out once. */
+        function stateFrame(snapshot)
+        {
+            const seen = view.state(snapshot);
+            if (seen !== snapshot) return encodeFrame(JSON.stringify({ type : 'state', state : seen }));
+            if (!stateFrames.has(snapshot)) stateFrames.set(snapshot, encodeFrame(JSON.stringify({ type : 'state', state : snapshot })));
+            return stateFrames.get(snapshot);
+        }
+
         function sendFrame(obj)
         {
+            // A reader that does not read is let go, before what waits for it fills the memory.
+            if (socket.writableLength > waitingLimit()) { socket.destroy(); return; }
             try { socket.write(encodeFrame(JSON.stringify(obj))); }
             catch (e) { /* socket gone */ }
         }
 
+        let ended = false;
         function closeStream(code, reason)
         {
+            if (ended) return;
+            ended = true;
             const why = Buffer.from(String(reason || ''), 'utf8');
             const body = Buffer.concat([ Buffer.from([ (code >> 8) & 0xff, code & 0xff ]), why ]);
             try { socket.write(Buffer.concat([ Buffer.from([ 0x88, body.length ]), body ])); } catch (e) {}
@@ -1486,7 +1606,17 @@ function createServer(role, extraOpts)
         else
         {
             // /runtime-state: the full-state broadcast.
-            startStream = () => { unsubscribe = runtime.subscribe(snapshot => sendFrame({ type : 'state', state : view.state(snapshot) })); };
+            // Each state is whole, so a reader who is still taking one is next sent the newest, and not every one in between:
+            // with 200 people in the world a state is some 60 kB, and there are about ten in a second.
+            let taking = false, newest = null;
+            const sendState = (snapshot) => {
+                if (taking) { newest = snapshot; return; }
+                if (ended || socket.destroyed) return;
+                taking = true;
+                newest = null;
+                socket.write(stateFrame(snapshot), (err) => { taking = false; if (!err && newest) sendState(newest); });
+            };
+            startStream = () => { unsubscribe = runtime.subscribe(sendState); };
             if (!auth) startStream();
         }
         if (auth)
@@ -1495,7 +1625,9 @@ function createServer(role, extraOpts)
             // refused, and the stream closes when that grant is withdrawn or the token expires (world-auth.js STREAMS).
             const timer = setTimeout(() => closeStream(1008, 'no access token'), EVENT_AUTH_TIMEOUT_MS);
             onMessage = (text) => {
-                onMessage = null;
+                // What comes while the token is checked is held and read after it: a page sends its join right behind.
+                const early = [];
+                onMessage = (next) => { if (early.length < 8) early.push(next); };
                 clearTimeout(timer);
                 auth.authorizeStream(text).then((granted) => {
                     if (!granted.ok) return closeStream(1008, granted.reason.slice(0, 120));
@@ -1504,12 +1636,14 @@ function createServer(role, extraOpts)
                     stopWatch = auth.watchStream(granted.verified, (why) => { unsubscribe(); closeStream(1008, why); });
                     if (wsPath === '/presence')
                     {
-                        const session = presenceWs.attach({ sendFrame, closeStream, authResult : granted });
+                        const session = presenceWs.attach({ sendFrame, closeStream, authResult : granted, rights : auth.lineRights(granted.verified) });
                         onMessage = session.onMessage;
                         unsubscribe = session.cleanup;
+                        early.forEach(take);
                     }
                     else
                     {
+                        onMessage = null;
                         startStream();
                     }
                 }).catch(() => closeStream(1011, 'the token could not be checked'));
@@ -1519,29 +1653,53 @@ function createServer(role, extraOpts)
 
         // Inbound frames (client frames are masked, RFC 6455 §5.3): the first text message may carry the
         // access token; a close frame closes. Everything else is ignored, as before.
-        let inbound = Buffer.alloc(0);
+        // The pieces of a message are joined when it is whole, or when they are many: joined at each piece, one long
+        // message in small pieces would be copied again and again. What comes after the close is not read.
+        let pieces = [], held = 0, wanted = 2;
+        /** One message, read. A fault in reading it ends this line and nothing else. */
+        function take(text)
+        {
+            if (ended || !onMessage) return;
+            try { onMessage(text); }
+            catch (err)
+            {
+                console.error('[node][' + runtime.LOCATION_ID + '] a message on ' + wsPath + ' could not be read: ' + (err && err.message || err));
+                closeStream(1011, 'the message could not be read');
+            }
+        }
         socket.on('data', (chunk) => {
-            inbound = Buffer.concat([ inbound, chunk ]);
+            stream.heardAt = performance.now();
+            if (ended) return;
+            pieces.push(chunk);
+            held += chunk.length;
+            if (held < wanted && pieces.length < 64) return;
+            let inbound = pieces.length === 1 ? chunk : Buffer.concat(pieces);
+            const keepRest = (need) => { pieces = [ inbound ]; held = inbound.length; wanted = need; };
             while (inbound.length >= 2)
             {
                 const opcode = inbound[0] & 0x0f;
                 const masked = (inbound[1] & 0x80) !== 0;
                 let len = inbound[1] & 0x7f;
                 let at = 2;
-                if (len === 126) { if (inbound.length < 4) return; len = inbound.readUInt16BE(2); at = 4; }
-                else if (len === 127) { if (inbound.length < 10) return; len = Number(inbound.readBigUInt64BE(2)); at = 10; }
+                if (len === 126) { if (inbound.length < 4) return keepRest(4); len = inbound.readUInt16BE(2); at = 4; }
+                else if (len === 127) { if (inbound.length < 10) return keepRest(10); len = Number(inbound.readBigUInt64BE(2)); at = 10; }
+                if (len > MAX_INBOUND_BYTES) { closeStream(1009, 'the message is too large'); return; }
                 const maskAt = at;
                 if (masked) at += 4;
-                if (inbound.length < at + len) return;
+                if (inbound.length < at + len) return keepRest(at + len);
                 const payload = Buffer.from(inbound.subarray(at, at + len));
                 if (masked) for (let i = 0; i < payload.length; i += 1) payload[i] ^= inbound[maskAt + (i % 4)];
                 inbound = inbound.subarray(at + len);
                 if (opcode === 0x8) { closeStream(1000, ''); return; }
-                if (opcode === 0x1 && onMessage) onMessage(payload.toString('utf8'));
+                if (opcode === 0x1) take(payload.toString('utf8'));
+                if (ended) return;
             }
+            keepRest(2);
         });
         openSockets.add(socket);
-        socket.on('close', () => { unsubscribe(); stopWatch(); openSockets.delete(socket); });
+        // Whoever goes away without a goodbye only ends its own half of the line. Nobody is there to read: the line is let go.
+        socket.on('end', () => socket.destroy());
+        socket.on('close', () => { ended = true; unsubscribe(); stopWatch(); streams.delete(socket); openSockets.delete(socket); });
         socket.on('error', () => { unsubscribe(); stopWatch(); openSockets.delete(socket); });
     });
 
@@ -1554,6 +1712,7 @@ function createServer(role, extraOpts)
     function closeAll()
     {
         return new Promise(resolve => {
+            clearInterval(streamPings);
             // stop the optional republish timer so it never
             // outlives the server (keeps headless/e2e teardown clean).
             try { if (typeof runtime.stopRepublishTimer === 'function') runtime.stopRepublishTimer(); } catch (e) {}
@@ -1562,6 +1721,7 @@ function createServer(role, extraOpts)
             try { if (typeof runtime.stopSimulator === 'function') runtime.stopSimulator(); } catch (e) {}
             try { if (mirrors) mirrors.stop(); } catch (e) {}
             try { if (game) game.stop(); } catch (e) {}
+            contents.stop();
             try { presenceWs.stop(); } catch (e) {}
             for (const s of openSockets) { try { s.destroy(); } catch (e) {} }
             openSockets.clear();
@@ -1571,7 +1731,7 @@ function createServer(role, extraOpts)
         });
     }
 
-    return { server, runtime, cfg, closeAll, getAssetRegistry, mirrors, handshake, auth, game, presenceWs };
+    return { server, runtime, cfg, closeAll, getAssetRegistry, mirrors, handshake, auth, game, presenceWs, presenceOwners };
 }
 
 function start(role, extraOpts) {

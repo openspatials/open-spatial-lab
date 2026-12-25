@@ -14,6 +14,9 @@ export function sameOriginWebSocketUrl(endpointKey, wsPath, locationLike = globa
   return `${protocol}//${locationLike.host}${applyBase(base, `/api/${endpointKey}${wsPath}`)}`;
 }
 
+/** The code a world closes a stream with when it does not let its reader in (RFC 6455: policy violation). */
+const STREAM_REFUSED = 1008;
+
 export function createRuntimeStreamController({
   getActiveEndpointKey,
   getDesiredEventEndpointKeys,
@@ -35,6 +38,8 @@ export function createRuntimeStreamController({
   let runtimeSocket = null;
   let disposed = false;
   let runtimeGeneration = 0;
+  let runtimeRetry = null;
+  let runtimeFailures = 0;
   let pagehideInstalled = false;
   const eventStreams = new Map();
   const push = { events: [], last_departure: null };
@@ -51,6 +56,8 @@ export function createRuntimeStreamController({
 
   function closeRuntimeStream() {
     runtimeGeneration += 1;
+    if (runtimeRetry) clearTimeoutFn(runtimeRetry);
+    runtimeRetry = null;
     const socket = runtimeSocket;
     runtimeSocket = null;
     try {
@@ -72,6 +79,7 @@ export function createRuntimeStreamController({
         if (runtimeSocket !== socket || runtimeGeneration !== generation) return;
         try {
           const message = JSON.parse(event.data);
+          runtimeFailures = 0;
           if (message && message.type === "state") onRuntimeState(message);
         } catch (error) {
           /* runtime stream remains observation-only and best effort */
@@ -81,6 +89,14 @@ export function createRuntimeStreamController({
         if (runtimeSocket === socket && runtimeGeneration === generation) {
           onLog("runtime-state WS error (best-effort; ignored)");
         }
+      };
+      // A line that is lost is opened again, later each time. A world that asks for a pass this page does not have is not.
+      socket.onclose = (event) => {
+        if (runtimeGeneration !== generation) return;
+        runtimeSocket = null;
+        if (event?.code === STREAM_REFUSED) return;
+        runtimeFailures += 1;
+        runtimeRetry = setTimeoutFn(() => { runtimeRetry = null; connectRuntimeStream(endpointKey); }, Math.min(30000, 1000 * 2 ** (runtimeFailures - 1)));
       };
       return socket;
     } catch (error) {

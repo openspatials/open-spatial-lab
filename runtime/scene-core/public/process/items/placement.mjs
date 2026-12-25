@@ -1,9 +1,9 @@
 // placement.mjs: where a held, carried or worn item sits on a body, as a record the avatar runtime attaches. The item
 // placement processor (docs/engine/PROCESSOR-CONTRACT-V0.md section 3): it reads the body's details (body.json), the item's
 // details (items.json) and the avatar's rest mesh and clips through the library the runtime loaded, and returns plain data
-// (matrices, records, refusal reasons). It draws nothing, loads nothing and drives no bone: loading (loadItemLibrary), the
-// stance and grip overlays (overlaysFor) and the Equipment class stay in the avatar runtime (web/avatar/runtime/equipment.mjs),
-// which re-exports every name here. The matrices come from holds.mjs.
+// (matrices, records, refusal reasons). It draws nothing, loads nothing and drives no bone: the stance and grip overlays are
+// overlays.mjs, and loading (loadItemLibrary) and the Equipment class stay in the avatar runtime
+// (web/avatar/runtime/equipment.mjs), which re-exports every name here. The matrices come from holds.mjs.
 //
 // Public API
 //   GROUPS, groupOf(trackName, roles) track groups: lower (legs, hips, spine, chest, root), upper (upperChest, neck,

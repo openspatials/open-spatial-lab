@@ -167,15 +167,17 @@ async function addNodes(base, graph, parentId, nodes)
     if (r.status !== 200 || !Array.isArray(r.json)) throw new Error('create under ' + parentId + ': ' + r.status + ' ' + r.body.slice(0, 160));
     return r.json.map((n) => n.id);
 }
+/** Only who registered an entry of the Lab's list can end it; these players share one secret. */
+const PRESENCE_SECRET = 'the-secret-of-this-checks-own-people';
 /** The Lab's presence extension (outside the World API): a player joins by registering. */
 async function labJoin(base, playerId)
 {
-    const r = await request('POST', trim(base) + '/fabric/presence/register', { player_id: playerId, display_name: playerId, avatar_id: 'proof-avatar' });
+    const r = await request('POST', trim(base) + '/fabric/presence/register', { player_id: playerId, presence_secret: PRESENCE_SECRET, display_name: playerId, avatar_id: 'proof-avatar' });
     if (r.status !== 201) throw new Error('register ' + playerId + ': ' + r.status + ' ' + r.body.slice(0, 120));
     return r.json;
 }
 /** The Lab's crossing intent (outside the World API): the player crosses the portal. */
-const labExitIntent = (base, portalId, playerId) => request('POST', trim(base) + '/portal/exit-intent', { portal_id: String(portalId), player_id: playerId });
+const labExitIntent = (base, portalId, playerId) => request('POST', trim(base) + '/portal/exit-intent', { portal_id: String(portalId), player_id: playerId, presence_secret: PRESENCE_SECRET });
 
 /**
  * The server's own validation verdict for a response (X-OSL-WoW-Validation), or, when the world sends none and a

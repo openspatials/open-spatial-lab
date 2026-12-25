@@ -34,9 +34,10 @@ async function waitHandshake(page) {
 async function browserChecks(ports) {
   const userWithoutAvatar = { server: { handshake: [["                if (isObject(accepted.avatar) && typeof accepted.avatar.uri === 'string') user.AvatarURI = accepted.avatar.uri;\n", '']] } };
   // The page's agent with exact edits, served in place of web/wow-handshake.mjs: it puts the pointer in the page
-  // URL and lets the full URL go out as the join's Referer.
+  // URL and lets the full URL go out as the join's Referer. That file has the same referrerPolicy line in a
+  // second join, the one in the Universal Manifest 0.7 form, so the lines above it are part of the edit.
   const refererLeak = { agent: [
-    ['    referrerPolicy: "no-referrer",\n', '    referrerPolicy: "unsafe-url",\n'],
+    ['Accept: "application/wow+json, application/json" },\n    body: JSON.stringify(body),\n    referrerPolicy: "no-referrer",\n', 'Accept: "application/wow+json, application/json" },\n    body: JSON.stringify(body),\n    referrerPolicy: "unsafe-url",\n'],
     ['  const r = await f(new URL("wow/user", base).href, {\n', '  if (globalThis.history && globalThis.location) { const u = new URL(globalThis.location.href); u.searchParams.set("visitor", key.did); globalThis.history.replaceState(globalThis.history.state, "", u.href); }\n  const r = await f(new URL("wow/user", base).href, {\n'],
   ] };
   const userWithoutPreferences = { server: { handshake: [['                if (isObject(accepted.preferences)) user.osl_preferences = JSON.parse(JSON.stringify(accepted.preferences));\n', '']] } };
@@ -50,14 +51,16 @@ async function browserChecks(ports) {
         const puppeteer = require(require.resolve('puppeteer-core', { paths: [ROOT] }));
         browser = await puppeteer.launch({ executablePath: chrome, headless: 'new', args: ['--no-sandbox', '--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'], defaultViewport: { width: 1280, height: 800 } });
       }
+      // Before anything is opened: a planted fault that no longer fits stops the check here.
+      const source = impl.agent ? lab.agentSource(impl.agent) : null;
       const frontendPort = ports.next();
       const frontend = await require(path.join(ROOT, 'src', 'serve.js')).createFrontendServer(frontendPort, { backendPorts: { a: 1, b: 1, lobby: 1, airport: 1 } });
       const FRONT = 'http://127.0.0.1:' + frontendPort;
-      const { A, B, arrival, player } = await lab.crossingWorlds({ frontend: FRONT, ports: { a: ports.next(), b: ports.next() }, edits: impl.server });
+      const { A, B, arrival, player } = await lab.crossingWorlds({ frontend: FRONT, ports: { a: ports.next(), b: ports.next() }, edits: impl.server })
+        .catch(async (error) => { await new Promise((resolve) => frontend.close(resolve)); throw error; });
       const page = await browser.newPage();
       const failures = [];
-      if (impl.agent) {
-        const source = lab.agentSource(impl.agent);
+      if (source !== null) {
         await page.setRequestInterception(true);
         page.on('request', (req) => {
           let file = '';
@@ -131,9 +134,9 @@ async function browserChecks(ports) {
         await B.close();
       }
     }, {}, [
-      { name: 'a B whose User does not carry the avatar it accepted (the page keeps its own default)', impl: userWithoutAvatar },
-      { name: 'a B whose User does not carry the preferences it accepted (the page keeps the authored height)', impl: userWithoutPreferences },
-      { name: 'a page that puts the pointer in its URL and lets that URL go out as the join\'s Referer (referrerPolicy unsafe-url)', impl: refererLeak },
+      { name: 'a B whose User does not carry the avatar it accepted (the page keeps its own default)', because: /collection-adam.*not collection-sophie/, impl: userWithoutAvatar },
+      { name: 'a B whose User does not carry the preferences it accepted (the page keeps the authored height)', because: /m tall, not 1\.85 m/, impl: userWithoutPreferences },
+      { name: 'a page that puts the pointer in its URL and lets that URL go out as the join\'s Referer (referrerPolicy unsafe-url)', because: /a pointer in the Referer of/, impl: refererLeak },
     ]);
   } finally {
     if (browser) await browser.close();

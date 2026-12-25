@@ -517,9 +517,10 @@ async function readCapped(response) {
  * holds each placement's storage under STORAGE_PREFIX (memoryStorage() by default), `deliver(index, event)` hands an
  * event to one attachment's Notify, `attachments()` lists the open attachments, and `panel(event)` takes each panel
  * event ({ kind: "panel-set", attachment, size, document } or { kind: "panel-close", attachment, size }); without it
- * panels go nowhere.
+ * panels go nowhere. `granted(index, token)` says whether an attachment holds a token now: the worker's copy of the grant
+ * is a message behind, so a request it let through may arrive here after the user withdrew it.
  */
-export function createHostServices({ declaration, fetch: doFetch = (...args) => globalThis.fetch(...args), storage = memoryStorage(), deliver, attachments, panel = null }) {
+export function createHostServices({ declaration, granted = () => true, fetch: doFetch = (...args) => globalThis.fetch(...args), storage = memoryStorage(), deliver, attachments, panel = null }) {
   const requests = new Map();
   const partitions = new Map();
 
@@ -608,16 +609,20 @@ export function createHostServices({ declaration, fetch: doFetch = (...args) => 
     },
     /** Handles one event of the binding from the worker; false when it is not one of these. */
     onEvent(event) {
-      if (event.kind === "fetch") start(event);
+      if (event.kind === "fetch") {
+        if (granted(event.attachment, fetchToken(event.url))) start(event);
+      }
       else if (event.kind === "fetch-abort") {
         const request = requests.get(event.request);
         if (request) {
           requests.delete(event.request);
           request.controller.abort();
         }
-      } else if (event.kind === "storage-set") writePartition(event.attachment, (entries) => { entries[event.key] = event.value; });
-      else if (event.kind === "storage-delete") writePartition(event.attachment, (entries) => { delete entries[event.key]; });
-      else if (event.kind === "panel-set" || event.kind === "panel-close" || event.kind === "widget-push") {
+      } else if (event.kind === "storage-set" || event.kind === "storage-delete") {
+        if (!granted(event.attachment, "ue.storage.local")) return true;
+        if (event.kind === "storage-set") writePartition(event.attachment, (entries) => { entries[event.key] = event.value; });
+        else writePartition(event.attachment, (entries) => { delete entries[event.key]; });
+      } else if (event.kind === "panel-set" || event.kind === "panel-close" || event.kind === "widget-push") {
         if (typeof panel === "function") panel({ ...event });
       } else return false;
       return true;

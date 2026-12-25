@@ -100,6 +100,7 @@ function etagOf(bytes)
 function primitiveAssetAccess(objects, objectId)
 {
     const objs = objects || [];
+    if (objs.some(o => o.object_id === objectId && o.states)) return 'public';
     if (objs[0] && objs[0].object_id === objectId) return 'restricted';
     if (objs[1] && objs[1].object_id === objectId) return 'hidden';
     return 'public';

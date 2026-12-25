@@ -1,4 +1,7 @@
 const ACTIVATION_KEYS = new Set(["Enter", " "]);
+const SHORT_STATUS = { wayfinding: "Walk to it", ready: "You are at it", unavailable: "Not open now", refused: "Not allowed" };
+// The nearest portal, with the visitor not standing in it yet: something to walk to, not something closed.
+const NOT_THERE_YET = "outside_oval_aperture";
 
 function portalKey(portal) {
   if (!portal || typeof portal !== "object") return null;
@@ -67,7 +70,8 @@ function readinessForPortal({ portal, status, controls, connectionState, isPlaye
     };
   }
   const focused = status?.is_focus === true || controls.portal_focus_portal_id === portalKey(portal);
-  const blocker = focused ? controls.portal_ready_blocker : null;
+  const away = controls.portal_ready_blocker === NOT_THERE_YET;
+  const blocker = focused && !away ? controls.portal_ready_blocker : null;
   if (blocker) {
     const refused = /deny|refus|policy|trust|entry[_ -]?side/i.test(String(blocker));
     return {
@@ -76,7 +80,7 @@ function readinessForPortal({ portal, status, controls, connectionState, isPlaye
       actionLabel: `Hear why ${label} is ${refused ? "refused" : "unavailable"}`,
     };
   }
-  if (focused) {
+  if (focused && !away) {
     return {
       kind: "ready",
       status: `${label} is the focused portal — activation arms it; crossing has not completed`,
@@ -121,7 +125,7 @@ export function deriveSemanticDestinations({ world, debug, connectionState = "li
       isFocused: statuses.get(key)?.is_focus === true || controls.portal_focus_portal_id === key,
     };
   });
-  return { currentWorld, destinations };
+  return { currentWorld, destinations, connectionState };
 }
 
 export function createSemanticDestinationsController({
@@ -132,6 +136,7 @@ export function createSemanticDestinationsController({
   getSnapshot,
   activateFocusedPortal,
   isTypingTarget,
+  onOpenChange = () => {},
   logger = () => {},
 }) {
   const requiredFunctions = { lookup, createElement, getSnapshot, activateFocusedPortal, isTypingTarget };
@@ -186,7 +191,7 @@ export function createSemanticDestinationsController({
       destinationButton(key)?.focus?.();
       return { ok: false, kind: destination.statusKind, crossing: false };
     }
-    if (!destination.isFocused) {
+    if (destination.statusKind === "wayfinding") {
       announce(`Wayfinding to ${destination.label}: move through ${model.currentWorld.label} until this portal has spatial focus. No crossing occurred.`);
       return { ok: true, kind: "wayfinding", crossing: false };
     }
@@ -225,13 +230,13 @@ export function createSemanticDestinationsController({
     const hadDestinationFocus = !!focusedKey;
     panel.hidden = !openState;
     toggle?.setAttribute?.("aria-expanded", String(openState));
-    if (current) current.textContent = `${model.currentWorld.label} · ${model.currentWorld.status}`;
+    if (current) current.textContent = model.connectionState === "live" ? model.currentWorld.label : `${model.currentWorld.label} · ${model.currentWorld.status}`;
     clearDestinationListeners();
     list.textContent = "";
     if (!model.destinations.length) {
       const empty = createElement("p");
       empty.className = "semantic-destination-empty";
-      empty.textContent = "No portal destinations are available from the current world.";
+      empty.textContent = "No portals here.";
       list.appendChild(empty);
     } else {
       for (const destination of model.destinations) {
@@ -246,7 +251,7 @@ export function createSemanticDestinationsController({
         const label = createElement("strong");
         label.textContent = destination.label;
         const status = createElement("span");
-        status.textContent = destination.status;
+        status.textContent = SHORT_STATUS[destination.statusKind];
         button.append(label, status);
         wireDestinationButton(button, destination);
         list.appendChild(button);
@@ -268,7 +273,7 @@ export function createSemanticDestinationsController({
     const worldChanged = previousWorldIdentity !== null && nextWorldIdentity !== previousWorldIdentity;
     model = next;
     render({ worldChanged });
-    if (worldChanged || !lastAnnouncement) announce(currentWorldAnnouncement(worldChanged));
+    if (worldChanged || (!lastAnnouncement && nextWorldIdentity)) announce(currentWorldAnnouncement(worldChanged));
     previousWorldIdentity = nextWorldIdentity;
     return snapshotModel();
   }
@@ -277,17 +282,21 @@ export function createSemanticDestinationsController({
     openState = true;
     update();
     render({ forceFocus: true });
+    onOpenChange(true, { takeFocus: !model.destinations.length });
   }
 
   function close() {
     openState = false;
     render();
+    onOpenChange(false);
     lookup("btn-semantic-destinations")?.focus?.();
   }
 
   function mount() {
     if (mounted) return api;
     mounted = true;
+    const toggle = lookup("btn-semantic-destinations");
+    if (toggle) toggle.hidden = !getSnapshot().isPlayer;
     listen(lookup("btn-semantic-destinations"), "click", () => (openState ? close() : open()));
     listen(lookup("btn-semantic-destinations-close"), "click", close);
     listen(eventTarget, "keydown", (event) => {

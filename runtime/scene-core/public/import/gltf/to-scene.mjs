@@ -26,6 +26,7 @@ import {
 } from "./read.mjs";
 import { getSharedDecoderPool } from "./decoder-pool.mjs";
 import { computeDigestSRI } from "../../assets/cas-store.mjs";
+import { SPLAT_EXTENSION, splatAsset, unreadSplat } from "./splats.mjs";
 import { lowerGltfAudioEmitters, lowerGltfInteractivity } from "./lower-extensions.mjs";
 
 export const GLTF_FORMAT = "gltf";
@@ -40,6 +41,7 @@ export const READ_EXTENSIONS = Object.freeze([
     "KHR_texture_basisu",
     "KHR_interactivity",
     "KHR_audio_emitter",
+    SPLAT_EXTENSION,
 ]);
 
 const WORKER_DECODERS = Object.freeze({
@@ -159,6 +161,20 @@ export async function gltfToLayer(source, {
         });
     }
 
+    // Every number list is made at its declared length, whether the file has bytes for it or not.
+    const LANES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+    let emptyBytes = 0;
+    for (const [i, accessor] of (json.accessors ?? []).entries()) {
+        for (const [where, count] of [["count", accessor?.count], ["sparse/count", accessor?.sparse?.count ?? 0]]) {
+            if (!Number.isInteger(count) || count < 0) throw new TypeError(`accessors/${i}/${where}: ${JSON.stringify(count)} is not a whole number`);
+        }
+        const bytes = Math.max(accessor.count, accessor.sparse?.count ?? 0) * (LANES[accessor.type] ?? 1) * 4;
+        if (accessor.bufferView === undefined) emptyBytes += bytes;
+        if (Math.max(bytes, emptyBytes) > activeLimits.maxDecompressedBytes) {
+            throw refusal(`accessors/${i}`, `decompression-tier-cap-exceeded: ${accessor.count} entries need ${bytes} bytes (> maxDecompressedBytes ${activeLimits.maxDecompressedBytes})`, "decompression-tier-cap-exceeded");
+        }
+    }
+
     let declaredVertices = 0, declaredTriangles = 0, estimatedVramBytes = 0;
     for (const [mi, mesh] of (json.meshes ?? []).entries()) {
         for (const [pi, prim] of (mesh?.primitives ?? []).entries()) {
@@ -166,7 +182,9 @@ export async function gltfToLayer(source, {
             const posIdx = prim?.attributes?.POSITION;
             const vCount = posIdx !== undefined ? Number(json.accessors?.[posIdx]?.count ?? 0) : 0;
             declaredVertices += vCount;
-            estimatedVramBytes += vCount * 32;
+            // A splat field is held as sixteen floats a splat, and its color bands stay in the Scene as they came.
+            const isSplat = prim?.extensions?.[SPLAT_EXTENSION] !== undefined;
+            estimatedVramBytes += vCount * (isSplat ? 64 : 32);
             const pMode = prim?.mode ?? 4;
             let triCount = 0;
             if (prim?.indices !== undefined) {
@@ -245,7 +263,7 @@ export async function gltfToLayer(source, {
         return Object.keys(kept).length ? { gltf: kept } : {};
     };
     const clone = (value) => (value === undefined ? undefined : structuredClone(value));
-    const usedAccessors = new Set();
+    const usedAccessors = new Set(), fallbackAccessors = new Set();
     let quantizationReadMs = 0, usedQuantization = false;
     const floats = (index) => {
         usedAccessors.add(index);
@@ -424,15 +442,41 @@ export async function gltfToLayer(source, {
     const DEFAULT_MATERIAL = "materials/default";
 
     // Meshes: raw accessors, KHR_mesh_quantization widened accessors, or Worker-decoded KHR_draco_mesh_compression.
-    const geometries = {}, meshes = [];
+    const unreadSplats = {};
+    let placedSplats = 0;
+    const geometries = {}, splats = {}, meshes = [], meshSplats = [];
     for (const [i, mesh] of (json.meshes ?? []).entries()) {
         const meshPath = `meshes/${i}`;
         if (mesh.weights) keep(`${meshPath}/weights`, "morph weights", "morph targets are reserved (contract section 8)");
         const meshExtras = leftovers({ name: mesh.name, extras: clone(mesh.extras), weights: clone(mesh.weights), extensions: otherExtensions(mesh, meshPath) }).gltf;
-        const primitives = [];
+        const primitives = [], fields = [];
         for (const [j, primitive] of mesh.primitives.entries()) {
             signal?.throwIfAborted();
             const key = `${meshPath}/primitives/${j}`, attributes = {}, accessors = {}, other = {};
+            const splatExt = primitive.extensions?.[SPLAT_EXTENSION], unread = splatExt === undefined ? null : unreadSplat(json, primitive, splatExt);
+            if (unread) {
+                keep(`${key}/extensions/${SPLAT_EXTENSION}`, "splats", unread.reason);
+                reported.add(SPLAT_EXTENSION);
+                if (!unread.points) {
+                    for (const index of Object.values(primitive.attributes ?? {})) fallbackAccessors.add(index);
+                    unreadSplats[key] = { attributes: Object.fromEntries(Object.entries(primitive.attributes ?? {}).map(([name, index]) => [name, `accessors/${index}`])), extensions: clone(primitive.extensions), extras: clone(primitive.extras) };
+                    continue;
+                }
+            } else if (splatExt !== undefined) {
+                const made = splatAsset({ json, primitive, key, floats, raw, keep, report });
+                for (const index of made.fallback) fallbackAccessors.add(index);
+                if (primitive.indices !== undefined) usedAccessors.add(primitive.indices);
+                const targets = primitive.targets;
+                if (targets) keep(`${key}/targets`, "morph targets", "morph targets are reserved (contract section 8)");
+                splats[key] = { ...made.asset, extras: leftovers({
+                    attributes: Object.keys(made.other).length ? made.other : undefined, targets: clone(targets), extras: clone(primitive.extras),
+                    splatExtras: clone(splatExt.extras), splatExtensions: otherExtensions(splatExt, `${key}/extensions/${SPLAT_EXTENSION}`),
+                    extensions: otherExtensions(primitive, key, [SPLAT_EXTENSION]), mesh: meshExtras,
+                }) };
+                fields.push(key);
+                counted("primitive"); counted("splat", made.asset.count);
+                continue;
+            }
             if (primitive.attributes?.POSITION === undefined) throw new TypeError(`${key}: no POSITION attribute`);
 
             const dracoExt = primitive.extensions?.KHR_draco_mesh_compression;
@@ -545,7 +589,8 @@ export async function gltfToLayer(source, {
                     attributes: Object.keys(other).length ? other : undefined,
                     targets,
                     extras: clone(primitive.extras),
-                    extensions: otherExtensions(primitive, key, ["KHR_draco_mesh_compression"]),
+                    extensions: otherExtensions(primitive, key, ["KHR_draco_mesh_compression", SPLAT_EXTENSION]),
+                    unreadSplats: unread ? clone(splatExt) : undefined,
                     mesh: meshExtras,
                 }),
             };
@@ -558,6 +603,7 @@ export async function gltfToLayer(source, {
             counted("primitive");
         }
         meshes.push(primitives);
+        meshSplats.push(fields);
         counted("mesh");
     }
 
@@ -642,7 +688,14 @@ export async function gltfToLayer(source, {
         const components = {}, sourceRecord = { path, type: "node" }, extras = { name: undefined };
         if (node.mesh !== undefined) {
             if (!meshes[node.mesh]) throw new TypeError(`${path}: missing mesh ${node.mesh}`);
-            components.mesh = { primitives: meshes[node.mesh].map((p) => ({ ...p })) };
+            if (meshes[node.mesh].length) components.mesh = { primitives: meshes[node.mesh].map((p) => ({ ...p })) };
+            if (meshSplats[node.mesh].length) {
+                components.splatField = { splats: [...meshSplats[node.mesh]] };
+                // Each place of a field is drawn and put in order by itself.
+                for (const name of meshSplats[node.mesh]) placedSplats += splats[name].count;
+                if (placedSplats > activeLimits.maxVertices) throw refusal(path, `decompression-tier-cap-exceeded: ${placedSplats} splats are placed (> maxVertices ${activeLimits.maxVertices})`, "decompression-tier-cap-exceeded");
+                if (transform.scale.some((v) => v <= 0)) report.diagnostics.push({ path, type: "node", reason: `scale ${transform.scale.join(", ")}: splats are defined for positive scales only and may look wrong` });
+            }
             sourceRecord.mesh = `meshes/${node.mesh}`;
             if (node.weights) keep(`${path}/weights`, "morph weights", "morph targets are reserved (contract section 8)");
         }
@@ -727,6 +780,7 @@ export async function gltfToLayer(source, {
             };
         });
     }
+    if (Object.keys(unreadSplats).length) layerExtras.unreadSplats = unreadSplats;
     const topExtensions = otherExtensions(json, "", READ_EXTENSIONS);
     if (topExtensions) layerExtras.extensions = topExtensions;
     if (json.extras !== undefined) layerExtras.extras = structuredClone(json.extras);
@@ -745,7 +799,7 @@ export async function gltfToLayer(source, {
         if (READ_EXTENSIONS.includes(extension) || reported.has(extension)) continue;
         keep(`extensionsUsed/${extension}`, "extension", `${extension} is declared but found on no object; not read by this importer`);
     }
-    (json.accessors ?? []).forEach((_, i) => { if (!usedAccessors.has(i)) report.skipped.push({ path: `accessors/${i}`, type: "accessor", reason: "used by no mesh, skin or animation" }); });
+    (json.accessors ?? []).forEach((_, i) => { if (!usedAccessors.has(i) && !fallbackAccessors.has(i)) report.skipped.push({ path: `accessors/${i}`, type: "accessor", reason: "used by no mesh, skin or animation" }); });
     counted("accessor", usedAccessors.size);
     counted("bufferView", (json.bufferViews ?? []).length);
     counted("buffer", (json.buffers ?? []).length);
@@ -804,7 +858,7 @@ export async function gltfToLayer(source, {
             header: { container, asset: structuredClone(json.asset), extensionsUsed: used, extensionsRequired: required },
         },
         info: null, navigation: null, environment: { background: null, color: null, intensity: null, image: null },
-        entities, assets: { geometries, materials, textures, images }, report,
+        entities, assets: { geometries, materials, textures, images, ...(Object.keys(splats).length ? { splats } : {}) }, report,
         ...(loweredLogic ? { logic: loweredLogic } : {}),
         ...(loweredAudio ? { audio: loweredAudio } : {}),
         extras: Object.keys(layerExtras).length ? { gltf: layerExtras } : {},
@@ -819,7 +873,7 @@ export const gltfImporter = Object.freeze({
         return {
             gltf: {
                 status: "supported",
-                level: "glTF 2.0 (.glb and .gltf): scenes, nodes, meshes (POSITION, NORMAL, TEXCOORD_0, COLOR_0, indices, modes), KHR_mesh_quantization, Worker-isolated KHR_draco_mesh_compression, EXT_meshopt_compression, KHR_texture_basisu (KTX2), metallic-roughness materials, PNG/JPEG/WebP (EXT_texture_webp), perspective cameras, KHR_lights_punctual, linked glTF 2.1 external assets as includes",
+                level: "glTF 2.0 (.glb and .gltf): scenes, nodes, meshes (POSITION, NORMAL, TEXCOORD_0, COLOR_0, indices, modes), KHR_mesh_quantization, Worker-isolated KHR_draco_mesh_compression, EXT_meshopt_compression, KHR_texture_basisu (KTX2), metallic-roughness materials, PNG/JPEG/WebP (EXT_texture_webp), perspective cameras, KHR_lights_punctual, linked glTF 2.1 external assets as includes, uncompressed KHR_gaussian_splatting (ellipse kernel, color bands 0 to 3) as still splats",
                 reason: "Skins, animations, morph targets, other attributes and unread extensions are kept and reported in report mode; compressed payloads run through pre-allocation tier caps and isolated WASM Workers.",
             },
         };

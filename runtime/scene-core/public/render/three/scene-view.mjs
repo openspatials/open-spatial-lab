@@ -20,6 +20,7 @@ import {
     setModularSkinPose,
     setSplatAvatarPose,
 } from "./avatar-representations.mjs";
+import { buildSplatField } from "./splat-field.mjs";
 
 const isScene = (value) => value && typeof value === "object" && value.schema === "scene/0" && typeof value.changes === "function";
 const where = (entity) => entity.source?.path ?? entity.id;
@@ -682,13 +683,27 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         pbrMaterials.set(id, material);
         return material;
     };
-    const shapeOf = (entity, layer) => {
+    const surfaceOf = (entity, layer) => {
         const { mesh, text } = entity.components;
         if (text) return textMesh(entity, layer);
         if (!mesh) return null;
         if (mesh.primitives.length === 1) return primitiveMesh(mesh.primitives[0], layer);
         const group = new THREE.Group();
         mesh.primitives.forEach((primitive, i) => { const made = primitiveMesh(primitive, layer); made.userData.primitive = i; group.add(made); });
+        return group;
+    };
+    /** What an entity draws: its mesh or text, and its still splats (section 18.6.4). */
+    const shapeOf = (entity, layer) => {
+        const surface = surfaceOf(entity, layer), names = entity.components.splatField?.splats;
+        if (!names) return surface;
+        const group = new THREE.Group();
+        if (surface) group.add(surface);
+        for (const name of names) {
+            const asset = scene.asset(layer, "splats", name), field = buildSplatField(THREE, asset, own);
+            field.name = name;
+            group.add(field);
+            if (asset.attributes.SH_1) recordNotDrawn({ layer, id: entity.id, key: name, reason: "color that changes with the viewing direction (bands 1 to 3) is not drawn; each splat has its base color" });
+        }
         return group;
     };
     const addLight = (entity, parent, layer) => {
@@ -763,6 +778,8 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         placeAnchor(anchor);
         return anchor.group;
     };
+    /** Puts every still splat field in drawing order for this camera, before Three.js uploads the frame's numbers. */
+    const sortFields = (drawnWith) => { root.traverseVisible((node) => node.userData.sortSplats?.(drawnWith)); };
     /** Turns every billboard to face a viewer (section 15.3). */
     const face = (viewerMatrix) => {
         const eye = new THREE.Vector3().setFromMatrixPosition(viewerMatrix), up = new THREE.Vector3(0, 1, 0).transformDirection(viewerMatrix);
@@ -901,7 +918,7 @@ export function createSceneView(adapter, scene, { createCanvas } = {}) {
         camera.userData.lens = Object.freeze({ near, far, farChosen, worldScale, from: arrivalRef ? "entity" : fallback ? "defaults" : "none" });
         if (arrivalRef || fallback) { camera.position.copy(position); camera.quaternion.copy(quaternion); }
         syncEnvironment();
-        root.onBeforeRender = (_renderer, _scene, drawnWith) => { viewer = drawnWith.matrixWorld.clone(); face(viewer); };
+        root.onBeforeRender = (_renderer, _scene, drawnWith) => { viewer = drawnWith.matrixWorld.clone(); face(viewer); sortFields(drawnWith); };
         root.updateMatrixWorld(true);
         updateImagesReady();
         root.userData.notDrawn = notDrawn;

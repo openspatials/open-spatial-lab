@@ -1,10 +1,8 @@
 // clip-library.mjs: load a prepared avatar (its GLB, its clips and its measurements) and make the loops play in place.
 //
 // Public API
-//   CLIP_SET                         slot name -> clip name
-//   makeInPlace(clip)                copy of the clip without the root's forward track and the scale tracks
-//   pelvisScaleOf(data)              hips height of the avatar over the clip pack's reference hips height (1 without a pack)
-//   prepareClip(src, name, { hips, pelvisScale })  in place, hips position track scaled
+//   CLIP_SET, makeInPlace, pelvisScaleOf, prepareClip, packClipPreparer, rigMapFor
+//                                    re-exported from process/clips/pack-clips.mjs (its header says what each does)
 //   loadAvatarLibrary({ readBytes, readJson, url })
 //       url: the avatar's prepared file (<id>.avatar.json, written once by tools/prepare-avatar.mjs).
 //       readBytes(url) -> Promise<ArrayBuffer>, readJson(url) -> Promise<object>; the page (fetch) and Node
@@ -27,55 +25,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { buildRigMap, mapClip } from './fitting/map-clips.mjs';
-import { rigFromBody, settleToBindPose } from './fitting/rig.mjs';
+import { settleToBindPose } from './fitting/rig.mjs';
 
-export const CLIP_SET = {
-  idle: 'idle_loop',
-  walk: 'walk_loop',
-  jog: 'jog_fwd_loop',
-  sprint: 'sprint_loop',
-  jumpStart: 'jump_start',
-  jumpLoop: 'jump_loop',
-  jumpLand: 'jump_land',
-};
-
-// The clips move the "root" bone straight forward; the movement code moves the avatar instead, so that track goes.
-// Scale tracks hold 1 everywhere. The pelvis tracks (the clip's own hip motion, including vertical) stay.
-export function makeInPlace(clip, name = clip.name) {
-  const tracks = clip.tracks
-    .filter((t) => t.name !== 'root.position' && !t.name.endsWith('.scale'))
-    .map((t) => t.clone());
-  return new THREE.AnimationClip(name, clip.duration, tracks);
-}
-
-// The pack's pelvis.position keys are the mannequin's, heights above the floor (its rest pelvis 0.9167 m above the floor).
-// A character on the same skeleton with other proportions gets them scaled by its own rest pelvis height above the floor
-// over that (the build tool's hipsHeight, both sides measured the same way); the mannequin's factor is 1.
-export function pelvisScaleOf(data) {
-  const p = data?.clip_pack;
-  if (!p) return 1;
-  if (!(p.avatar_hips_height_m > 0) || !(p.reference_hips_height_m > 0)) throw new Error(`avatar ${data.id}: clip_pack has no hips heights`);
-  return p.avatar_hips_height_m / p.reference_hips_height_m;
-}
-
-export function prepareClip(src, name, { hips = 'pelvis', pelvisScale = 1 } = {}) {
-  const out = makeInPlace(src, name);
-  if (pelvisScale !== 1) {
-    for (const t of out.tracks) if (t.name === `${hips}.position`) for (let i = 0; i < t.values.length; i++) t.values[i] *= pelvisScale;
-  }
-  return out;
-}
-
-// One pack clip for a body: mapped through roles on a rig of another structure, as it is otherwise.
-export function packClipPreparer({ map, hips, pelvisScale }) {
-  const mapped = map && !map.identity;
-  return (src, name) => (mapped ? mapClip(makeInPlace(src), map, name) : prepareClip(src, name, { hips, pelvisScale }));
-}
-
-export function rigMapFor(body, sourceBody) {
-  return body && sourceBody ? buildRigMap(rigFromBody(sourceBody), rigFromBody(body)) : null;
-}
+const packClipsFile = "../process/clips/pack-clips.mjs";
+export const { CLIP_SET, makeInPlace, pelvisScaleOf, prepareClip, packClipPreparer, rigMapFor } = await import(new URL(packClipsFile, import.meta.resolve("#scene-manager")).href);
 
 // A path next to the prepared file. Works for page addresses and for Node file paths.
 function near(base, file) {

@@ -27,6 +27,9 @@ lsof -nP -iTCP:32465 -sTCP:LISTEN
   - `address`: the world's address. Use the same port, for example `http://127.0.0.1:32465/`.
   - `anchor`: where the world sits on Earth, as `lat`, `lon` and `h` (meters).
   - `room` (optional): the colour of the world's room, for example `#c86bff`.
+  - `objects` (optional): a file in `web/worlds/` that lists the world's objects, such as `workshop.json`. Each object has
+    a name, its states, and the action each state offers. Visitors get them in the "What is here" list. Agents read the
+    same list at `{address}wow/contents`.
   - `preview_radius_m` (optional): how much of the world a portal into it shows, in meters.
 - Example:
 

@@ -54,14 +54,16 @@ const observe = (edits) => webModule('wow-observe.mjs', edits);
 const inclusion = (edits) => webModule('wow-inclusion.mjs', edits);
 const inclusionWithObserver = (edits) => webModule('wow-observe.mjs', edits, 'wow-inclusion.mjs');
 
+/** Only who registered an entry can end it; these users share one secret. */
+const PRESENCE_SECRET = 'the-secret-of-this-checks-own-people';
 /** Register a user in a world (a player joining), and the matching departure. */
 async function join(world, playerId) {
-  const r = await httpReq('POST', world.port, (world.prefix || '') + '/fabric/presence/register', { player_id: playerId, display_name: playerId, avatar_id: 'proof-avatar' });
+  const r = await httpReq('POST', world.port, (world.prefix || '') + '/fabric/presence/register', { player_id: playerId, presence_secret: PRESENCE_SECRET, display_name: playerId, avatar_id: 'proof-avatar' });
   if (r.status !== 201) throw new Error('register ' + playerId + ': ' + r.status + ' ' + r.body.slice(0, 120));
   return r.json;
 }
 async function leave(world, playerId) {
-  const r = await httpReq('POST', world.port, (world.prefix || '') + '/fabric/presence/depart', { player_id: playerId });
+  const r = await httpReq('POST', world.port, (world.prefix || '') + '/fabric/presence/depart', { player_id: playerId, presence_secret: PRESENCE_SECRET });
   if (r.status >= 300) throw new Error('depart ' + playerId + ': ' + r.status);
   return r.json;
 }

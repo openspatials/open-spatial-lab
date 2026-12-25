@@ -10,7 +10,7 @@
 //   headSeat({ itemId, headTop, underside, height })
 //       headTop: the skull top above the head bone, underside: the item's lowest y with the item at y 0, height: the item's
 //       height (both in the head bone's local frame, the item's scale folded in) -> { sink, y }: the fraction used and the
-//       item's y. The caller measures the item (web/avatar-equipment-layer.js seatHeadItem); nothing here reads an object.
+//       item's y. The caller measures the item (seat-item.mjs); nothing here reads an object.
 //
 // No DOM use: browser and Node.
 

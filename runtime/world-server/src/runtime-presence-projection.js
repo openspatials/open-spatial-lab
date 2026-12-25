@@ -1,6 +1,6 @@
 'use strict';
 const { PRESENCE_TTL_DEFAULT_MS, PRESENCE_TTL_MIN_MS, PRESENCE_TTL_MAX_MS,
-    PRESENCE_HEARTBEAT_HINT_MS, PRESENCE_DEPART_TOMBSTONE_MS } = require('./runtime-presence-policy');
+    PRESENCE_HEARTBEAT_HINT_MS, PRESENCE_DEPART_TOMBSTONE_MS, FARTHEST_M } = require('./runtime-presence-policy');
 
 function presenceString(value, fallback, max)
 {
@@ -12,9 +12,16 @@ function presencePosition(value)
 {
     if (!Array.isArray(value) || value.length < 3) return null;
     const p = value.slice(0, 3).map(entry => Number(entry));
-    return p.every(entry => Number.isFinite(entry))
+    return p.every(entry => Number.isFinite(entry) && Math.abs(entry) <= FARTHEST_M)
         ? p.map(entry => Number(entry.toFixed(4)))
         : null;
+}
+
+/** A turn in radians, or `fallback` for a value that is no number or no sensible one. */
+function presenceTurn(value, fallback)
+{
+    const n = Number(value);
+    return Number.isFinite(n) && Math.abs(n) <= 1e6 ? n : fallback;
 }
 
 function presenceEntrySummary(entry, nowMs)
@@ -133,7 +140,7 @@ function presenceEntry(input, previous, id, now, via)
         continuity_id : presenceString(input.continuity_id, input.avatar_id || playerId, 80),
         display_name : presenceString(input.display_name, input.avatar_id || 'player', 80),
         position : presencePosition(input.position),
-        rotation_y : Number.isFinite(Number(input.rotation_y)) ? Number(input.rotation_y) : null,
+        rotation_y : presenceTurn(input.rotation_y, null),
         registered_at : previous ? previous.registered_at : nowIso,
         registered_at_ms : previous ? previous.registered_at_ms : now,
         last_seen_at : nowIso, last_seen_ms : now, ttl_ms : ttl, expires_at_ms : now + ttl,
@@ -142,4 +149,4 @@ function presenceEntry(input, previous, id, now, via)
     };
 }
 
-module.exports = { presenceString, presencePosition, presenceEntrySummary, liveWowPresenceUsers, wowUserEvent, fabricPresenceSummary, presenceEntry };
+module.exports = { presenceString, presencePosition, presenceTurn, presenceEntrySummary, liveWowPresenceUsers, wowUserEvent, fabricPresenceSummary, presenceEntry };

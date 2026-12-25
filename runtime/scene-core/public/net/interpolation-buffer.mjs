@@ -88,6 +88,9 @@ export function resolveVisitorOverlap(visitorPos, localPos, minPlayerSeparation_
   };
 }
 
+/** Beyond this silence an update says nothing of the way between: the visitor stood still, or was not heard. */
+const LONG_GAP_MS = 400;
+
 export function createInterpolationBuffer(config = {}) {
   const cfg = { ...DEFAULT_INTERPOLATION_CONFIG, ...config };
   const check = validateInterpolationConfig(cfg);
@@ -132,24 +135,26 @@ export function createInterpolationBuffer(config = {}) {
       return { accepted: false, reason: err.fault || "invalid-pose-snapshot", error: err.message };
     }
 
-    const prevPos = entry.lastRenderedPos_m;
     const nextPos = unpacked.root.position_m;
+    const timelineAt_ms = isFiniteNumber(meta.receivedAt_ms) ? meta.receivedAt_ms : unpacked.capturedAt_ms;
+    const prior = entry.samples[entry.samples.length - 1];
     let snapped = false;
-    if (prevPos) {
-      const jump_m = vec3Distance(prevPos, nextPos);
-      if (jump_m > cfg.snapThreshold_m) {
+    if (prior) {
+      const gap_ms = timelineAt_ms - prior.timelineAt_ms;
+      const moved_m = vec3Distance(prior.pose.root.position_m, nextPos);
+      const speed_mps = Math.max(Math.hypot(...prior.pose.root.velocity_mps), Math.hypot(...unpacked.root.velocity_mps));
+      if (moved_m > cfg.snapThreshold_m + speed_mps * Math.min(Math.max(gap_ms, 0), LONG_GAP_MS) / 1000) {
+        // Farther than the visitor can have walked: a jump. The way between the two places is not drawn.
+        entry.samples = [];
+        entry.lastRenderedPos_m = null;
         entry.correctionOffset_m = [0, 0, 0];
         snapped = true;
-      } else if (jump_m > 1e-4) {
-        entry.correctionOffset_m = [
-          entry.correctionOffset_m[0] + (prevPos[0] - nextPos[0]),
-          entry.correctionOffset_m[1] + (prevPos[1] - nextPos[1]),
-          entry.correctionOffset_m[2] + (prevPos[2] - nextPos[2]),
-        ];
+      } else if (gap_ms > LONG_GAP_MS && moved_m > 1e-4) {
+        // After a long silence the visitor stood where they were until just before this step.
+        const step_ms = Math.min(gap_ms, moved_m / Math.max(speed_mps, 0.5) * 1000);
+        entry.samples.push({ ...prior, timelineAt_ms: timelineAt_ms - step_ms });
       }
     }
-
-    const timelineAt_ms = isFiniteNumber(meta.receivedAt_ms) ? meta.receivedAt_ms : unpacked.capturedAt_ms;
     entry.lastSeq = seq;
     entry.accumulatedPose = unpacked;
     entry.samples.push({
@@ -158,6 +163,12 @@ export function createInterpolationBuffer(config = {}) {
       pose: unpacked,
     });
     entry.samples.sort((a, b) => a.timelineAt_ms - b.timelineAt_ms);
+    if (entry.lastRenderedPos_m && entry.lastSampleNow_ms !== null) {
+      // What was drawn last, less what this update says it should have been: only a wrong guess ahead leaves something.
+      const drawn = entry.lastRenderedPos_m;
+      const now = poseAt(entry.samples, entry.lastSampleNow_ms - cfg.bufferDelay_ms).basePos;
+      entry.correctionOffset_m = drawn.map((v, axis) => v - now[axis]);
+    }
     if (entry.samples.length > maxSamples) {
       entry.samples.splice(0, entry.samples.length - maxSamples);
     }
@@ -179,22 +190,8 @@ export function createInterpolationBuffer(config = {}) {
     return true;
   }
 
-  function sampleVisitor(visitorId, now_ms) {
-    if (!isFiniteNumber(now_ms)) throw new TypeError("sampleVisitor requires finite now_ms");
-    const entry = visitors.get(visitorId);
-    if (!entry || entry.samples.length === 0) return null;
-
-    const dt_s = entry.lastSampleNow_ms !== null
-      ? Math.max(0, (now_ms - entry.lastSampleNow_ms) / 1000)
-      : 0;
-    entry.lastSampleNow_ms = now_ms;
-    if (dt_s > 0) {
-      const decay = Math.exp(-dt_s / cfg.correctionSmoothing_s);
-      entry.correctionOffset_m = entry.correctionOffset_m.map((v) => v * decay);
-    }
-
-    const renderTime_ms = now_ms - cfg.bufferDelay_ms;
-    const samples = entry.samples;
+  /** The pose the samples give for one moment, with no smoothing. */
+  function poseAt(samples, renderTime_ms) {
     let mode;
     let basePos;
     let velocity;
@@ -270,6 +267,24 @@ export function createInterpolationBuffer(config = {}) {
       }
       latestSample = t >= 0.5 ? s1 : s0;
     }
+    return { mode, basePos, velocity, yaw, latestSample, jointLocalRotations, proxyTransforms };
+  }
+
+  function sampleVisitor(visitorId, now_ms) {
+    if (!isFiniteNumber(now_ms)) throw new TypeError("sampleVisitor requires finite now_ms");
+    const entry = visitors.get(visitorId);
+    if (!entry || entry.samples.length === 0) return null;
+
+    const dt_s = entry.lastSampleNow_ms !== null
+      ? Math.max(0, (now_ms - entry.lastSampleNow_ms) / 1000)
+      : 0;
+    entry.lastSampleNow_ms = now_ms;
+    if (dt_s > 0) {
+      const decay = Math.exp(-dt_s / cfg.correctionSmoothing_s);
+      entry.correctionOffset_m = entry.correctionOffset_m.map((v) => v * decay);
+    }
+
+    const { mode, basePos, velocity, yaw, latestSample, jointLocalRotations, proxyTransforms } = poseAt(entry.samples, now_ms - cfg.bufferDelay_ms);
 
     const smoothedPos = [
       basePos[0] + entry.correctionOffset_m[0],

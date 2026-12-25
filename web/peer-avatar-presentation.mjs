@@ -134,6 +134,7 @@ export function createPeerAvatarPresentation({
   logLine,
   readUser,
   makeLabel,
+  livePlace = () => null,
 }) {
   const layers = new Map();
   let disposed = false;
@@ -287,12 +288,22 @@ export function createPeerAvatarPresentation({
       }
     peers.forEach(update);
   }
+  /** Before each frame: every visitor whose place between updates is known is put there. */
+  function place() {
+    if (disposed) return;
+    let index = 0;
+    for (const [clientId, layer] of layers) {
+      const live = layer.__variantPrimed && layer.placeAvatar ? livePlace(clientId) : null;
+      if (live) layer.placeAvatar({ ...playerViewSeparatedPeerAvatar({ position: live.position, rotation_y: live.rotation_y }, index, isPlayer, getLocalAvatar()), locomotion: live.locomotion });
+      index += 1;
+    }
+  }
   function dispose() {
     if (disposed) return;
     disposed = true;
     for (const [id, layer] of layers) remove(id, layer);
   }
-  return Object.freeze({ sync, layers, dispose });
+  return Object.freeze({ sync, place, layers, dispose });
 }
 
 const VISITORS_LAYER_NAME = "visitors";

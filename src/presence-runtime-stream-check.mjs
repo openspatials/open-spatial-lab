@@ -32,6 +32,8 @@ const mutations = {
   "pagehide-cleanup": () => { presenceSource = replaceOnce(presenceSource, "    stopHeartbeat();\n    void departPresence", "    void stopHeartbeat;\n    void departPresence"); },
   "runtime-reconnect": () => { runtimeSource = replaceOnce(runtimeSource, "record.reconnect_count * 500", "record.reconnect_count * 600"); },
   "stale-socket": () => { runtimeSource = replaceOnce(runtimeSource, "        if (runtimeSocket !== socket || runtimeGeneration !== generation) return;", "        void generation;"); },
+  "runtime-stream-reopen": () => { runtimeSource = replaceOnce(runtimeSource, "        runtimeSocket = null;\n        if (event?.code === STREAM_REFUSED) return;", "        return;"); },
+  "runtime-stream-refused": () => { runtimeSource = replaceOnce(runtimeSource, "        if (event?.code === STREAM_REFUSED) return;\n", ""); },
   "event-cleanup": () => { runtimeSource = replaceOnce(runtimeSource, "    if (record.reconnect_timer) clearTimeoutFn(record.reconnect_timer);", "    void record.reconnect_timer;"); },
   "user-left-route": () => { runtimeSource = replaceOnce(runtimeSource, "onPresenceDeparture(endpointKey, message)", "null"); },
   "pose-cadence": () => { peerSource = replaceOnce(peerSource, "const PLAYER_POSE_MIN_INTERVAL_MS = 66;", "const PLAYER_POSE_MIN_INTERVAL_MS = 67;"); },
@@ -238,6 +240,47 @@ await check("runtime and keyed event streams preserve singleton, asymmetry, reco
   controller.closeEventStreams();
   assert.equal(timers.timeouts.size, 0);
   controller.closeRuntimeStream();
+});
+
+await check("a lost runtime-state line is opened again, later each time, and not when it was closed on purpose or refused", async () => {
+  // The source as read above, so that a planted fault in it runs.
+  const source = runtimeSource.replace('"./base-path.mjs"', JSON.stringify(new URL("../web/base-path.mjs", import.meta.url).href));
+  const { createRuntimeStreamController: create } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+  const make = () => {
+    FakeSocket.sockets = [];
+    const timers = fakeTimers(), states = [];
+    const controller = create({ getActiveEndpointKey: () => "a", getDesiredEventEndpointKeys: () => [], isEndpointKey: () => true, createWebSocket: (url) => new FakeSocket(url),
+      locationLike: { protocol: "http:", host: "example.test" }, onRuntimeState: (message) => states.push(message), ...timers });
+    const lose = (code) => { const socket = FakeSocket.sockets.at(-1); socket.readyState = 3; socket.onclose?.({ code }); };
+    const waits = () => Array.from(timers.timeouts.values(), (timer) => timer.ms);
+    const ring = () => { const [id, timer] = [...timers.timeouts][0]; timers.timeouts.delete(id); timer.fn(); };
+    return { controller, states, lose, waits, ring, timers };
+  };
+  const lost = make();
+  lost.controller.connectRuntimeStream("a");
+  const seen = [];
+  for (let i = 0; i < 7; i += 1) { lost.lose(1006); seen.push(...lost.waits()); assert.equal(lost.timers.timeouts.size, 1, "a lost runtime-state line is not opened again"); lost.ring(); }
+  assert.deepEqual(seen, [1000, 2000, 4000, 8000, 16000, 30000, 30000]);
+  assert.equal(FakeSocket.sockets.length, 8);
+  assert.ok(FakeSocket.sockets.every((socket) => socket.url.endsWith("/api/a/runtime-state")));
+  FakeSocket.sockets.at(-1).message({ type: "state", state: {} });
+  assert.equal(lost.states.length, 1, "the new line is not heard");
+  lost.lose(1006);
+  assert.deepEqual(lost.waits(), [1000], "a line that worked again still waits as long as before");
+  lost.controller.closeRuntimeStream();
+  assert.equal(lost.timers.timeouts.size, 0, "a line closed on purpose is opened again");
+
+  const moved = make();
+  moved.controller.connectRuntimeStream("a");
+  moved.controller.connectRuntimeStream("b");
+  FakeSocket.sockets[0].onclose?.({ code: 1006 });
+  assert.equal(moved.timers.timeouts.size, 0, "the line of the world the visitor left is opened again");
+  moved.controller.dispose();
+
+  const refused = make();
+  refused.controller.connectRuntimeStream("a");
+  refused.lose(1008);
+  assert.equal(refused.timers.timeouts.size, 0, "a refused line is asked for again");
 });
 
 await check("same-origin WebSocket URL derives ws/wss without visitor loopback", () => {

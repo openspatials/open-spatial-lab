@@ -532,7 +532,7 @@ export async function loadExtension({ bytes, declaration, grant = [], budgets = 
   const tokens = [...grantTokens(grant)].filter((token) => requested.has(token));
   firstGrant = tokens;
   if (typeof binding.createHostServices === "function") {
-    services = binding.createHostServices({ declaration, fetch: fetchImpl, storage, deliver, attachments: () => [...attachments], panel });
+    services = binding.createHostServices({ declaration, granted: (index, token) => [...(grants.get(index) || firstGrant)].includes(token), fetch: fetchImpl, storage, deliver, attachments: () => [...attachments], panel });
   }
   const started = await startSandbox({ bytes: capped, bindingUrl, grant: tokens, onEvent, startMs: limits.startMs });
   if (!started.ok) return fail("worker", started.error);

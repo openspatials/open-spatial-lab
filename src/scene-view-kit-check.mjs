@@ -3,7 +3,8 @@
 // place (scene.writeImage), a pick that answers uv and primitive, and the six rulings for a second writer (assets after
 // load, attach, unlit, billboard, select, where uv starts, dynamic image sizes). The skin fixture is
 // renderer consumer kit 1.1.2's two-joint skin with its rest and bent completed poses
-// (src/fixtures/scene-view-kit/two-joint-skin.json, a byte copy of that kit's fixture.json). Each check has one planted
+// (src/fixtures/scene-view-kit/two-joint-skin.json, a byte copy of that kit's fixture.json). That kit is retired: this check
+// is where its skin test runs now, so nothing pins the Lab's renderer files by content. Each check has one planted
 // fault, run in a copy of the code after the checks pass (tools/behavior/node-checks.mjs).
 //   node src/scene-view-kit-check.mjs
 import assert from "node:assert/strict";
@@ -1497,6 +1498,52 @@ await check("articulated-splat-avatar", "Articulated Gaussian splats support rig
     assert.deepEqual([...disposed.values()], [1, 1, 1], "splat InstancedMesh, geometry and material were not each disposed once");
 });
 
+await check("still-splats", "A field of still splats sits where its entity sits, is sorted farthest first for each camera, counts in the layer's bounds, is refused where it does not fit, and is freed once", async () => {
+    const { layerBounds } = await import(`${ENGINE}scene/manager.mjs`);
+    const still = (more = {}) => ({ type: "splat", kernel: "ellipse", colorSpace: "srgb_rec709_display", scaleSpace: "linear", count: 3, dynamic: false, binding: { mode: "static" }, ...more,
+        attributes: { POSITION: new Float32Array([0, 0, 0, 0, 0, 2, 0, 0, 1]), ROTATION: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]), SCALE: new Float32Array([0.1, 0.1, 0.1, 0.1, 0.2, 0.1, 0.1, 0.1, 0.1]),
+            OPACITY: new Float32Array([1, 0.5, 1]), SH_0: new Float32Array([0, 0, 0, 1, 1, 1, -9, 0, 0]) } });
+    const scan = { id: "scan", name: "scan", parent: null, transform: { ...IDENTITY, translation: [5, 0, 0] }, components: { splatField: { splats: ["s"] } }, source: null, extras: {} };
+    const scanLayer = (entity = scan, splats = { s: still() }) => ({ kind: "content", source: { uri: "kit:scan", format: "kit" }, navigation: null, environment: null, entities: [entity], assets: { splats } });
+    const scene = createScene();
+    scene.addLayer(worldLayer(), { name: "world" });
+    scene.addLayer(scanLayer(), { name: "scan" });
+    const body = structuredClone(loadAvatarFixture("fixture-scene-ragdoll-splat.json").layers[0]), bodySplats = body.assets.splats;
+    for (const [name, make] of Object.entries({
+        "names a missing splats entry": () => scanLayer({ ...scan, components: { splatField: { splats: ["none"] } } }),
+        'not "static"': () => ({ ...body, entities: [{ ...scan, components: { splatField: { splats: [Object.keys(bodySplats)[0]] } } }] }),
+        "names the still splats": () => ({ ...body, assets: { ...body.assets, splats: Object.fromEntries(Object.entries(bodySplats).map(([key, value]) => [key, { ...value, binding: { mode: "static" } }])) } }),
+    })) assert.throws(() => scene.addLayer(make(), { name: "bad" }), new RegExp(name), `a layer that ${name} was taken`);
+    assert.throws(() => scene.removeAsset("scan", "splats", "s"), /still used by entity "scan"/);
+    const bounds = layerBounds(scene, "scan");
+    assert.ok(near(bounds.min, [4.4, -0.6, -0.6], 1e-5) && near(bounds.max, [5.6, 0.6, 2.6], 1e-5), `the bounds of the field are ${JSON.stringify(bounds)}`);
+
+    const adapter = shown(scene), view = adapter._view, find = () => { let made = null; adapter._view.root.traverse((node) => { if (node.userData.sortSplats) made = node; }); return made; };
+    const field = find();
+    assert.ok(field?.geometry.isInstancedBufferGeometry && field.geometry.instanceCount === 3, "the field is not drawn as three splats");
+    const texels = field.material.uniforms.splats.value.image.data;
+    assert.ok(near([...texels.slice(12, 15)], [0.5, 0.5, 0.5], 1e-6) && near([...texels.slice(28, 31)], [0.7820948, 0.7820948, 0.7820948], 1e-6) && texels[44] === 0, "a splat's color is not SH_0 * 0.28209 + 0.5, with nothing below 0");
+    const orderFrom = (z) => {
+        const eye = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
+        eye.position.set(5, 0, z); eye.lookAt(5, 0, 1); eye.updateMatrixWorld(true);
+        adapter._view.root.updateMatrixWorld(true); adapter._view.root.onBeforeRender(null, adapter._view.root, eye);
+        return [...field.geometry.attributes.splat.array];
+    };
+    assert.deepEqual([orderFrom(9), orderFrom(-9)], [[0, 2, 1], [1, 2, 0]], "the splats are not drawn farthest first for each camera");
+    scene.write({ layer: "scan", id: "scan" }, "transform", { ...IDENTITY, translation: [0, 3, 0] });
+    assert.equal(inPlace(adapter), true, "moving the field rebuilt the view");
+    assert.deepEqual(field.getWorldPosition(new THREE.Vector3()).toArray(), [0, 3, 0], "the field did not move with its entity");
+    assert.deepEqual(new THREE.Raycaster(new THREE.Vector3(0, 3, 9), new THREE.Vector3(0, 0, -1)).intersectObject(field), [], "a pick hits a splat");
+    const freed = [field.geometry, field.material, field.material.uniforms.splats.value].map((resource) => { const seen = { times: 0 }; resource.addEventListener("dispose", () => { seen.times += 1; }); return seen; });
+    scene.removeLayer("scan");
+    assert.equal(inPlace(adapter), true, "removing the field rebuilt the view");
+    assert.equal(find(), null, "a removed field is still drawn");
+    adapter.dispose();
+    assert.deepEqual(freed.map((seen) => seen.times), [1, 1, 1], "the field's geometry, material and texture were not each freed once");
+    void view;
+});
+
+const FIELD = "runtime/scene-core/public/render/three/splat-field.mjs", MANAGER = "runtime/scene-core/public/scene/manager.mjs";
 const VIEW = "runtime/scene-core/public/render/three/scene-view.mjs", SCENE = "runtime/scene-core/public/scene/scene.mjs";
 const AVATARS = "runtime/scene-core/public/render/three/avatar-representations.mjs";
 const ADAPTER = "runtime/scene-core/public/render/three/own-x3d-render-adapter.mjs", SENSORS = "runtime/scene-core/public/interaction/sensors.mjs";
@@ -1531,4 +1578,8 @@ await finish({ checkFile: "src/scene-view-kit-check.mjs", faults: [
     fault("multi-primitive-slot-hiding", "multi-primitive per-primitive hiding falls back to unkeyed slot.hiding", AVATARS, 'if (hiding.byPrimitive !== undefined) {', 'if (false && hiding.byPrimitive !== undefined) {', /initial prim0 activeIndices mismatch|cross-primitive/),
     fault("procedural-body-in-place", "writeSkinBind leaves live Skeleton.boneInverses untouched", AVATARS, "skeletonAsset.inverseBindMatrices.forEach((m, i) => binding.skeleton.boneInverses[i].fromArray(m));", "void skeletonAsset;", /writeSkinBind did not update live boneInverses/),
     fault("articulated-splat-avatar", "splatVisibilityMask culling is ignored when building active Gaussian instances", AVATARS, "const vis = mask ? (mask[s] ? 1 : 0) : 1;", "const vis = 1; void mask;", /splatVisibilityMask did not cull masked Gaussians/),
+    fault("still-splats", "a splat's color is its coefficient, unchanged", FIELD, "Math.max(0, SH_0[3 * i + k] * SH_C0 + 0.5)", "SH_0[3 * i + k]", /color is not SH_0/),
+    fault("still-splats", "splats are drawn nearest first", FIELD, "Math.floor((high - far[i]) * scale)", "Math.floor((far[i] - low) * scale)", /not drawn farthest first/),
+    fault("still-splats", "still splats do not count in a layer's bounds", MANAGER, 'component: "splatField", layer', 'component: "none", layer', /null/),
+    fault("still-splats", "a body takes still splats", SCENE, 'if (asset.binding.mode === "static") throw', "if (false) throw", /names the still splats was taken/),
 ] });

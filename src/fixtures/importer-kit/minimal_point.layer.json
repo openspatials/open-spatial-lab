@@ -1,0 +1,204 @@
+{
+ "layer": {
+  "schema": "scene-layer/0",
+  "name": "world",
+  "kind": "content",
+  "visible": true,
+  "placement": {
+   "translation": [
+    0,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  "source": {
+   "uri": "minimal_point.gltf",
+   "format": "gltf",
+   "scene": "scenes/0",
+   "header": {
+    "$sha256": "19ff9ac1d4ecf8bf886532b6c3e31f13aebb43d4f95fd1e09663a27fbcfcf9c8"
+   }
+  },
+  "info": null,
+  "navigation": null,
+  "environment": {
+   "background": null,
+   "color": null,
+   "intensity": null,
+   "image": null
+  },
+  "entities": [
+   {
+    "id": "nodes/0",
+    "name": "MinimalGsplatNode",
+    "parent": null,
+    "transform": {
+     "translation": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "components": {
+     "splatField": {
+      "splats": [
+       "meshes/0/primitives/0"
+      ]
+     }
+    },
+    "source": {
+     "path": "nodes/0",
+     "type": "node",
+     "mesh": "meshes/0"
+    },
+    "extras": {}
+   }
+  ],
+  "assets": {
+   "geometries": {},
+   "materials": {},
+   "textures": {},
+   "images": {},
+   "splats": {
+    "meshes/0/primitives/0": {
+     "type": "splat",
+     "kernel": "ellipse",
+     "colorSpace": "lin_rec709_display",
+     "scaleSpace": "linear",
+     "projection": "perspective",
+     "sortingMethod": "cameraDistance",
+     "count": 1,
+     "dynamic": false,
+     "attributes": {
+      "POSITION": {
+       "$typed": "Float32Array",
+       "length": 3,
+       "sha256": "15ec7bf0b50732b49f8228e07d24365338f9e3ab994b00af08e5a3bffe55fd8b"
+      },
+      "ROTATION": {
+       "$typed": "Float32Array",
+       "length": 4,
+       "sha256": "7ab8f6c26e4f9862c95a18c8e5c50403eeb64d8869fbbf9a7a6397d9a63b7b0e"
+      },
+      "SCALE": {
+       "$typed": "Float32Array",
+       "length": 3,
+       "sha256": "31f2913abe8256be6b9e294473f99cc55ad29993d1f48c1a3a7db4cfc7847754"
+      },
+      "OPACITY": {
+       "$typed": "Float32Array",
+       "length": 1,
+       "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c"
+      },
+      "SH_0": {
+       "$typed": "Float32Array",
+       "length": 3,
+       "sha256": "478bda0a03cf4635f8ec519f9da9b38dd595f3c86acea6dee7d4d9613380c8c4"
+      }
+     },
+     "binding": {
+      "mode": "static"
+     },
+     "source": {
+      "path": "meshes/0/primitives/0",
+      "accessors": {
+       "POSITION": "accessors/0",
+       "KHR_gaussian_splatting:ROTATION": "accessors/1",
+       "KHR_gaussian_splatting:SCALE": "accessors/2",
+       "KHR_gaussian_splatting:OPACITY": "accessors/3",
+       "KHR_gaussian_splatting:SH_DEGREE_0_COEF_0": "accessors/4",
+       "COLOR_0": "accessors/5"
+      },
+      "indices": null
+     },
+     "extras": {
+      "gltf": {
+       "mesh": {
+        "name": "MinimalGsplatMesh"
+       }
+      }
+     }
+    }
+   }
+  },
+  "report": {
+   "translated": {
+    "primitive": 1,
+    "splat": 1,
+    "mesh": 1,
+    "node": 1,
+    "scene": 1,
+    "accessor": 5,
+    "bufferView": 6,
+    "buffer": 1
+   },
+   "kept": [],
+   "skipped": [
+    {
+     "path": "meshes/0/primitives/0/attributes/COLOR_0",
+     "type": "attribute",
+     "reason": "the color for renderers that draw no splats; the splats' own color is used"
+    }
+   ],
+   "refused": [],
+   "diagnostics": []
+  },
+  "extras": {
+   "gltf": {
+    "scenes": [
+     {
+      "name": null,
+      "nodes": [
+       "nodes/0"
+      ],
+      "extras": null
+     }
+    ]
+   }
+  }
+ },
+ "report": {
+  "translated": {
+   "primitive": 1,
+   "splat": 1,
+   "mesh": 1,
+   "node": 1,
+   "scene": 1,
+   "accessor": 5,
+   "bufferView": 6,
+   "buffer": 1
+  },
+  "kept": [],
+  "skipped": [
+   {
+    "path": "meshes/0/primitives/0/attributes/COLOR_0",
+    "type": "attribute",
+    "reason": "the color for renderers that draw no splats; the splats' own color is used"
+   }
+  ],
+  "refused": [],
+  "diagnostics": []
+ }
+}

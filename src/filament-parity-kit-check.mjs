@@ -594,6 +594,37 @@ await check(
 );
 
 await check(
+    "sky-colour-is-the-screen-colour",
+    "A Scene's linear sky colour clears the main view and a portal preview to the same screen colour Three.js writes",
+    async () => {
+        const skyLayer = (skyColor) => ({
+            schema: "scene-layer/0", name: "world", kind: "content", visible: true, placement: { translation: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] },
+            source: { uri: null, format: "x3d" }, info: null, navigation: null, environment: { background: { skyColor }, color: null, intensity: null, image: null },
+            entities: [], assets: { geometries: {}, materials: {}, textures: {}, images: {} },
+        });
+        const sceneOf = (skyColor) => { const scene = createScene(); scene.addLayer(skyLayer(skyColor), { name: "world", role: "world" }); return scene; };
+        const asBytes = (rgba) => rgba.slice(0, 3).map((c) => Math.round(c * 255));
+        // The anchor document's sky, as three.js draws it (src/x3d-route-check.mjs measured the frame: 85, 101, 129).
+        const linear = [0.09, 0.13, 0.22], expected = new THREE.Color().fromArray(linear).convertLinearToSRGB().toArray().map((c) => Math.round(c * 255));
+        assert.deepEqual(expected, [85, 101, 129]);
+        const adapter = new FilamentRenderAdapter({ createCanvas });
+        adapter.mount(makeContainer(640, 480), { frameLoop: false });
+        await adapter.ready();
+        const plain = asBytes(adapter._skybox.color);
+        adapter.attachScene(sceneOf(linear));
+        adapter.syncScene();
+        assert.deepEqual(asBytes(adapter._skybox.color), expected, "the main view's sky is not the screen colour");
+        const preview = adapter.createRenderedTexture({ width: 64, height: 64 });
+        adapter.bindRenderedTextureScene(preview, sceneOf(linear), adapter.createPerspectiveCamera({ fov: 50, aspect: 1, near: 0.1, far: 10 }));
+        assert.deepEqual(asBytes(preview._ownedSkybox.color), expected, "a preview's sky is not the screen colour");
+        adapter.detachScene();
+        assert.deepEqual(plain, [11, 16, 29], "the adapter's own background is unchanged");
+        adapter.dispose();
+        adapter.resourceLedger.assertCleanDisposal();
+    },
+);
+
+await check(
     "generation-guarded-async-cancellation",
     "Superseded or disposed async environment IBL and inline asset completions discard transient resources with zero state mutation",
     async () => {
@@ -1155,6 +1186,13 @@ await check(
                 },
             },
         });
+        // A still splat field (a photo scan) in a layer of its own.
+        scene.addLayer({
+            name: "scan", kind: "content", source: { uri: null, format: "gltf" }, navigation: null, environment: null,
+            entities: [{ id: "scan", name: "scan", parent: null, transform: { translation: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] }, components: { splatField: { splats: ["scan-0"] } } }],
+            assets: { splats: { "scan-0": { type: "splat", kernel: "ellipse", colorSpace: "srgb_rec709_display", scaleSpace: "linear", count: 1, binding: { mode: "static" },
+                attributes: { POSITION: [0, 0, 0], ROTATION: [0, 0, 0, 1], SCALE: [0.1, 0.1, 0.1], OPACITY: [1], SH_0: [0, 0, 0] } } } },
+        });
 
         const filAdapter = new FilamentRenderAdapter({ createCanvas });
         filAdapter.mount(makeContainer(800, 600), { frameLoop: false });
@@ -1174,6 +1212,7 @@ await check(
         assert.equal(caps.splatRasterizerProof, null);
         const nd = panelNotDrawn(filAdapter);
         assert.ok(nd.some((item) => item.path === "splat-cloud-0"), "visible splat entity must be reported in notDrawn");
+        assert.ok(nd.some((item) => item.path === "scan-0" && /still Gaussian splats/.test(item.reason)), "a still splat field must be reported in notDrawn");
 
         // Family A LBS vertex parity within 1e-5 m
         const dressedEnt = scene.get({ layer: "visitors", id: "visitor:dressed" });
@@ -1687,6 +1726,14 @@ await finish({
             /leaked .* live handles in "materials"/,
         ),
         fault(
+            "sky-colour-is-the-screen-colour",
+            "the Scene's linear sky colour goes to the skybox unconverted",
+            "runtime/scene-core/public/render/filament/scene-view.mjs",
+            "else adapter._setSceneSkyColor(screenSky(env.background.skyColor));",
+            "else adapter._setSceneSkyColor([...env.background.skyColor, 1.0]);",
+            /the main view's sky is not the screen colour/,
+        ),
+        fault(
             "generation-guarded-async-cancellation",
             "superseded environment load publishes stale IBL state",
             "runtime/scene-core/public/render/filament/filament-render-adapter.mjs",
@@ -1725,6 +1772,14 @@ await finish({
             "recordNotDrawn({ layer: ref.layer, id: ref.id, key: splatKey, reason: denied.reason });",
             "void denied;",
             /visible splat entity must be reported in notDrawn/,
+        ),
+        fault(
+            "avatars-skinned-masks-procedural-and-splat-truth",
+            "a still splat field is left out without a word",
+            "runtime/scene-core/public/render/filament/scene-view.mjs",
+            "for (const name of components.splatField?.splats ?? []) {",
+            "for (const name of []) {",
+            /a still splat field must be reported in notDrawn/,
         ),
         fault(
             "surface-ray-picking-and-14-kind-in-place-sync",

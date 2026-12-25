@@ -41,7 +41,9 @@ async function loadModule(path) {
     '--spawn-control': ['adoptSurface(surface);', 'void surface;'],
   };
   for (const [flag, [before, after]] of Object.entries(mutations)) if (process.argv.includes(flag) && source.includes(before)) { source = source.replace(before, after); appliedControls.push(flag); }
-  const mod = new SourceTextModule(source, { context, identifier: path }); modules.set(path, mod);
+  // Engine parts are loaded beside the Scene Manager, as package.json's "imports" resolve them.
+  const mod = new SourceTextModule(source, { context, identifier: path, importModuleDynamically: (specifier) => import(specifier),
+    initializeImportMeta(meta) { meta.url = pathToFileURL(path).href; meta.resolve = (specifier) => import.meta.resolve(specifier); } }); modules.set(path, mod);
   await mod.link(ref => load(resolve(dirname(path), ref))); return mod;
 }
 const module = await load(resolve(root, 'web/live-adapter.js')); await module.evaluate();
